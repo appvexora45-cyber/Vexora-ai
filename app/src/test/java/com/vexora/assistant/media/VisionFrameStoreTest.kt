@@ -10,6 +10,20 @@ class VisionFrameStoreTest {
         assertFalse(throttle.shouldAccept(10_500L))
         assertTrue(throttle.shouldAccept(11_000L))
     }
+    @Test fun frameStoreCachesOnlyRecentFramesAndMasksWhenPaused() {
+        VisionFrameStore.setPaused(false)
+        VisionFrameStore.clear()
+        assertTrue(VisionFrameStore.publish(byteArrayOf(1, 2, 3), "camera", 10_000L))
+        assertEquals("camera", VisionFrameStore.latest()?.source)
+        assertFalse(VisionFrameStore.publish(byteArrayOf(4), "screen", 10_500L))
+        VisionFrameStore.setPaused(true)
+        assertNull(VisionFrameStore.latest())
+        assertFalse(VisionFrameStore.publish(byteArrayOf(5), "screen", 12_000L))
+        VisionFrameStore.setPaused(false)
+        assertTrue(VisionFrameStore.publish(byteArrayOf(6), "screen", 13_000L))
+        VisionFrameStore.clear()
+    }
+
     @Test fun throttleAllowsFramesAfterInterval() {
         val throttle = VisionFrameThrottle(750L)
         assertTrue(throttle.shouldAccept(1_000L))
