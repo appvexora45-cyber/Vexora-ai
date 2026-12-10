@@ -147,7 +147,7 @@ class VisionPlugin(private val context: Context) : VexoraPlugin {
                     "vision_to_video" -> {
                         val scene = visualDescription(frame.bytes, "Describe the visible scene for a short cinematic video prompt. Include visible objects, setting, colors and readable text; do not invent unseen details.")
                         val prompt = listOf(scene, arguments["prompt"].orEmpty().trim()).filter { it.isNotBlank() }.joinToString(". ")
-                        CreativeMediaPlugin(app).execute("generate_video", mapOf("prompt" to prompt), PluginExecutionContext(app))
+                        CreativeMediaPlugin().execute("generate_video", mapOf("prompt" to prompt), PluginExecutionContext(app))
                     }
                     else -> PluginResult.Failure("UNKNOWN_VISION_TOOL", "Vision tool nahi mila: $toolName")
                 }
