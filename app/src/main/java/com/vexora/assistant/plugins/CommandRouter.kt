@@ -12,6 +12,7 @@ import com.vexora.assistant.plugins.sms.SmsPlugin
 import com.vexora.assistant.plugins.applauncher.AppLauncherPlugin
 import com.vexora.assistant.plugins.accessibility.AccessibilityAutomationPlugin
 import com.vexora.assistant.core.plugin.PluginRegistry
+import com.vexora.assistant.core.plugin.PluginExecutionContext
 import com.vexora.assistant.core.plugin.PluginResult
 import java.time.Instant
 import java.time.LocalDate
@@ -34,6 +35,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
  private val appLauncher = registry.find("phone.app_launcher") as? AppLauncherPlugin ?: AppLauncherPlugin(app)
  private val accessibility = registry.find("phone.accessibility") as? AccessibilityAutomationPlugin ?: AccessibilityAutomationPlugin()
  private val persona = registry.find("assistant.persona") as? PersonaPlugin
+ private val vision = registry.find("assistant.vision") as? com.vexora.assistant.plugins.vision.VisionPlugin
  private var pending:PendingReminder?=null
  private var incompleteTitle:String?=null
  private val actionRegistry = UniversalActionRegistry()
@@ -64,6 +66,36 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   actionRegistry.register("open_live_media") { _ ->
    if (!registry.isEnabled("phone.assistant_presence")) ActionOutcome.Failure("Assistant Presence plugin disabled hai.")
    else runCatching { app.startActivity(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_LIVE_MEDIA, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)); ActionOutcome.Success("Live media access request bhej di. Fingerprint ya phone PIN approval ke baad controls khulenge.") }.getOrElse { ActionOutcome.Failure("Live media screen open nahi hui.") }
+  }
+ }
+
+ fun isVisionCommand(raw: String): Boolean = when (CommandIntentParser.parse(raw)) {
+  ParsedDeviceCommand.AnalyzeVision, ParsedDeviceCommand.ReadScreenText,
+  is ParsedDeviceCommand.FindOnScreen, ParsedDeviceCommand.CaptureVisionSnapshot,
+  is ParsedDeviceCommand.RememberVisionObservation, is ParsedDeviceCommand.VisionToPicture,
+  ParsedDeviceCommand.VisionToVoice, is ParsedDeviceCommand.VisionToVideo -> true
+  else -> false
+ }
+
+ suspend fun executeVision(raw: String): String {
+  val parsed = CommandIntentParser.parse(raw) ?: return "Vision command samajh nahi aayi."
+  if (!registry.isEnabled("assistant.vision")) return "Live Vision plugin Plugins Hub mein disabled hai. Pehle enable karein."
+  val (tool, args) = when (parsed) {
+   ParsedDeviceCommand.AnalyzeVision -> "analyze_vision" to emptyMap()
+   ParsedDeviceCommand.ReadScreenText -> "read_screen_text" to emptyMap()
+   is ParsedDeviceCommand.FindOnScreen -> "find_on_screen" to mapOf("query" to parsed.query)
+   ParsedDeviceCommand.CaptureVisionSnapshot -> "capture_vision_snapshot" to emptyMap()
+   is ParsedDeviceCommand.RememberVisionObservation -> "remember_vision_observation" to mapOf("note" to parsed.note)
+   is ParsedDeviceCommand.VisionToPicture -> "vision_to_picture" to mapOf("prompt" to parsed.prompt)
+   ParsedDeviceCommand.VisionToVoice -> "vision_to_voice" to emptyMap()
+   is ParsedDeviceCommand.VisionToVideo -> "vision_to_video" to mapOf("prompt" to parsed.prompt)
+   else -> return "Vision command samajh nahi aayi."
+  }
+  val result = registry.executeSafely("assistant.vision", tool, args, PluginExecutionContext(app))
+  return when (result) {
+   is PluginResult.Success -> result.message
+   is PluginResult.Failure -> result.message
+   is PluginResult.PermissionRequired -> result.message
   }
  }
 
@@ -234,6 +266,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
     ParsedDeviceCommand.TellJoke -> ActionRequest("tell_joke")
     ParsedDeviceCommand.SuggestSong -> ActionRequest("suggest_song")
     ParsedDeviceCommand.OpenLiveMedia -> ActionRequest("open_live_media")
+    else -> ActionRequest("vision_async_only")
    } }
    val results = actionRegistry.executeSequence(requests)
    return LocalCommandResult(results.joinToString("\n") { result -> when (result) {
