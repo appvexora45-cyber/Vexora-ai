@@ -25,6 +25,7 @@ import com.vexora.assistant.media.LiveMediaActivity
 import com.vexora.assistant.media.VisionFrameStore
 import com.vexora.assistant.core.overlay.FloatingOrbService
 import com.vexora.assistant.plugins.CommandRouter
+import com.vexora.assistant.plugins.OfflineFeaturePolicy
 import com.vexora.assistant.plugins.memory.MemoryPlugin
 import com.vexora.assistant.plugins.memory.CommandMemoryBrain
 import com.vexora.assistant.plugins.memory.MemoryItem
@@ -117,6 +118,7 @@ class MainActivity : FragmentActivity() {
         session = auth.currentSession()
         setContent {
             VexoraTheme {
+                val connectivityMode by (application as VexoraApplication).connectivityMonitor.mode.collectAsState()
                 Surface(Modifier.fillMaxSize(), color = VexoraColors.Background) {
                     BackHandler(enabled = screen != AppScreen.CHAT && screen != AppScreen.SPLASH) {
                         screen = when (screen) {
@@ -156,7 +158,8 @@ class MainActivity : FragmentActivity() {
                             onMemory = ::openMemory,
                             onSend = ::sendMessage,
                             onNewChat = { selectedChatId = null; messages.clear(); chatError = null },
-                            recordingActive = recordingActive
+                            recordingActive = recordingActive,
+                            connectivityMode = connectivityMode.name
                         )
                         AppScreen.SIDEBAR -> SidebarScreen(
                             chats = chats,
@@ -739,6 +742,23 @@ class MainActivity : FragmentActivity() {
                     chatError = "Device command chal gaya, lekin internet na hone ki wajah se chat history sync nahi hui."
                 } finally { chatBusy = false }
             }
+            return
+        }
+        if ((application as VexoraApplication).connectivityMonitor.mode.value == com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK) {
+            val localMatches = commandMemoryBrain.recallLocal(text, 5)
+            val localPersona = (application as VexoraApplication).pluginRegistry.find("assistant.persona") as? com.vexora.assistant.plugins.persona.PersonaPlugin
+            val reply = when {
+                localMatches.isNotEmpty() && listOf("remember", "recall", "yaad", "memory", "pasand", "preference", "mood").any { text.contains(it, true) } ->
+                    "Phone ki local memory se yeh mila:\n" + localMatches.joinToString("\n")
+                localPersona != null -> localPersona.offlineReply(text)
+                else -> OfflineFeaturePolicy.unavailable("Cloud AI chat")
+            }
+            val now = java.time.Instant.now().toString()
+            val localChat = selectedChatId ?: "offline-local"
+            messages.add(StoredMessage("offline-user-$now", localChat, "user", text, now))
+            messages.add(StoredMessage("offline-assistant-$now", localChat, "assistant", reply, now))
+            chatError = "Offline Fallback: cloud chat aur sync internet wapas aane par resume honge."
+            dualTts.speak(reply)
             return
         }
         chatBusy = true
