@@ -4,6 +4,8 @@ import android.content.Context
 import com.vexora.assistant.plugins.reminder.ReminderPlugin
 import com.vexora.assistant.plugins.recorder.RecorderPlugin
 import com.vexora.assistant.plugins.torch.TorchPlugin
+import com.vexora.assistant.plugins.deviceactions.DeviceActionsPlugin
+import com.vexora.assistant.core.plugin.PluginResult
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -20,6 +22,7 @@ class CommandRouter(context:Context) {
  val torch=TorchPlugin(app)
  val reminder=ReminderPlugin(app)
  val recorder=RecorderPlugin(app)
+ val deviceActions=DeviceActionsPlugin(app)
  private var pending:PendingReminder?=null
  private var incompleteTitle:String?=null
  private val zone=ZoneId.systemDefault()
@@ -41,6 +44,7 @@ class CommandRouter(context:Context) {
   val call=parseFunction(raw) ?: return null
   return when(call.first) {
    "set_torch" -> android.Manifest.permission.CAMERA.takeIf { app.checkSelfPermission(it)!=android.content.pm.PackageManager.PERMISSION_GRANTED }
+   "dial_phone", "compose_sms", "open_app", "list_apps" -> null
    "start_recording" -> when {
     android.os.Build.VERSION.SDK_INT>=33 && app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED -> android.Manifest.permission.POST_NOTIFICATIONS
     app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED -> android.Manifest.permission.RECORD_AUDIO
@@ -55,6 +59,10 @@ class CommandRouter(context:Context) {
   val (name,args)=call
   return when(name) {
    "set_torch" -> LocalCommandResult(torch.setEnabled(args.optBoolean("enabled",false)))
+   "dial_phone" -> LocalCommandResult(deviceActionReply(deviceActions.dial(args.optString("number"))))
+   "compose_sms" -> LocalCommandResult(deviceActionReply(deviceActions.composeSms(args.optString("number"), args.optString("message"))))
+   "open_app" -> LocalCommandResult(deviceActionReply(deviceActions.openApp(args.optString("app"))))
+   "list_apps" -> LocalCommandResult(deviceActionReply(deviceActions.listApps()))
    "start_recording" -> LocalCommandResult(recorder.start())
    "stop_recording" -> LocalCommandResult(recorder.stop())
    "create_reminder" -> {
@@ -94,6 +102,12 @@ class CommandRouter(context:Context) {
   }
  }
 
+ private fun deviceActionReply(result: PluginResult): String = when (result) {
+  is PluginResult.Success -> result.message
+  is PluginResult.Failure -> result.message
+  is PluginResult.PermissionRequired -> result.message
+ }
+
  private fun parseFunction(raw:String):Pair<String,org.json.JSONObject>? {
   val prefix="__VEXORA_FUNCTION__"
   if(!raw.startsWith(prefix)) return null
@@ -111,6 +125,19 @@ class CommandRouter(context:Context) {
 
  fun execute(raw:String):LocalCommandResult? {
   val s=norm(raw)
+  Regex("^(?:call|dial|phone|call karo|number milao)\\s+([+0-9() .-]{3,32})$").find(raw.trim())?.let {
+   return LocalCommandResult(deviceActionReply(deviceActions.dial(it.groupValues[1])))
+  }
+  Regex("^(?:sms|text|message)\\s+(?:to\\s+)?([+0-9() .-]{3,32})\\s+(?:message\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(raw.trim())?.let {
+   return LocalCommandResult(deviceActionReply(deviceActions.composeSms(it.groupValues[1], it.groupValues[2])))
+  }
+  Regex("^open\\s+(.+)$", RegexOption.IGNORE_CASE).find(raw.trim())?.let {
+   val target=it.groupValues[1].trim()
+   if(target.isNotBlank() && !target.startsWith("recording ",true) && !target.startsWith("audio ",true))
+    return LocalCommandResult(deviceActionReply(deviceActions.openApp(target)))
+  }
+  if(s in listOf("installed apps","list apps","apps dikhao","meri apps dikhao","show apps"))
+   return LocalCommandResult(deviceActionReply(deviceActions.listApps()))
   if(isTorchOn(s)) return LocalCommandResult(torch.setEnabled(true))
   if(isTorchOff(s)) return LocalCommandResult(torch.setEnabled(false))
   if(isRecorderStart(s)) return LocalCommandResult(recorder.start())
