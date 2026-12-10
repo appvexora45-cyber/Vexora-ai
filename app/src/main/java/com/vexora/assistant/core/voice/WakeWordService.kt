@@ -18,6 +18,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.core.app.NotificationCompat
 import com.vexora.assistant.MainActivity
+import com.vexora.assistant.plugins.presence.WakeWordCommandMatcher
 import java.util.Locale
 
 /**
@@ -99,19 +100,13 @@ class WakeWordService : Service(), RecognitionListener {
 
     override fun onResults(results: Bundle?) {
         val phrases = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
-        val match = phrases.firstNotNullOfOrNull(::extractWakeCommand)
+        val match = phrases.firstNotNullOfOrNull(WakeWordCommandMatcher::extractCommand)
         if (match != null && System.currentTimeMillis() - lastWakeAt > 5000L) {
             lastWakeAt = System.currentTimeMillis()
             pauseAfterWake(match)
             return
         }
         scheduleRestart(350L)
-    }
-
-    private fun extractWakeCommand(phrase: String): String? {
-        val regex = Regex("(?i).*?\\b(hey\\s+vexora|hey\\s+vex\\s+ora|vexora|vex\\s+ora)\\b[,.! ]*(.*)$")
-        val match = regex.matchEntire(phrase.trim()) ?: return null
-        return match.groupValues[2].trim()
     }
 
     private fun pauseAfterWake(command: String) {
