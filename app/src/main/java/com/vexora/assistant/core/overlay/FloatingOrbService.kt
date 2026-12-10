@@ -12,19 +12,27 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.TextView
 import com.vexora.assistant.MainActivity
-import android.app.PendingIntent
+import com.vexora.assistant.core.voice.WakeWordService
 
-/** Small draggable VEXORA launcher bubble. Requires the user's overlay approval. */
+/** Draggable, tap-to-talk overlay. User approval is required by Android. */
 class FloatingOrbService : Service() {
     private var windowManager: WindowManager? = null
     private var orb: TextView? = null
     private var params: WindowManager.LayoutParams? = null
+    private var mode = MODE_IDLE
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            removeOrb()
-            stopSelf()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> {
+                removeOrb()
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_SET_STATE -> {
+                mode = intent.getStringExtra(EXTRA_STATE)?.takeIf { it in STATES } ?: MODE_IDLE
+                updateAppearance()
+                return START_STICKY
+            }
         }
         if (!Settings.canDrawOverlays(this)) {
             stopSelf()
@@ -37,16 +45,11 @@ class FloatingOrbService : Service() {
     private fun showOrb() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val bubble = TextView(this).apply {
-            text = "V"
-            textSize = 22f
+            textSize = 20f
             setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0xFF08BFD0.toInt())
-                setStroke(3, 0xFFB8F8FF.toInt())
-            }
             elevation = 12f
+            contentDescription = "VEXORA floating voice assistant"
         }
         val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -64,9 +67,10 @@ class FloatingOrbService : Service() {
             y = dp(180)
         }
         bubble.setOnClickListener {
-            val launch = packageManager.getLaunchIntentForPackage(packageName)
-                ?: Intent(this, MainActivity::class.java)
-            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val launch = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(WakeWordService.EXTRA_OPEN_VOICE, true)
+            }
             startActivity(launch)
         }
         bubble.setOnTouchListener { view, event ->
@@ -86,15 +90,40 @@ class FloatingOrbService : Service() {
                     val start = view.tag as? FloatArray
                     val moved = start != null &&
                         (kotlin.math.abs(event.rawX - start[0]) > dp(8) || kotlin.math.abs(event.rawY - start[1]) > dp(8))
-                    if (!moved) view.performClick()
+                    if (moved && event.rawY > resources.displayMetrics.heightPixels - dp(92)) {
+                        removeOrb()
+                        stopSelf()
+                    } else if (!moved) view.performClick()
                     true
                 }
                 else -> true
             }
         }
         runCatching { windowManager?.addView(bubble, layout) }
-            .onSuccess { orb = bubble; params = layout }
+            .onSuccess { orb = bubble; params = layout; updateAppearance() }
             .onFailure { stopSelf() }
+    }
+
+    private fun updateAppearance() {
+        val view = orb ?: return
+        val color = when (mode) {
+            MODE_LISTENING -> 0xFF16A6D5.toInt()
+            MODE_THINKING -> 0xFF8B6CE8.toInt()
+            MODE_SPEAKING -> 0xFF21B883.toInt()
+            else -> 0xFF08BFD0.toInt()
+        }
+        view.text = when (mode) {
+            MODE_LISTENING -> "●"
+            MODE_THINKING -> "…"
+            MODE_SPEAKING -> "♫"
+            else -> "V"
+        }
+        view.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(color)
+            setStroke(3, 0xFFB8F8FF.toInt())
+        }
+        view.contentDescription = "VEXORA $mode. Tap to talk; drag to move; drag to bottom to dismiss."
     }
 
     private fun removeOrb() {
@@ -115,5 +144,12 @@ class FloatingOrbService : Service() {
 
     companion object {
         const val ACTION_STOP = "com.vexora.assistant.action.STOP_FLOATING_ORB"
+        const val ACTION_SET_STATE = "com.vexora.assistant.action.SET_ORB_STATE"
+        const val EXTRA_STATE = "orb_state"
+        const val MODE_IDLE = "idle"
+        const val MODE_LISTENING = "listening"
+        const val MODE_THINKING = "thinking"
+        const val MODE_SPEAKING = "speaking"
+        private val STATES = setOf(MODE_IDLE, MODE_LISTENING, MODE_THINKING, MODE_SPEAKING)
     }
 }
