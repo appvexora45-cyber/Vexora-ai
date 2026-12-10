@@ -77,10 +77,11 @@ class LiveMediaActivity : FragmentActivity() {
             runCatching {
                 cameraProvider = future.get()
                 val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
-                imageCapture = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
+                val capture = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
+                imageCapture = capture
                 val selector = if (frontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
                 cameraProvider?.unbindAll()
-                cameraProvider?.bindToLifecycle(this, selector, preview, imageCapture)
+                cameraProvider?.bindToLifecycle(this, selector, preview, capture)
                 status.text = if (frontCamera) "Front camera active." else "Back camera active."
             }.onFailure { status.text = "Camera unavailable: ${it.message}" }
         }, ContextCompat.getMainExecutor(this))
