@@ -31,7 +31,7 @@ class ScreenShareService : Service() {
         createNotificationChannel()
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_view).setContentTitle("VEXORA screen sharing")
-            .setContentText("Screen capture is active on this device. Tap Stop to end.")
+            .setContentText("Screen capture is active locally. Tap Stop to end.")
             .setOngoing(true).addAction(0, "Stop", android.app.PendingIntent.getService(this, 91, Intent(this, ScreenShareService::class.java).setAction(ACTION_STOP), android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE))
             .build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
@@ -42,7 +42,9 @@ class ScreenShareService : Service() {
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
             (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-            reader = ImageReader.newInstance(metrics.widthPixels.coerceAtLeast(1), metrics.heightPixels.coerceAtLeast(1), android.graphics.PixelFormat.RGBA_8888, 2)
+            reader = ImageReader.newInstance(metrics.widthPixels.coerceAtLeast(1), metrics.heightPixels.coerceAtLeast(1), android.graphics.PixelFormat.RGBA_8888, 2).also { imageReader ->
+                imageReader.setOnImageAvailableListener({ source -> source.acquireLatestImage()?.close() }, android.os.Handler(mainLooper))
+            }
             projection?.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() { stopCapture(); stopSelf() }
             }, android.os.Handler(mainLooper))
@@ -54,7 +56,9 @@ class ScreenShareService : Service() {
     private fun stopCapture() {
         display?.release(); display = null
         reader?.close(); reader = null
-        projection?.stop(); projection = null
+        val activeProjection = projection
+        projection = null
+        activeProjection?.stop()
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
     }
     private fun createNotificationChannel() {
