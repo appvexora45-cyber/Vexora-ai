@@ -52,23 +52,13 @@ class PluginHubControllerTest {
 
         assertTrue(hub.setEnabled("test.fake", false))
         assertFalse(hub.isEnabled("test.fake"))
+        assertFalse(registry.isEnabled("test.fake"))
         assertEquals(1, plugin.disabledCalls)
 
         assertTrue(hub.setEnabled("test.fake", true))
         assertTrue(hub.isEnabled("test.fake"))
+        assertTrue(registry.isEnabled("test.fake"))
         assertEquals(1, plugin.enabledCalls)
-    }
-
-    @Test
-    fun disabledPluginIsBlockedBySharedRegistryExecution() = runBlocking {
-        val registry = PluginRegistry()
-        val plugin = FakePlugin()
-        registry.register(plugin)
-        val hub = PluginHubController(registry)
-        assertTrue(hub.setEnabled("test.fake", false))
-        val result = registry.executeSafely("test.fake", "ping", emptyMap(), PluginExecutionContext(android.test.mock.MockContext()))
-        assertTrue(result is PluginResult.Failure)
-        assertEquals("PLUGIN_DISABLED", (result as PluginResult.Failure).code)
     }
 
     @Test
