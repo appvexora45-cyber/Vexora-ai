@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { detectPlatform, capabilityGuidance } from "../src/core/platform.js";
 import { MoodPersonaEngine, MOODS } from "../src/core/persona.js";
 import { parseCommand, dispatchCommand } from "../src/core/commands.js";
-import { mergeRecords } from "../src/core/storage.js";
+import { mergeRecords, BrowserMemoryStore } from "../src/core/storage.js";
 
 test("detects iPadOS touch Macs as iOS and reports browser-only accessibility", () => {
   const result = detectPlatform({ navigator: { userAgent: "Mozilla/5.0", platform: "MacIntel", maxTouchPoints: 5 } });
@@ -42,4 +42,16 @@ test("sync merge uses latest update and preserves independent records", () => {
   );
   assert.equal(merged.length, 3);
   assert.equal(merged.find(item => item.id === "a").content, "new");
+});
+
+test("browser store rejects obvious credential values before persisting", async () => {
+  const store = new BrowserMemoryStore({ localStorage: { getItem: () => "[]", setItem: () => {} } });
+  assert.equal(await store.saveNote("password: hunter2"), false);
+  assert.equal(await store.saveMessage("user", "otp: 123456"), false);
+  assert.equal(await store.saveNote("Remember to buy milk"), true);
+});
+
+test("music intent accepts a natural language request", () => {
+  const persona = new MoodPersonaEngine();
+  assert.match(dispatchCommand(parseCommand("Suggest music for work"), persona), /playlist|music|instrumental/i);
 });
