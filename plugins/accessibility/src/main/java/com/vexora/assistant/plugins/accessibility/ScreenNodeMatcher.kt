@@ -18,11 +18,13 @@ object ScreenNodeMatcher {
         if (!node.visible || !query.isValid()) return 0
         if (query.clickable != null && node.clickable != query.clickable) return 0
         if (query.editable != null && node.editable != query.editable) return 0
+        val clickableBonus = if (query.clickable == true && node.clickable) 8 else 0
+        val editableBonus = if (query.editable == true && node.editable) 8 else 0
         val score = match(node.text, query.text, 100, 65) +
             match(node.contentDescription, query.contentDescription, 95, 60) +
-            matchViewId(node.viewId, query.viewId) + match(node.role, query.role, 35, 20) +
-            if (query.clickable == true && node.clickable) 8 else 0 +
-            if (query.editable == true && node.editable) 8 else 0
+            matchViewId(node.viewId, query.viewId) +
+            match(node.role, query.role, 35, 20) +
+            clickableBonus + editableBonus
         return (score - node.depth.coerceAtMost(20)).coerceAtLeast(0)
     }
     fun bestMatch(nodes: List<ScreenNodeDescriptor>, query: ScreenNodeQuery): Int? =
