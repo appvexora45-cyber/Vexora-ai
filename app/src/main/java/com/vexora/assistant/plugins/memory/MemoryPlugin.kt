@@ -27,6 +27,6 @@ class MemoryPlugin(context: Context) : VexoraPlugin {
 
     private fun isImportantFact(text: String): Boolean {
         val s = text.lowercase()
-        return listOf("mera naam", "my name", "mujhe pasand", "i like", "i prefer", "mera kaam", "my work", "i work", "main kaam", "pasand hai").any { s.contains(it) }
+        return listOf("mera naam", "my name", "my job", "my work", "i am ", "i'm ", "mujhe pasand", "i like", "i prefer", "mera kaam", "i work", "main kaam", "pasand hai", "i study", "my profession").any { s.contains(it) }
     }
 }
