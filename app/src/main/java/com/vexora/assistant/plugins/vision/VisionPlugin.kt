@@ -10,6 +10,8 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.vexora.assistant.SupabaseClient
+import com.vexora.assistant.plugins.memory.MemoryPlugin
+import com.vexora.assistant.plugins.memory.VisionObservationMemoryPolicy
 import com.vexora.assistant.core.plugin.PluginCategory
 import com.vexora.assistant.core.plugin.PluginExecutionContext
 import com.vexora.assistant.core.plugin.PluginPermission
@@ -29,7 +31,8 @@ import java.io.File
 /** On-demand OCR, authenticated visual reasoning and explicit snapshot/media handoff. */
 class VisionPlugin(private val context: Context) : VexoraPlugin {
     private val app = context.applicationContext
-    private val memory by lazy { CommandMemoryBrain(app) }
+    private val memoryPlugin by lazy { MemoryPlugin(app) }
+    private val memory by lazy { CommandMemoryBrain(app, memoryPlugin) }
     @Volatile private var lastFoundText: String? = null
     fun lastFoundElementText(): String? = lastFoundText
 
@@ -86,9 +89,17 @@ class VisionPlugin(private val context: Context) : VexoraPlugin {
                     }
                     "remember_vision_observation" -> {
                         val note = arguments["note"].orEmpty().trim().ifBlank { extractText(frame.bytes).take(700) }
-                        if (note.isBlank()) return@withContext PluginResult.Failure("EMPTY_OBSERVATION", "Yaad rakhne ke liye observation text nahi mila.")
-                        memory.recordVisionObservation(note)
-                        PluginResult.Success("Visual observation short-term memory mein save kar di (sensitive text filter ke saath).")
+                        val safeNote = VisionObservationMemoryPolicy.sanitize(note)
+                            ?: return@withContext PluginResult.Failure("UNSAFE_OBSERVATION", "Yeh visual note sensitive lagti hai, is liye memory mein save nahi ki.")
+                        memory.recordVisionObservation(safeNote)
+                        val longTermSaved = runCatching {
+                            memory.rememberExplicitly(SupabaseClient(app).validSession(), safeNote)
+                        }.getOrDefault(false)
+                        PluginResult.Success(if (longTermSaved) {
+                            "Visual observation privacy filter ke baad short-term aur long-term memory mein save ho gayi."
+                        } else {
+                            "Visual observation short-term memory mein save ho gayi; long-term sync abhi available nahi."
+                        })
                     }
                     "analyze_vision" -> {
                         val ocr = extractText(frame.bytes)
