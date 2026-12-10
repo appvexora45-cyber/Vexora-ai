@@ -297,6 +297,11 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun updateWakeWordEnabled(enabled: Boolean) {
+        if (enabled && !(application as VexoraApplication).pluginRegistry.isEnabled("phone.assistant_presence")) {
+            wakeWordEnabled = false
+            chatError = "Assistant Presence plugin disabled hai. Plugins Hub mein enable karein."
+            return
+        }
         if (!enabled) {
             stopService(Intent(this, WakeWordService::class.java))
             wakeWordEnabled = false
@@ -318,6 +323,11 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun updateFloatingOrbEnabled(enabled: Boolean) {
+        if (enabled && !(application as VexoraApplication).pluginRegistry.isEnabled("phone.assistant_presence")) {
+            floatingOrbEnabled = false
+            chatError = "Assistant Presence plugin disabled hai. Plugins Hub mein enable karein."
+            return
+        }
         if (!enabled) {
             stopService(Intent(this, FloatingOrbService::class.java))
             floatingOrbEnabled = false
