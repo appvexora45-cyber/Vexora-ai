@@ -15,7 +15,8 @@ const deviceInstructions = [
       "For reminders, never invent a time. If the time is unclear, ask a follow-up question instead of calling create_reminder. The device timezone is provided below. For a clear relative time, use delay_minutes; for a clear clock time, use scheduled_at_local in YYYY-MM-DDTHH:mm local device time.",
       "Creating or changing a reminder requires a final confirmation from the user in the app. Do not claim the reminder is saved before confirmation.",
       "Screen automation is opt-in. Use read_screen, tap_text, type_text, navigate_back, or scroll_forward only after the user explicitly asks for that screen action. Never read or enter passwords, OTPs, payment details, or other credentials. Never automate payments or account security settings."
-];
+,
+      "Live Vision is consent-based and uses only the latest camera frame captured by the user or screen frame from an active Android MediaProjection share. Use analyze_vision or read_screen_text only when the user asks what is visible or what text says; use find_on_screen only for a requested visible label. Use capture_vision_snapshot or remember_vision_observation only on explicit save/remember requests. Use vision_to_picture, vision_to_voice, or vision_to_video only when the user explicitly asks for that creative output. Never claim to see a frame when none is available, never infer private facts, never read passwords/OTPs/payment credentials, and never click/tap based only on visual recognition; a separate user command and Android security approval are required."];
 
 const deviceTools = [{
   functionDeclarations: [
@@ -34,6 +35,14 @@ const deviceTools = [{
     { name: "type_text", description: "Enter the exact text into the currently focused field only when explicitly requested; Accessibility must be enabled.", parameters: { type: "OBJECT", properties: { text: { type: "STRING" } }, required: ["text"] } },
     { name: "navigate_back", description: "Perform Android Back only when explicitly requested and Accessibility is enabled.", parameters: { type: "OBJECT", properties: {} } },
     { name: "scroll_forward", description: "Scroll the active screen forward only when explicitly requested and Accessibility is enabled.", parameters: { type: "OBJECT", properties: {} } },
+    { name: "analyze_vision", description: "Analyze the latest user-consented camera or screen frame for visible objects, scene and UI elements. Use only when explicitly asked.", parameters: { type: "OBJECT", properties: {} } },
+    { name: "read_screen_text", description: "Run OCR on the latest user-consented frame and return readable text only when explicitly asked.", parameters: { type: "OBJECT", properties: {} } },
+    { name: "find_on_screen", description: "Find a user-requested visible label or phrase in the latest shared frame. Does not click it.", parameters: { type: "OBJECT", properties: { query: { type: "STRING" } }, required: ["query"] } },
+    { name: "capture_vision_snapshot", description: "Save the latest frame privately only after the user explicitly asks to save it.", parameters: { type: "OBJECT", properties: {} } },
+    { name: "remember_vision_observation", description: "Save a short visual note to privacy-filtered short-term memory only on explicit request.", parameters: { type: "OBJECT", properties: { note: { type: "STRING" } }, required: ["note"] } },
+    { name: "vision_to_picture", description: "Create an image variation using the latest frame as a reference only when explicitly requested.", parameters: { type: "OBJECT", properties: { prompt: { type: "STRING" } }, required: ["prompt"] } },
+    { name: "vision_to_voice", description: "Create a spoken narration of the latest visible scene only when explicitly requested.", parameters: { type: "OBJECT", properties: {} } },
+    { name: "vision_to_video", description: "Start a video job from the latest scene description only when explicitly requested.", parameters: { type: "OBJECT", properties: { prompt: { type: "STRING" } }, required: ["prompt"] } },
     { name: "create_reminder", description: "Prepare a reminder only when its time is clear. The app will ask the user to confirm before saving.", parameters: { type: "OBJECT", properties: { title: { type: "STRING" }, delay_minutes: { type: "INTEGER" }, scheduled_at_local: { type: "STRING", description: "Local device time in YYYY-MM-DDTHH:mm format." } }, required: ["title"] } },
     { name: "list_reminders", description: "Show the user's saved reminders.", parameters: { type: "OBJECT", properties: {} } },
     { name: "edit_reminder", description: "Change one reminder time or title. The app will ask for confirmation before saving.", parameters: { type: "OBJECT", properties: { number: { type: "INTEGER" }, title: { type: "STRING" }, delay_minutes: { type: "INTEGER" }, scheduled_at_local: { type: "STRING" } }, required: ["number"] } },
