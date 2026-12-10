@@ -11,6 +11,7 @@ import com.vexora.assistant.plugins.deviceactions.DeviceActionsPlugin
 import com.vexora.assistant.plugins.presence.AssistantPresencePlugin
 import com.vexora.assistant.plugins.persona.PersonaPlugin
 import com.vexora.assistant.plugins.media.CreativeMediaPlugin
+import com.vexora.assistant.plugins.vision.VisionPlugin
 
 object VexoraPluginBootstrap {
     fun create(context: Context): PluginRegistry = PluginRegistry().apply {
