@@ -27,7 +27,7 @@ import com.vexora.assistant.core.theme.*
 import java.util.Locale
 
 @Composable
-fun VoiceScreen(onClose:()->Unit,onCommand:(String)->Unit) {
+fun VoiceScreen(onClose:()->Unit,onCommand:(String)->Unit,onPresenceState:(String)->Unit = {}) {
     val context=LocalContext.current
     var listening by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Ready") }
@@ -41,17 +41,17 @@ fun VoiceScreen(onClose:()->Unit,onCommand:(String)->Unit) {
             recognizer?.destroy()
             recognizer=SpeechRecognizer.createSpeechRecognizer(context).also { speech ->
                 speech.setRecognitionListener(object:RecognitionListener {
-                    override fun onReadyForSpeech(params:Bundle?){status="Listening…";listening=true}
-                    override fun onBeginningOfSpeech(){status="I’m listening…"}
+                    override fun onReadyForSpeech(params:Bundle?){status="Listening…";listening=true;onPresenceState("listening")}
+                    override fun onBeginningOfSpeech(){status="I’m listening…";onPresenceState("listening")}
                     override fun onRmsChanged(rmsdB:Float){}
                     override fun onBufferReceived(buffer:ByteArray?){}
-                    override fun onEndOfSpeech(){status="Processing…"}
-                    override fun onError(error:Int){listening=false;status="Could not hear clearly. Tap microphone and try again."}
+                    override fun onEndOfSpeech(){status="Processing…";onPresenceState("thinking")}
+                    override fun onError(error:Int){listening=false;status="Could not hear clearly. Tap microphone and try again.";onPresenceState("idle")}
                     override fun onResults(results:Bundle?) {
                         listening=false
                         val phrase=results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                        if(phrase.isBlank()) status="No speech detected. Try again."
-                        else { transcript=phrase; status="Command received"; latestCommand(phrase) }
+                        if(phrase.isBlank()) { status="No speech detected. Try again."; onPresenceState("idle") }
+                        else { transcript=phrase; status="Command received"; onPresenceState("thinking"); latestCommand(phrase) }
                     }
                     override fun onPartialResults(partialResults:Bundle?){}
                     override fun onEvent(eventType:Int,params:Bundle?){}
@@ -72,7 +72,7 @@ fun VoiceScreen(onClose:()->Unit,onCommand:(String)->Unit) {
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if(granted) beginListening() else status="Microphone permission allow nahi ki gayi."
     }
-    DisposableEffect(Unit) { onDispose { runCatching { recognizer?.cancel();recognizer?.destroy() };recognizer=null } }
+    DisposableEffect(Unit) { onDispose { runCatching { recognizer?.cancel();recognizer?.destroy() };recognizer=null;onPresenceState("idle") } }
 
     Box(Modifier.fillMaxSize().padding(24.dp)) {
         IconButton(onClick=onClose,modifier=Modifier.align(Alignment.TopEnd)){Icon(Icons.Default.Close,"Close voice",tint=VexoraColors.TextPrimary)}
