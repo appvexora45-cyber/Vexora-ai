@@ -60,9 +60,13 @@ class VisionPlugin(context: Context) : VexoraPlugin {
     override suspend fun execute(toolName: String, arguments: Map<String, String>, context: PluginExecutionContext): PluginResult =
         withContext(Dispatchers.IO) {
             if (VisionFrameStore.isPaused()) return@withContext PluginResult.Failure("VISION_PAUSED", "Security lock active hai. Vision frames masked hain.")
-            val preferScreen = toolName == "read_screen_text" || toolName == "find_on_screen" || toolName == "analyze_vision"
-            val frame = (if (preferScreen) VisionFrameStore.latest("screen") ?: VisionFrameStore.latest() else VisionFrameStore.latest())
-                ?: return@withContext PluginResult.Failure("NO_VISION_FRAME", "Abhi koi naya camera ya screen frame nahi mila. Live Media khol kar camera capture karein ya screen sharing start karein.")
+            val requestedSource = arguments["source"]
+            val preferScreen = toolName == "read_screen_text" || toolName == "find_on_screen" || (toolName == "analyze_vision" && requestedSource != "camera")
+            val frame = when {
+                requestedSource == "camera" || requestedSource == "screen" -> VisionFrameStore.latest(requestedSource)
+                preferScreen -> VisionFrameStore.latest("screen") ?: VisionFrameStore.latest()
+                else -> VisionFrameStore.latest()
+            } ?: return@withContext PluginResult.Failure("NO_VISION_FRAME", "Abhi is source ka naya frame nahi mila. Live Media khol kar camera capture karein ya screen sharing start karein.")
             try {
                 when (toolName) {
                     "read_screen_text" -> {
