@@ -547,7 +547,9 @@ class MainActivity : FragmentActivity() {
         val value = text.lowercase(java.util.Locale.ROOT)
         val deleteIntent = listOf("delete", "remove", "erase", "hatao", "mita do", "ختم", "حذف").any { value.contains(it) }
         val securityIntent = listOf("password", "passcode", "pin", "security setting", "security settings", "payment", "pay ", "transfer money", "paise bhejo", "پیسے", "پاس ورڈ", "screen read", "read screen", "screen tap", "tap screen", "screen type", "type screen").any { value.contains(it) }
-        return deleteIntent || securityIntent
+        val phoneIntent = value.startsWith("call ") || value.startsWith("phone ") || value.startsWith("number milao ")
+        val sendIntent = value.startsWith("send sms ") || value.startsWith("send message ") || value.startsWith("send text ")
+        return deleteIntent || securityIntent || phoneIntent || sendIntent
     }
 
     private fun authenticateSensitiveAction(action: () -> Unit) {
