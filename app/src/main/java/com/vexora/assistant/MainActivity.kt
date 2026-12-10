@@ -1,5 +1,6 @@
 package com.vexora.assistant
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -7,62 +8,245 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.lifecycleScope
 import com.vexora.assistant.core.theme.VexoraColors
 import com.vexora.assistant.core.theme.VexoraTheme
 import com.vexora.assistant.screens.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private enum class VexoraScreen { SPLASH, LOGIN, CHAT, SIDEBAR, VOICE, PLUGINS, MEMORY, SETTINGS }
+private enum class AppScreen { SPLASH, LOGIN, CHAT, SIDEBAR, VOICE, PLUGINS, MEMORY, SETTINGS }
 
 class MainActivity : ComponentActivity() {
+    private lateinit var auth: SupabaseClient
+    private val chats = mutableStateListOf<ChatSummary>()
+    private val messages = mutableStateListOf<StoredMessage>()
+    private var session by mutableStateOf<AuthSession?>(null)
+    private var screen by mutableStateOf(AppScreen.SPLASH)
+    private var selectedChatId by mutableStateOf<String?>(null)
+    private var authError by mutableStateOf<String?>(null)
+    private var chatError by mutableStateOf<String?>(null)
+    private var authBusy by mutableStateOf(false)
+    private var chatBusy by mutableStateOf(false)
+    private val chatRepository = ChatRepository()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        auth = SupabaseClient(applicationContext)
+        session = auth.currentSession()
         setContent {
             VexoraTheme {
-                Surface(modifier=Modifier.fillMaxSize(),color=VexoraColors.Background) {
-                    VexoraApp()
+                Surface(Modifier.fillMaxSize(), color = VexoraColors.Background) {
+                    BackHandler(enabled = screen != AppScreen.CHAT && screen != AppScreen.SPLASH) {
+                        screen = when (screen) {
+                            AppScreen.SIDEBAR -> AppScreen.CHAT
+                            AppScreen.VOICE, AppScreen.PLUGINS, AppScreen.MEMORY -> AppScreen.CHAT
+                            AppScreen.SETTINGS -> AppScreen.SIDEBAR
+                            AppScreen.LOGIN -> AppScreen.SPLASH
+                            else -> AppScreen.CHAT
+                        }
+                    }
+                    when (screen) {
+                        AppScreen.SPLASH -> SplashScreen {
+                            if (session == null) screen = AppScreen.LOGIN
+                            else restoreSession()
+                        }
+                        AppScreen.LOGIN -> LoginScreen(
+                            error = authError,
+                            loading = authBusy,
+                            onLogin = ::login,
+                            onOAuth = ::startOAuth
+                        )
+                        AppScreen.CHAT -> ChatScreen(
+                            email = session?.email ?: "VEXORA user",
+                            messages = messages,
+                            busy = chatBusy,
+                            error = chatError,
+                            onMenu = { screen = AppScreen.SIDEBAR; loadChats() },
+                            onVoice = { screen = AppScreen.VOICE },
+                            onPlugins = { screen = AppScreen.PLUGINS },
+                            onMemory = { screen = AppScreen.MEMORY },
+                            onSend = ::sendMessage,
+                            onNewChat = { selectedChatId = null; messages.clear(); chatError = null }
+                        )
+                        AppScreen.SIDEBAR -> SidebarScreen(
+                            chats = chats,
+                            onBack = { screen = AppScreen.CHAT },
+                            onPlugins = { screen = AppScreen.PLUGINS },
+                            onMemory = { screen = AppScreen.MEMORY },
+                            onSettings = { screen = AppScreen.SETTINGS },
+                            onNewChat = { selectedChatId = null; messages.clear(); screen = AppScreen.CHAT },
+                            onOpenChat = ::openChat,
+                            onRenameChat = ::renameChat,
+                            onDeleteChat = ::deleteChat
+                        )
+                        AppScreen.VOICE -> VoiceScreen { screen = AppScreen.CHAT }
+                        AppScreen.PLUGINS -> PluginsHubScreen { screen = AppScreen.CHAT }
+                        AppScreen.MEMORY -> MemoryScreen { screen = AppScreen.CHAT }
+                        AppScreen.SETTINGS -> SettingsScreen(
+                            onBack = { screen = AppScreen.SIDEBAR },
+                            onLogout = ::logout
+                        )
+                    }
                 }
             }
         }
+        handleCallback(intent)
     }
-}
 
-@Composable
-private fun VexoraApp() {
-    var screen by remember { mutableStateOf(VexoraScreen.SPLASH) }
-    BackHandler(enabled=screen!=VexoraScreen.CHAT && screen!=VexoraScreen.SPLASH) {
-        screen=when(screen) {
-            VexoraScreen.SIDEBAR -> VexoraScreen.CHAT
-            VexoraScreen.VOICE -> VexoraScreen.CHAT
-            VexoraScreen.PLUGINS -> VexoraScreen.CHAT
-            VexoraScreen.MEMORY -> VexoraScreen.CHAT
-            VexoraScreen.SETTINGS -> VexoraScreen.SIDEBAR
-            VexoraScreen.LOGIN -> VexoraScreen.SPLASH
-            else -> VexoraScreen.CHAT
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleCallback(intent)
+    }
+
+    private fun handleCallback(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme == "vexora" && uri.host == "auth") {
+            authBusy = true
+            lifecycleScope.launch {
+                try {
+                    val signedIn = withContext(Dispatchers.IO) { auth.handleOAuthCallback(uri) }
+                    session = signedIn
+                    authError = null
+                    screen = AppScreen.CHAT
+                    loadChats()
+                } catch (e: Exception) {
+                    authError = e.message ?: "Google/GitHub login mukammal nahi hua."
+                    screen = AppScreen.LOGIN
+                } finally { authBusy = false }
+            }
         }
     }
-    when(screen) {
-        VexoraScreen.SPLASH -> SplashScreen { screen=VexoraScreen.LOGIN }
-        VexoraScreen.LOGIN -> LoginScreen { screen=VexoraScreen.CHAT }
-        VexoraScreen.CHAT -> ChatScreen(
-            onMenu={screen=VexoraScreen.SIDEBAR},
-            onVoice={screen=VexoraScreen.VOICE},
-            onPlugins={screen=VexoraScreen.PLUGINS},
-            onMemory={screen=VexoraScreen.MEMORY}
-        )
-        VexoraScreen.SIDEBAR -> SidebarScreen(
-            onBack={screen=VexoraScreen.CHAT},
-            onPlugins={screen=VexoraScreen.PLUGINS},
-            onMemory={screen=VexoraScreen.MEMORY},
-            onSettings={screen=VexoraScreen.SETTINGS},
-            onNewChat={screen=VexoraScreen.CHAT}
-        )
-        VexoraScreen.VOICE -> VoiceScreen { screen=VexoraScreen.CHAT }
-        VexoraScreen.PLUGINS -> PluginsHubScreen { screen=VexoraScreen.CHAT }
-        VexoraScreen.MEMORY -> MemoryScreen { screen=VexoraScreen.CHAT }
-        VexoraScreen.SETTINGS -> SettingsScreen(
-            onBack={screen=VexoraScreen.SIDEBAR},
-            onLogout={screen=VexoraScreen.LOGIN}
-        )
+
+    private fun restoreSession() {
+        authBusy = true
+        lifecycleScope.launch {
+            try {
+                session = withContext(Dispatchers.IO) { auth.validSession() }
+                screen = AppScreen.CHAT
+                loadChats()
+            } catch (_: Exception) {
+                withContext(Dispatchers.IO) { auth.signOut() }
+                session = null
+                screen = AppScreen.LOGIN
+            } finally { authBusy = false }
+        }
+    }
+
+    private fun login(email: String, password: String) {
+        if (authBusy) return
+        authBusy = true
+        authError = null
+        lifecycleScope.launch {
+            try {
+                val signedIn = withContext(Dispatchers.IO) { auth.signIn(email, password) }
+                session = signedIn
+                screen = AppScreen.CHAT
+                loadChats()
+            } catch (e: Exception) {
+                authError = e.message ?: "Login nahi ho saka. Dobara koshish karein."
+            } finally { authBusy = false }
+        }
+    }
+
+    private fun startOAuth(provider: String) {
+        runCatching { auth.startOAuth(provider) }
+            .onFailure { authError = it.message ?: "Browser login shuru nahi ho saka." }
+    }
+
+    private fun logout() {
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { auth.signOut() }
+            session = null
+            chats.clear()
+            messages.clear()
+            selectedChatId = null
+            authError = null
+            chatError = null
+            screen = AppScreen.LOGIN
+        }
+    }
+
+    private fun loadChats() {
+        lifecycleScope.launch {
+            try {
+                val list = withContext(Dispatchers.IO) { chatRepository.listChats(auth.validSession()) }
+                chats.clear(); chats.addAll(list)
+            } catch (e: Exception) { chatError = e.message }
+        }
+    }
+
+    private fun openChat(id: String) {
+        selectedChatId = id
+        chatError = null
+        lifecycleScope.launch {
+            try {
+                val loaded = withContext(Dispatchers.IO) {
+                    chatRepository.listMessages(auth.validSession(), id)
+                }
+                messages.clear(); messages.addAll(loaded)
+                screen = AppScreen.CHAT
+            } catch (e: Exception) { chatError = e.message; screen = AppScreen.CHAT }
+        }
+    }
+
+    private fun renameChat(id: String, title: String) {
+        if (title.isBlank()) return
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { chatRepository.renameChat(auth.validSession(), id, title) }
+                loadChats()
+            } catch (e: Exception) { chatError = e.message }
+        }
+    }
+
+    private fun deleteChat(id: String) {
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { chatRepository.deleteChat(auth.validSession(), id) }
+                if (selectedChatId == id) { selectedChatId = null; messages.clear() }
+                loadChats()
+            } catch (e: Exception) { chatError = e.message }
+        }
+    }
+
+    private fun sendMessage(text: String) {
+        if (chatBusy || text.isBlank()) return
+        chatBusy = true
+        chatError = null
+        lifecycleScope.launch {
+            try {
+                val answer = withContext(Dispatchers.IO) {
+                    val activeSession = auth.validSession()
+                    val chat = selectedChatId?.let { id ->
+                        chats.firstOrNull { it.id == id }
+                    } ?: chatRepository.createChat(activeSession, text.take(48))
+                    selectedChatId = chat.id
+                    chatRepository.addMessage(activeSession, chat.id, "user", text)
+                    val history = chatRepository.listMessages(activeSession, chat.id)
+                    val response = auth.askGemini(activeSession, history.map { it.role to it.content })
+                    chatRepository.addMessage(activeSession, chat.id, "assistant", response)
+                    response
+                }
+                val refreshed = withContext(Dispatchers.IO) {
+                    chatRepository.listMessages(auth.validSession(), selectedChatId!!)
+                }
+                messages.clear(); messages.addAll(refreshed)
+                chatError = null
+                loadChats()
+            } catch (e: Exception) {
+                chatError = e.message ?: "Message send nahi hua. Dobara koshish karein."
+                selectedChatId?.let { id ->
+                    runCatching {
+                        val refreshed = withContext(Dispatchers.IO) { chatRepository.listMessages(auth.validSession(), id) }
+                        messages.clear(); messages.addAll(refreshed)
+                    }
+                }
+            } finally { chatBusy = false }
+        }
     }
 }
