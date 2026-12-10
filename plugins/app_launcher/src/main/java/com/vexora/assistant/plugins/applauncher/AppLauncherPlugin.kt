@@ -3,6 +3,7 @@ package com.vexora.assistant.plugins.applauncher
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.provider.Settings
 import com.vexora.assistant.core.plugin.*
 
 class AppLauncherPlugin(context: Context) : VexoraPlugin {
@@ -15,12 +16,16 @@ class AppLauncherPlugin(context: Context) : VexoraPlugin {
     override val permissions = emptyList<PluginPermission>()
     override val tools = listOf(
         PluginTool("open_app", "Installed app ko naam ya package se kholein.", listOf(PluginToolInput("app", "App name or package", required = true)), PluginRiskLevel.LOW),
-        PluginTool("list_apps", "Launchable apps ki list dein.", riskLevel = PluginRiskLevel.LOW)
+        PluginTool("list_apps", "Launchable apps ki list dein.", riskLevel = PluginRiskLevel.LOW),
+        PluginTool("open_system_settings", "Android system settings kholein.", riskLevel = PluginRiskLevel.LOW),
+        PluginTool("open_wifi_settings", "Android Wi-Fi settings kholein.", riskLevel = PluginRiskLevel.LOW)
     )
     override suspend fun execute(toolName: String, arguments: Map<String, String>, context: PluginExecutionContext): PluginResult =
         when (toolName) {
             "open_app" -> open(arguments["app"].orEmpty())
             "list_apps" -> list()
+            "open_system_settings" -> openSettings(false)
+            "open_wifi_settings" -> openSettings(true)
             else -> PluginResult.Failure("UNKNOWN_TOOL", "App launcher tool nahi mila: $toolName")
         }
     fun open(query: String): PluginResult {
@@ -41,6 +46,15 @@ class AppLauncherPlugin(context: Context) : VexoraPlugin {
             PluginResult.Success("${match.loadLabel(pm)} open ho rahi hai.")
         } catch (e: Exception) { PluginResult.Failure("APP_LAUNCH_FAILED", e.message ?: "App open nahi ho saki.") }
     }
+    fun openSettings(wifi: Boolean): PluginResult {
+        val action = if (wifi) Settings.ACTION_WIFI_SETTINGS else Settings.ACTION_SETTINGS
+        val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            if (intent.resolveActivity(app.packageManager) == null) PluginResult.Failure("SETTINGS_NOT_FOUND", "Required Android settings screen nahi mili.")
+            else { app.startActivity(intent); PluginResult.Success(if (wifi) "Wi-Fi settings khol di." else "Android settings khol di.") }
+        } catch (e: Exception) { PluginResult.Failure("SETTINGS_OPEN_FAILED", e.message ?: "Settings nahi khul sakin.") }
+    }
+
     fun list(): PluginResult {
         val pm = app.packageManager
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
