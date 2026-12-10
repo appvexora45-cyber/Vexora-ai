@@ -316,7 +316,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun startWakeWordService() {
-        val service = Intent(this, WakeWordService::class.java)
+        val service = Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_RESUME)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
         wakeWordEnabled = true
         backgroundPrefs.edit().putBoolean("wake_word_enabled", true).apply()
