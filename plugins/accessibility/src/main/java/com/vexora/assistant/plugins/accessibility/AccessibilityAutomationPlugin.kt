@@ -37,7 +37,7 @@ class AccessibilityAutomationPlugin : VexoraPlugin {
         val service = VexoraAccessibilityService.current
             ?: return PluginResult.Failure(
                 "ACCESSIBILITY_NOT_ENABLED",
-                "Android Settings > Accessibility > Installed apps mein VEXORA enable karein. Vivo par Accessibility aur background autostart restrictions bhi check karein."
+                "Android Settings > Accessibility > Installed apps (wording varies by device) mein VEXORA enable karein. If automation is unavailable, confirm the service is enabled, the target app permits accessibility interaction, and device battery/background restrictions are not stopping VEXORA."
             )
         return try {
             when (toolName) {
