@@ -1,35 +1,103 @@
 package com.vexora.assistant.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vexora.assistant.plugins.memory.MemoryItem
 import com.vexora.assistant.core.theme.*
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-private data class DemoMemory(val date:String,val time:String,val title:String,val detail:String)
 @Composable
-fun MemoryScreen(onBack:()->Unit) {
+fun MemoryScreen(
+    entries: List<MemoryItem>,
+    onBack: () -> Unit,
+    onSearch: (String) -> Unit,
+    onEdit: (String, String) -> Unit,
+    onDelete: (String) -> Unit,
+    onDeleteAll: () -> Unit,
+    onSync: () -> Unit
+) {
     var query by remember { mutableStateOf("") }
-    val entries=listOf(
-        DemoMemory("10 Dec 2026","12:40 PM","VEXORA project","Step 2 screen design requested."),
-        DemoMemory("09 Dec 2026","08:15 PM","Interface preference","Dark futuristic theme with cyan glow."),
-        DemoMemory("08 Dec 2026","06:30 PM","Project roadmap","Build screens before backend integration.")
-    )
+    var editing by remember { mutableStateOf<MemoryItem?>(null) }
+    var editText by remember { mutableStateOf("") }
+    var confirmAll by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf<MemoryItem?>(null) }
+
     ScreenFrame {
-        ScreenHeader("Memory","Your saved moments (sample)",onBack)
-        OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),placeholder={Text("Search memory")},leadingIcon={Icon(Icons.Default.Search,null)})
-        Spacer(Modifier.height(16.dp))
-        entries.filter{it.title.contains(query,true)||it.detail.contains(query,true)}.forEach { item ->
-            SectionCard(Modifier.padding(bottom=12.dp)) {
-                Text(item.date+"  •  "+item.time,color=VexoraColors.Cyan,fontSize=10.sp)
-                Spacer(Modifier.height(7.dp))
-                Text(item.title,color=VexoraColors.TextPrimary,style=MaterialTheme.typography.titleMedium)
-                Text(item.detail,color=VexoraColors.TextSecondary,style=MaterialTheme.typography.bodyMedium)
+        ScreenHeader("Memory", "Phone-first saved memories", onBack)
+        OutlinedTextField(
+            value = query, onValueChange = { query = it; onSearch(it) },
+            modifier = Modifier.fillMaxWidth(), singleLine = true,
+            placeholder = { Text("Search by words or date") },
+            leadingIcon = { Icon(Icons.Default.Search, null) }
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onSync, modifier = Modifier.weight(1f)) { Text("Sync now") }
+            OutlinedButton(onClick = { confirmAll = true }, enabled = entries.isNotEmpty(), modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Delete, null); Spacer(Modifier.width(5.dp)); Text("Sab delete")
             }
         }
+        Spacer(Modifier.height(10.dp))
+        if (entries.isEmpty()) {
+            Text("Abhi koi memory nahi mili. Chat mein “Yaad rakho ke…” keh kar save karein.", color = VexoraColors.TextSecondary)
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(entries, key = { it.id }) { item ->
+                    SectionCard {
+                        Text(
+                            SimpleDateFormat("dd MMM yyyy • hh:mm a", Locale.getDefault()).format(Date(item.createdAt)),
+                            color = VexoraColors.Cyan, fontSize = 10.sp
+                        )
+                        Text(item.category.uppercase(), color = VexoraColors.TextSecondary, fontSize = 10.sp)
+                        Spacer(Modifier.height(5.dp))
+                        Text(item.content, color = VexoraColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            IconButton(onClick = { editing = item; editText = item.content }) { Icon(Icons.Default.Edit, "Edit", tint = VexoraColors.Cyan) }
+                            IconButton(onClick = { confirmDelete = item }) { Icon(Icons.Default.Delete, "Delete", tint = VexoraColors.Cyan) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    editing?.let { item ->
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("Edit memory") },
+            text = { OutlinedTextField(editText, { editText = it }, modifier = Modifier.fillMaxWidth()) },
+            confirmButton = { TextButton(onClick = { onEdit(item.id, editText); editing = null }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } }
+        )
+    }
+    confirmDelete?.let { item ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("Delete memory?") },
+            text = { Text("Yeh memory delete ho jayegi aur cloud par bhi sync hogi.") },
+            confirmButton = { TextButton(onClick = { onDelete(item.id); confirmDelete = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } }
+        )
+    }
+    if (confirmAll) {
+        AlertDialog(
+            onDismissRequest = { confirmAll = false },
+            title = { Text("Sab memories delete karein?") },
+            text = { Text("Tamam memories phone aur cloud dono se delete mark hongi. Is action ko confirm karein.") },
+            confirmButton = { TextButton(onClick = { onDeleteAll(); confirmAll = false }) { Text("Sab delete karo") } },
+            dismissButton = { TextButton(onClick = { confirmAll = false }) { Text("Cancel") } }
+        )
     }
 }
