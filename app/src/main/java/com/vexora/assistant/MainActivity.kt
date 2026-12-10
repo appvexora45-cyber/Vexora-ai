@@ -157,6 +157,7 @@ class MainActivity : FragmentActivity() {
                             onPlugins = { screen = AppScreen.PLUGINS },
                             onMemory = ::openMemory,
                             onSend = ::sendMessage,
+                            onStopAutomation = { chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi screen automation active nahi hai." },
                             onNewChat = { selectedChatId = null; messages.clear(); chatError = null },
                             recordingActive = recordingActive,
                             connectivityMode = connectivityMode.name
