@@ -20,7 +20,8 @@ class OfflineCommandBrainTest {
         val request = OfflineCommandBrain.plan("play music")?.single()
         assertEquals("open_local_music", request?.actionId)
     }
-\n    @Test fun unsupportedTextDoesNotBecomeAnInventedAction() {
+
+    @Test fun unsupportedTextDoesNotBecomeAnInventedAction() {
         assertNull(OfflineCommandBrain.plan("please do something magical"))
     }
 
