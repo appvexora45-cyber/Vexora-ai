@@ -20,6 +20,8 @@ class PersonaPlugin : VexoraPlugin {
         PluginTool("play_or_suggest_song", "Music search ko installed browser ya music app mein kholein.", listOf(PluginToolInput("query", "Song ya artist ka naam", required = true))),
         PluginTool("persona_status", "Current mood check karein.")
     )
+    fun currentMoodName(): String = engine.mood.name
+
     fun executeLocal(toolName: String, arguments: Map<String, String>): String? = when (toolName) {
         "set_mood" -> engine.setMood(arguments["mood"].orEmpty())?.let { "VEXORA mood $it par set ho gaya." }
         "tell_joke" -> engine.joke()
