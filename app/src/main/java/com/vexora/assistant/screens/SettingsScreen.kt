@@ -82,6 +82,23 @@ fun SettingsScreen(
 
         SectionCard(Modifier.padding(bottom = 10.dp)) {
             Column {
+                Text("DUAL TEXT + VOICE RESPONSE", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text("Assistant ke chat replies screen par bhi rahenge aur Android TTS se bolay bhi jayenge.", color = VexoraColors.TextSecondary, fontSize = 11.sp)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Voice responses", Modifier.weight(1f), color = VexoraColors.TextPrimary)
+                    Switch(checked = voiceOutputEnabled, onCheckedChange = onVoiceOutputEnabledChange)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Mute voice", Modifier.weight(1f), color = VexoraColors.TextPrimary)
+                    Switch(checked = voiceOutputMuted, onCheckedChange = onVoiceOutputMutedChange, enabled = voiceOutputEnabled)
+                }
+                TextButton(onClick = onVoiceOutputStop) { Text("STOP SPEAKING", color = VexoraColors.Cyan) }
+            }
+        }
+
+        SectionCard(Modifier.padding(bottom = 10.dp)) {
+            Column {
                 Text("BACKGROUND & BATTERY", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(6.dp))
                 Text(
