@@ -23,13 +23,15 @@ class AccessibilityAutomationPlugin : VexoraPlugin {
     fun perform(toolName: String, arguments: Map<String, String>): PluginResult {
         val service = VexoraAccessibilityService.current
             ?: return PluginResult.Failure("ACCESSIBILITY_NOT_ENABLED", "Pehle Android Settings mein VEXORA Accessibility service enable karein.")
-        return when (toolName) {
+        return try { when (toolName) {
             "read_screen" -> service.readVisibleText().let { if (it.isBlank()) PluginResult.Failure("NO_SCREEN_TEXT", "Visible screen text nahi mila.") else PluginResult.Success(it) }
             "tap_text" -> if (service.tapText(arguments["text"].orEmpty())) PluginResult.Success("Screen par text tap kar diya.") else PluginResult.Failure("TARGET_NOT_FOUND", "Visible text ya clickable target nahi mila.")
             "type_text" -> if (service.typeIntoFocusedField(arguments["text"].orEmpty())) PluginResult.Success("Focused field mein text enter kar diya.") else PluginResult.Failure("NO_FOCUSED_FIELD", "Koi supported text field focused nahi hai.")
             "navigate_back" -> if (service.goBack()) PluginResult.Success("Back action perform ho gaya.") else PluginResult.Failure("BACK_FAILED", "Back action nahi ho saka.")
             "scroll_forward" -> if (service.scrollForward()) PluginResult.Success("Screen scroll kar di.") else PluginResult.Failure("SCROLL_FAILED", "Scrollable screen nahi mili.")
             else -> PluginResult.Failure("UNKNOWN_TOOL", "Accessibility tool nahi mila: $toolName")
+        } } catch (error: Exception) {
+            PluginResult.Failure("ACCESSIBILITY_ACTION_FAILED", error.message ?: "Screen action nahi ho saka.")
         }
     }
 }
