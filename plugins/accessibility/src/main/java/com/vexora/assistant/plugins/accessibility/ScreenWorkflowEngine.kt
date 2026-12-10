@@ -50,12 +50,17 @@ class ScreenWorkflowEngine(
             var attempt = 0
             var result: Result<Unit>
             do {
-                result = runCatching { runner.run(step).getOrThrow() }
-                if (result.isSuccess || attempt >= retryCount || cancelled.get()) break
+                result = if (step.kind == ScreenStepKind.WAIT) {
+                    if (waitInterruptibly(step.waitMillis.coerceIn(0L, maxWaitMillis))) Result.success(Unit)
+                    else Result.failure(InterruptedException("Workflow wait cancelled."))
+                } else {
+                    runCatching { runner.run(step).getOrThrow() }
+                }
+                if (result.isSuccess || attempt >= retryCount || cancelled.get() || Thread.currentThread().isInterrupted) break
                 attempt++
                 if (!waitInterruptibly(step.waitMillis.coerceIn(0L, maxWaitMillis))) break
             } while (true)
-            if (cancelled.get()) {
+            if (cancelled.get() || Thread.currentThread().isInterrupted) {
                 val status = ScreenStepStatus(index + 1, step, ScreenStepStatus.State.CANCELLED, "Automation user ne stop kar di.")
                 statuses += status; onStatus(status); return ScreenWorkflowResult(statuses, false, true)
             }
