@@ -6,6 +6,11 @@ sealed interface ParsedDeviceCommand {
     data class ComposeSms(val number: String, val message: String) : ParsedDeviceCommand
     data class OpenApp(val target: String) : ParsedDeviceCommand
     data object ListApps : ParsedDeviceCommand
+    data object ScreenRead : ParsedDeviceCommand
+    data class ScreenTap(val text: String) : ParsedDeviceCommand
+    data class ScreenType(val text: String) : ParsedDeviceCommand
+    data object ScreenBack : ParsedDeviceCommand
+    data object ScreenScroll : ParsedDeviceCommand
 }
 
 /** Deterministic parser for local device actions; AI tool calls use the same tool names. */
@@ -29,6 +34,11 @@ object CommandIntentParser {
             if (target.isNotBlank() && !target.startsWith("recording ", true) && !target.startsWith("audio ", true))
                 return ParsedDeviceCommand.OpenApp(target)
         }
+        if (input.equals("screen read", true) || input.equals("read screen", true)) return ParsedDeviceCommand.ScreenRead
+        Regex("^(?:screen\\s+tap|tap screen)\\s+(.+)$", RegexOption.IGNORE_CASE).find(input)?.let { return ParsedDeviceCommand.ScreenTap(it.groupValues[1].trim()) }
+        Regex("^(?:screen\\s+type|type screen)\\s+(.+)$", RegexOption.IGNORE_CASE).find(input)?.let { return ParsedDeviceCommand.ScreenType(it.groupValues[1]) }
+        if (input.equals("screen back", true) || input.equals("go back", true)) return ParsedDeviceCommand.ScreenBack
+        if (input.equals("screen scroll", true) || input.equals("scroll screen", true)) return ParsedDeviceCommand.ScreenScroll
         if (input.lowercase() in setOf("installed apps", "list apps", "apps dikhao", "meri apps dikhao", "show apps"))
             return ParsedDeviceCommand.ListApps
         return null
