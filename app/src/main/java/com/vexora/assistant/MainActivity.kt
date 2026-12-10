@@ -149,7 +149,11 @@ class MainActivity : FragmentActivity() {
                             onDeleteChat = ::deleteChat
                         )
                         AppScreen.VOICE -> VoiceScreen(onClose = { screen = AppScreen.CHAT; if (wakeWordEnabled && !recordingActive) startWakeWordService() }, onCommand = { command -> screen = AppScreen.CHAT; if (wakeWordEnabled && !recordingActive) startWakeWordService(); handleVoiceCommand(command) })
-                        AppScreen.PLUGINS -> PluginsHubScreen { screen = AppScreen.CHAT }
+                        AppScreen.PLUGINS -> PluginsHubScreen(
+                            registry = (application as VexoraApplication).pluginRegistry,
+                            appContext = applicationContext,
+                            onBack = { screen = AppScreen.CHAT }
+                        )
                         AppScreen.MEMORY -> MemoryScreen(
                             entries = memoryEntries,
                             onBack = { screen = AppScreen.CHAT },
