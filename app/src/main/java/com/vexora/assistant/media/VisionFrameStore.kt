@@ -8,6 +8,7 @@ data class VisionFrame(val bytes: ByteArray, val source: String, val capturedAtM
 object VisionFrameStore {
     private const val MAX_FRAME_BYTES = 5 * 1024 * 1024
     private const val MIN_FRAME_INTERVAL_MS = 750L
+    private const val MAX_FRAME_AGE_MS = 15_000L
     private var latest: VisionFrame? = null
     private var lastAcceptedAt = 0L
     @Volatile private var paused = false
@@ -20,9 +21,14 @@ object VisionFrameStore {
         return true
     }
 
-    @Synchronized fun latest(): VisionFrame? {
+    @Synchronized fun latest(nowMillis: Long = System.currentTimeMillis()): VisionFrame? {
         if (paused) return null
-        return latest?.let { it.copy(bytes = it.bytes.copyOf()) }
+        val frame = latest ?: return null
+        if (nowMillis - frame.capturedAtMillis > MAX_FRAME_AGE_MS) {
+            clear()
+            return null
+        }
+        return frame.copy(bytes = frame.bytes.copyOf())
     }
 
     @Synchronized fun clear() { latest = null; lastAcceptedAt = 0L }
@@ -36,7 +42,7 @@ object VisionFrameStore {
     fun isPaused(): Boolean = paused
 
     fun saveSnapshot(directory: File, nowMillis: Long = System.currentTimeMillis()): File? {
-        val frame = latest() ?: return null
+        val frame = latest(nowMillis) ?: return null
         if (!directory.exists() && !directory.mkdirs()) return null
         val output = File(directory, "vexora-vision-$nowMillis.jpg")
         output.writeBytes(frame.bytes)
