@@ -91,6 +91,8 @@ class FloatingOrbService : Service() {
                     val moved = start != null &&
                         (kotlin.math.abs(event.rawX - start[0]) > dp(8) || kotlin.math.abs(event.rawY - start[1]) > dp(8))
                     if (moved && event.rawY > resources.displayMetrics.heightPixels - dp(92)) {
+                        getSharedPreferences("vexora_background_controls", MODE_PRIVATE)
+                            .edit().putBoolean("floating_orb_enabled", false).apply()
                         removeOrb()
                         stopSelf()
                     } else if (!moved) view.performClick()
