@@ -67,7 +67,7 @@ class VisionPlugin(private val context: Context) : VexoraPlugin {
                     "find_on_screen" -> {
                         val query = arguments["query"].orEmpty().trim()
                         if (query.isBlank()) return@withContext PluginResult.Failure("EMPTY_QUERY", "Screen par dhoondhne ke liye text dein.")
-                        val match = recognize(frame.bytes).firstOrNull { it.text.contains(query, ignoreCase = true) }
+                        val match = recognize(frame.bytes).textBlocks.firstOrNull { it.text.contains(query, ignoreCase = true) }
                         if (match == null) { lastFoundText = null; PluginResult.Success("Latest frame mein '$query' nahi mila.", mapOf("found" to "false")) }
                         else {
                             lastFoundText = query
@@ -144,12 +144,16 @@ class VisionPlugin(private val context: Context) : VexoraPlugin {
             }
         }
 
-    private fun recognize(bytes: ByteArray) = Tasks.await(
-        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            .process(InputImage.fromByteArray(bytes, 0, bytes.size, 0, InputImage.IMAGE_FORMAT_JPEG))
-    ).textBlocks
+    private fun recognize(bytes: ByteArray): Text {
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        return try {
+            Tasks.await(recognizer.process(InputImage.fromByteArray(bytes, 0, bytes.size, 0, InputImage.IMAGE_FORMAT_JPEG)))
+        } finally {
+            recognizer.close()
+        }
+    }
 
-    private fun extractText(bytes: ByteArray): String = recognize(bytes).joinToString("\n") { it.text }.trim()
+    private fun extractText(bytes: ByteArray): String = recognize(bytes).textBlocks.joinToString("\n") { it.text }.trim()
 
     private fun visualDescription(bytes: ByteArray, prompt: String): String {
         val ocr = extractText(bytes)
