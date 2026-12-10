@@ -128,6 +128,7 @@ class MainActivity : FragmentActivity() {
                             val continueIntoApp = {
                                 appUnlocked = true
                                 VisionFrameStore.setPaused(false)
+                                VisionFrameStore.setPaused(false)
                                 if (session == null) screen = AppScreen.LOGIN
                                 else restoreSession()
                             }
