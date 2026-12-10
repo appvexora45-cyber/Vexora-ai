@@ -751,7 +751,9 @@ class MainActivity : FragmentActivity() {
                         return@launch
                     }
                     if (geminiReply.contains("start_recording") && wakeWordEnabled) stopService(Intent(this@MainActivity, WakeWordService::class.java))
-                    val result = commandRouter.executeFunctionReply(geminiReply)
+                    val result = if (commandRouter.isVisionFunctionReply(geminiReply)) {
+                        commandRouter.executeVisionFunctionReply(geminiReply)
+                    } else commandRouter.executeFunctionReply(geminiReply)
                     if (geminiReply.contains("start_recording")) recordingActive = true
                     if (geminiReply.contains("stop_recording")) { recordingActive = false; if (wakeWordEnabled) startWakeWordService() }
                     val reply = result?.reply ?: "Device command samajh nahi aaya. Dobara batayein."
