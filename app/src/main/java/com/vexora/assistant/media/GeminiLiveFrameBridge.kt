@@ -16,7 +16,7 @@ object GeminiLiveFrameBridge {
     }
 
     suspend fun sendJpegFrame(bytes: ByteArray, source: String = "camera"): Boolean {
-        if (bytes.isEmpty() || VisionFrameStore.isPaused()) return false
+        if (bytes.isEmpty() || bytes.size > 5 * 1024 * 1024 || VisionFrameStore.isPaused()) return false
         VisionFrameStore.publish(bytes, source)
         val activeSender = sender ?: return false
         activeSender(bytes)
