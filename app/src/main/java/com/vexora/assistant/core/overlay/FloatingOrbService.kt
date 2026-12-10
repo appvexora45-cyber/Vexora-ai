@@ -91,7 +91,7 @@ class FloatingOrbService : Service() {
                             .edit().putBoolean("floating_orb_enabled", false).apply()
                         removeOrb()
                         stopSelf()
-                    } else if (!moved && start != null && event.eventTime - start[4].toLong() >= 600L) showOrbMenu(view)
+                    } else if (!moved && start != null && event.eventTime - start[4].toLong() >= 600L) showOrbMenu(bubble)
                     else if (!moved) view.performClick()
                     true
                 }
