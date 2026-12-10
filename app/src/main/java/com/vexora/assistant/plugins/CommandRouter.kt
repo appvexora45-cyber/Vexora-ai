@@ -69,27 +69,51 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   }
  }
 
- fun isVisionCommand(raw: String): Boolean = when (CommandIntentParser.parse(raw)) {
-  ParsedDeviceCommand.AnalyzeVision, ParsedDeviceCommand.ReadScreenText,
-  is ParsedDeviceCommand.FindOnScreen, ParsedDeviceCommand.CaptureVisionSnapshot,
-  is ParsedDeviceCommand.RememberVisionObservation, is ParsedDeviceCommand.VisionToPicture,
-  ParsedDeviceCommand.VisionToVoice, is ParsedDeviceCommand.VisionToVideo,
-  ParsedDeviceCommand.TapLastFoundVisionElement -> true
-  else -> false
- }
+ fun isVisionCommand(raw: String): Boolean = CommandIntentParser.parseSequence(raw)?.any {
+  it == ParsedDeviceCommand.AnalyzeVision || it == ParsedDeviceCommand.ReadScreenText ||
+  it is ParsedDeviceCommand.FindOnScreen || it == ParsedDeviceCommand.CaptureVisionSnapshot ||
+  it is ParsedDeviceCommand.RememberVisionObservation || it is ParsedDeviceCommand.VisionToPicture ||
+  it == ParsedDeviceCommand.VisionToVoice || it is ParsedDeviceCommand.VisionToVideo ||
+  it == ParsedDeviceCommand.TapLastFoundVisionElement
+ } == true
 
  suspend fun executeVision(raw: String): String {
-  val parsed = CommandIntentParser.parse(raw) ?: return "Vision command samajh nahi aayi."
-  if (parsed == ParsedDeviceCommand.TapLastFoundVisionElement) {
-   if (!registry.isEnabled("phone.accessibility")) return "Accessibility plugin disabled hai."
-   val target = vision?.lastFoundElementText().orEmpty()
-   if (target.isBlank()) return "Pehle 'find on screen [text]' se koi visible element dhoondhein."
-   return resultMessage(accessibility.perform("tap_text", mapOf("text" to target)))
+  val steps = CommandIntentParser.parseSequence(raw) ?: return "Vision command samajh nahi aayi."
+  val replies = mutableListOf<String>()
+  for (parsed in steps) {
+   if (parsed == ParsedDeviceCommand.TapLastFoundVisionElement) {
+    if (!registry.isEnabled("phone.accessibility")) return "Accessibility plugin disabled hai."
+    val target = vision?.lastFoundElementText().orEmpty()
+    if (target.isBlank()) return "Pehle 'find on screen [text]' se koi visible element dhoondhein."
+    replies += resultMessage(accessibility.perform("tap_text", mapOf("text" to target)))
+    continue
+   }
+   val visionRoute = VisionCommandRoutes.from(parsed)
+   if (visionRoute != null) {
+    replies += executeVisionTool(visionRoute.toolName, visionRoute.arguments).reply
+    continue
+   }
+   val safeAction = when (parsed) {
+    is ParsedDeviceCommand.OpenApp -> ActionRequest("open_app", mapOf("app" to parsed.target))
+    ParsedDeviceCommand.ListApps -> ActionRequest("list_apps")
+    ParsedDeviceCommand.WifiSettings -> ActionRequest("open_wifi_settings")
+    ParsedDeviceCommand.SystemSettings -> ActionRequest("open_system_settings")
+    ParsedDeviceCommand.ScreenRead -> ActionRequest("screen_read")
+    is ParsedDeviceCommand.ScreenTap -> ActionRequest("screen_tap", mapOf("text" to parsed.text))
+    is ParsedDeviceCommand.ScreenType -> ActionRequest("screen_type", mapOf("text" to parsed.text))
+    ParsedDeviceCommand.ScreenBack -> ActionRequest("screen_back")
+    ParsedDeviceCommand.ScreenScroll -> ActionRequest("screen_scroll")
+    ParsedDeviceCommand.OpenLiveMedia -> ActionRequest("open_live_media")
+    is ParsedDeviceCommand.SetMood -> ActionRequest("set_mood", mapOf("mood" to parsed.mood))
+    ParsedDeviceCommand.TellJoke -> ActionRequest("tell_joke")
+    ParsedDeviceCommand.SuggestSong -> ActionRequest("suggest_song")
+    else -> return "Is multi-step Vision command mein unsupported ya high-risk phone action hai. Use alag se confirm karein."
+   }
+   val outcome = actionRegistry.executeSequence(listOf(safeAction)).first()
+   replies += when (outcome) { is ActionOutcome.Success -> outcome.message; is ActionOutcome.Failure -> outcome.message }
   }
-  val route = VisionCommandRoutes.from(parsed) ?: return "Vision command samajh nahi aayi."
-  return executeVisionTool(route.toolName, route.arguments).reply
+  return replies.joinToString("\n")
  }
-
  fun isVisionFunctionReply(raw: String): Boolean = parseFunction(raw)?.first in setOf(
   "analyze_vision", "read_screen_text", "find_on_screen", "capture_vision_snapshot",
   "remember_vision_observation", "vision_to_picture", "vision_to_voice", "vision_to_video"
