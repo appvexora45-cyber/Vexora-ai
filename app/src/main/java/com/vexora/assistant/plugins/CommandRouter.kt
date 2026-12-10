@@ -138,7 +138,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
     val lines = result.statuses.filter { it.state != com.vexora.assistant.plugins.accessibility.ScreenStepStatus.State.RUNNING }
      .map { "Step ${it.index}: ${it.message}" }
     (if (result.completed) "Automation complete." else if (result.cancelled) "Automation stop kar di gayi." else "Automation ruk gayi.") +
-     if (lines.isEmpty()) "" else "\\n" + lines.joinToString("\\n")
+     if (lines.isEmpty()) "" else "\n" + lines.joinToString("\n")
    } finally { ScreenWorkflowControl.detach(engine) }
   }
   val steps = CommandIntentParser.parseSequence(raw) ?: return "Vision command samajh nahi aayi."
