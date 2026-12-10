@@ -46,6 +46,7 @@ class MainActivity : FragmentActivity() {
     private val messages = mutableStateListOf<StoredMessage>()
     private var session by mutableStateOf<AuthSession?>(null)
     private var screen by mutableStateOf(AppScreen.SPLASH)
+    private var pendingWidgetVoice = false
     private var selectedChatId by mutableStateOf<String?>(null)
     private var authError by mutableStateOf<String?>(null)
     private var chatError by mutableStateOf<String?>(null)
@@ -90,6 +91,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingWidgetVoice = intent?.getBooleanExtra("vexora_widget_voice", false) == true
         auth = SupabaseClient(applicationContext)
         scheduleMemorySync()
         wakeWordEnabled = backgroundPrefs.getBoolean("wake_word_enabled", false)
@@ -194,6 +196,10 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.getBooleanExtra("vexora_widget_voice", false)) {
+            pendingWidgetVoice = true
+            if (screen == AppScreen.CHAT && session != null) { pendingWidgetVoice = false; screen = AppScreen.VOICE }
+        }
         handleCallback(intent)
     }
 
@@ -221,7 +227,7 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             try {
                 session = withContext(Dispatchers.IO) { auth.validSession() }
-                screen = AppScreen.CHAT
+                screen = if (pendingWidgetVoice) { pendingWidgetVoice = false; AppScreen.VOICE } else AppScreen.CHAT
                 loadChats()
             } catch (_: Exception) {
                 withContext(Dispatchers.IO) { auth.signOut() }
@@ -239,7 +245,7 @@ class MainActivity : FragmentActivity() {
             try {
                 val signedIn = withContext(Dispatchers.IO) { auth.signIn(email, password) }
                 session = signedIn
-                screen = AppScreen.CHAT
+                screen = if (pendingWidgetVoice) { pendingWidgetVoice = false; AppScreen.VOICE } else AppScreen.CHAT
                 loadChats()
             } catch (e: Exception) {
                 authError = e.message ?: "Login nahi ho saka. Dobara koshish karein."
