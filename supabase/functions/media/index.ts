@@ -84,11 +84,32 @@ Deno.serve(async (req: Request) => {
       return json({ token: token.name, model, expires_at: expiry });
     }
 
+    if (action === "analyze_image") {
+      const prompt = typeof payload.prompt === "string" ? payload.prompt.trim() : "";
+      const imageBase64 = typeof payload.image_base64 === "string" ? payload.image_base64 : "";
+      const mime = payload.mime_type === "image/png" || payload.mime_type === "image/webp" ? payload.mime_type : "image/jpeg";
+      if (!prompt || prompt.length > 2500) return json({ error: "Vision prompt 1 se 2500 characters ka hona chahiye." }, 400);
+      if (!imageBase64 || imageBase64.length > 8_000_000 || !/^[A-Za-z0-9+/=]+$/.test(imageBase64)) return json({ error: "Vision image missing ya bohat bari hai." }, 400);
+      const result = await gemini("/v1beta/models/gemini-2.5-flash:generateContent", "POST", {
+        contents: [{ role: "user", parts: [{ text: prompt }, { inlineData: { mimeType: mime, data: imageBase64 } }] }],
+        generationConfig: { responseModalities: ["TEXT"] },
+      });
+      const parts = result?.candidates?.[0]?.content?.parts ?? [];
+      const analysis = parts.map((p: any) => typeof p?.text === "string" ? p.text : "").join("").trim();
+      if (!analysis) throw new Error("Gemini ne visual analysis text return nahi kiya.");
+      return json({ analysis: analysis.slice(0, 4500) });
+    }
+
     if (action === "generate_image") {
       const prompt = typeof payload.prompt === "string" ? payload.prompt.trim() : "";
       if (!prompt || prompt.length > 4000) return json({ error: "Image prompt 1 se 4000 characters ka hona chahiye." }, 400);
+      const imageBase64 = typeof payload.image_base64 === "string" ? payload.image_base64 : "";
+      const mime = payload.mime_type === "image/png" || payload.mime_type === "image/webp" ? payload.mime_type : "image/jpeg";
+      if (imageBase64 && (imageBase64.length > 8_000_000 || !/^[A-Za-z0-9+/=]+$/.test(imageBase64))) return json({ error: "Reference image bohat bari ya invalid hai." }, 400);
+      const parts: any[] = [{ text: "Generate one image for this request: " + prompt }];
+      if (imageBase64) parts.push({ inlineData: { mimeType: mime, data: imageBase64 } });
       const result = await gemini("/v1beta/models/gemini-3.1-flash-image:generateContent", "POST", {
-        contents: [{ role: "user", parts: [{ text: "Generate one image for this request: " + prompt }] }],
+        contents: [{ role: "user", parts }],
         generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
       });
       const parts = result?.candidates?.[0]?.content?.parts ?? [];
