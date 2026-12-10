@@ -1,6 +1,9 @@
 package com.vexora.assistant.core.voice
 
 import android.Manifest
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -29,6 +32,8 @@ class WakeWordService : Service(), RecognitionListener {
     private var recognizer: SpeechRecognizer? = null
     private val handler = Handler(Looper.getMainLooper())
     private var listening = false
+    private var audioManager: AudioManager? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
     private var paused = false
     private var lastWakeAt = 0L
     private var notificationWakeCommand: String? = null
@@ -78,6 +83,10 @@ class WakeWordService : Service(), RecognitionListener {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             updateNotification("Speech recognition is unavailable on this phone")
             stopSelf()
+            return
+        }
+        if (!requestAudioFocus()) {
+            updateNotification("Audio focus busy — close another voice recording app and retry")
             return
         }
         runCatching {
@@ -141,8 +150,39 @@ class WakeWordService : Service(), RecognitionListener {
         if (listening && !paused) handler.postDelayed({ listenAgain() }, delay)
     }
 
+    private fun requestAudioFocus(): Boolean {
+        audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setOnAudioFocusChangeListener { change ->
+                    if (change <= AudioManager.AUDIOFOCUS_LOSS_TRANSIENT && listening) {
+                        stopListening()
+                        updateNotification("Paused because another app needs audio focus")
+                    }
+                }
+                .setWillPauseWhenDucked(true)
+                .build()
+            audioFocusRequest = request
+            audioManager?.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager?.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }
+    }
+
+    private fun abandonAudioFocus() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) audioFocusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
+        else {
+            @Suppress("DEPRECATION")
+            audioManager?.abandonAudioFocus(null)
+        }
+        audioFocusRequest = null
+    }
+
     private fun stopListening() {
         listening = false
+        abandonAudioFocus()
         handler.removeCallbacksAndMessages(null)
         runCatching { recognizer?.cancel() }
         runCatching { recognizer?.destroy() }
