@@ -67,6 +67,14 @@ object VisionFrameStore {
     }
 }
 
+/** Bounds screen capture conversion to one in-flight frame. */
+class FrameProcessingGate {
+    private val processing = java.util.concurrent.atomic.AtomicBoolean(false)
+    fun tryAcquire(): Boolean = processing.compareAndSet(false, true)
+    fun release() { processing.set(false) }
+    fun isProcessing(): Boolean = processing.get()
+}
+
 /** Pure policy helper for frame throttling tests. */
 class VisionFrameThrottle(private val minimumIntervalMillis: Long = 750L) {
     private var lastAcceptedAt = Long.MIN_VALUE
