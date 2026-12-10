@@ -1,0 +1,22 @@
+package com.vexora.assistant.plugins
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class CommandIntentParserTest {
+    @Test fun parsesPhoneNumberDial() {
+        assertEquals(ParsedDeviceCommand.Dial("+923001234567"), CommandIntentParser.parse("call +923001234567"))
+    }
+    @Test fun parsesContactName() {
+        assertEquals(ParsedDeviceCommand.CallContact("Ammi"), CommandIntentParser.parse("call Ammi"))
+    }
+    @Test fun parsesSmsRecipientAndMessage() {
+        assertEquals(ParsedDeviceCommand.ComposeSms("03001234567", "Assalam o alaikum"), CommandIntentParser.parse("sms to 03001234567 message Assalam o alaikum"))
+    }
+    @Test fun parsesAppName() {
+        assertEquals(ParsedDeviceCommand.OpenApp("WhatsApp"), CommandIntentParser.parse("open WhatsApp"))
+    }
+    @Test fun doesNotTreatRecordingAsAnApp() {
+        assertNull(CommandIntentParser.parse("open recording 2"))
+    }
+}
