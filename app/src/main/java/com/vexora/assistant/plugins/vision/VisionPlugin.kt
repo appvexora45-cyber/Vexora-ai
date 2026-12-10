@@ -1,0 +1,156 @@
+package com.vexora.assistant.plugins.vision
+
+import android.content.Context
+import android.graphics.Rect
+import android.util.Base64
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.vexora.assistant.SupabaseClient
+import com.vexora.assistant.core.plugin.PluginCategory
+import com.vexora.assistant.core.plugin.PluginExecutionContext
+import com.vexora.assistant.core.plugin.PluginPermission
+import com.vexora.assistant.core.plugin.PluginResult
+import com.vexora.assistant.core.plugin.PluginRiskLevel
+import com.vexora.assistant.core.plugin.PluginTool
+import com.vexora.assistant.core.plugin.PluginToolInput
+import com.vexora.assistant.core.plugin.VexoraPlugin
+import com.vexora.assistant.media.VisionFrameStore
+import com.vexora.assistant.plugins.media.CreativeMediaPlugin
+import com.vexora.assistant.plugins.memory.CommandMemoryBrain
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+
+/** On-demand OCR, authenticated visual reasoning and explicit snapshot/media handoff. */
+class VisionPlugin(private val context: Context) : VexoraPlugin {
+    private val app = context.applicationContext
+    private val memory by lazy { CommandMemoryBrain(app) }
+
+    override val id = "assistant.vision"
+    override val name = "Live Vision"
+    override val icon = "eye"
+    override val category = PluginCategory.ONLINE
+    override val description = "Consent-based camera/screen OCR, scene understanding and visual memory."
+    override val permissions = emptyList<PluginPermission>()
+    override val tools = listOf(
+        PluginTool("analyze_vision", "Analyze the latest consented camera or screen frame with OCR and Gemini visual reasoning."),
+        PluginTool("read_screen_text", "Extract visible text from the latest camera or shared-screen frame."),
+        PluginTool("find_on_screen", "Find a text label or UI phrase in the latest frame.", listOf(PluginToolInput("query", "Text to find", required = true))),
+        PluginTool("capture_vision_snapshot", "Explicitly save the latest visual frame in private app storage.", riskLevel = PluginRiskLevel.MEDIUM),
+        PluginTool("remember_vision_observation", "Explicitly save a short, privacy-filtered visual observation to short-term memory.", listOf(PluginToolInput("note", "Observation to remember", required = true)), PluginRiskLevel.MEDIUM),
+        PluginTool("vision_to_picture", "Create an image variation using the latest frame as a visual reference.", listOf(PluginToolInput("prompt", "Desired variation", required = true)), PluginRiskLevel.MEDIUM),
+        PluginTool("vision_to_voice", "Create a spoken narration of the latest visual scene.", listOf(PluginToolInput("style", "Narration style", required = false)), PluginRiskLevel.MEDIUM),
+        PluginTool("vision_to_video", "Start a video generation job based on the latest scene description.", listOf(PluginToolInput("prompt", "Video direction", required = true)), PluginRiskLevel.MEDIUM)
+    )
+
+    override suspend fun execute(toolName: String, arguments: Map<String, String>, context: PluginExecutionContext): PluginResult =
+        withContext(Dispatchers.IO) {
+            if (VisionFrameStore.isPaused()) return@withContext PluginResult.Failure("VISION_PAUSED", "Security lock active hai. Vision frames masked hain.")
+            val frame = VisionFrameStore.latest()
+                ?: return@withContext PluginResult.Failure("NO_VISION_FRAME", "Abhi koi naya camera ya screen frame nahi mila. Live Media khol kar camera capture karein ya screen sharing start karein.")
+            try {
+                when (toolName) {
+                    "read_screen_text" -> {
+                        val text = extractText(frame.bytes)
+                        if (text.isBlank()) PluginResult.Success("Is frame mein readable text nahi mila.", mapOf("source" to frame.source))
+                        else {
+                            memory.recordVisionObservation("OCR: " + text.take(700))
+                            PluginResult.Success(text.take(5000), mapOf("source" to frame.source, "ocr_text" to text.take(5000)))
+                        }
+                    }
+                    "find_on_screen" -> {
+                        val query = arguments["query"].orEmpty().trim()
+                        if (query.isBlank()) return@withContext PluginResult.Failure("EMPTY_QUERY", "Screen par dhoondhne ke liye text dein.")
+                        val match = recognize(frame.bytes).firstOrNull { it.text.contains(query, ignoreCase = true) }
+                        if (match == null) PluginResult.Success("Latest frame mein '$query' nahi mila.", mapOf("found" to "false"))
+                        else {
+                            val bounds = match.boundingBox ?: Rect()
+                            PluginResult.Success("Mila: ${match.text}. Agar is element par action chahiye to 'screen tap $query' kahein; security approval zaroori ho sakti hai.", mapOf(
+                                "found" to "true", "text" to match.text,
+                                "bounds" to "${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}"
+                            ))
+                        }
+                    }
+                    "capture_vision_snapshot" -> {
+                        val file = VisionFrameStore.saveSnapshot(File(app.filesDir, "vision_snapshots"))
+                            ?: return@withContext PluginResult.Failure("SNAPSHOT_FAILED", "Snapshot save nahi ho saka.")
+                        PluginResult.Success("Visual snapshot private app storage mein save ho gaya.", mapOf("file_path" to file.absolutePath, "source" to frame.source))
+                    }
+                    "remember_vision_observation" -> {
+                        val note = arguments["note"].orEmpty().trim().ifBlank { extractText(frame.bytes).take(700) }
+                        if (note.isBlank()) return@withContext PluginResult.Failure("EMPTY_OBSERVATION", "Yaad rakhne ke liye observation text nahi mila.")
+                        memory.recordVisionObservation(note)
+                        PluginResult.Success("Visual observation short-term memory mein save kar di (sensitive text filter ke saath).")
+                    }
+                    "analyze_vision" -> {
+                        val ocr = extractText(frame.bytes)
+                        val response = SupabaseClient(app).requestMedia(
+                            JSONObject().put("action", "analyze_image")
+                                .put("prompt", "Describe visible objects, surroundings and relevant UI elements. Read important text, explain what is happening, and never infer hidden/private facts. If this is a screen, identify visible buttons or labels but do not click anything. Reply concisely in the user's language.")
+                                .put("image_base64", Base64.encodeToString(frame.bytes, Base64.NO_WRAP))
+                                .put("mime_type", "image/jpeg")
+                        )
+                        val description = response.optString("analysis").ifBlank { "Visual analysis response empty hai." }
+                        val combined = buildString {
+                            append(description)
+                            if (ocr.isNotBlank()) append("\n\nOCR text:\n").append(ocr.take(3000))
+                        }.take(5000)
+                        memory.recordVisionObservation(combined.take(900))
+                        PluginResult.Success(combined, mapOf("source" to frame.source, "ocr_text" to ocr.take(3000), "visual_analysis" to description.take(3000)))
+                    }
+                    "vision_to_picture" -> {
+                        val prompt = arguments["prompt"].orEmpty().trim().ifBlank { "Create a polished artistic variation of this scene." }
+                        val result = SupabaseClient(app).requestMedia(
+                            JSONObject().put("action", "generate_image").put("prompt", prompt)
+                                .put("image_base64", Base64.encodeToString(frame.bytes, Base64.NO_WRAP))
+                                .put("mime_type", "image/jpeg")
+                        )
+                        val encoded = result.optString("image_base64")
+                        if (encoded.isBlank()) error("Image generator ne output nahi diya.")
+                        val dir = File(app.filesDir, "creative_media").apply { mkdirs() }
+                        val output = File(dir, "vexora-vision-remix-${System.currentTimeMillis()}.png")
+                        output.writeBytes(Base64.decode(encoded, Base64.DEFAULT))
+                        PluginResult.Success("Latest vision frame se image variation generate karke save kar di.", mapOf("file_path" to output.absolutePath, "mime_type" to result.optString("mime_type", "image/png")))
+                    }
+                    "vision_to_voice" -> {
+                        val narration = buildNarration(frame.bytes, arguments["style"].orEmpty())
+                        CreativeMediaPlugin(app).execute("generate_voice", mapOf("text" to narration), PluginExecutionContext(app))
+                    }
+                    "vision_to_video" -> {
+                        val scene = describeForMedia(frame.bytes)
+                        val prompt = listOf(scene, arguments["prompt"].orEmpty().trim()).filter { it.isNotBlank() }.joinToString(". ")
+                        CreativeMediaPlugin(app).execute("generate_video", mapOf("prompt" to prompt), PluginExecutionContext(app))
+                    }
+                    else -> PluginResult.Failure("UNKNOWN_VISION_TOOL", "Vision tool nahi mila: $toolName")
+                }
+            } catch (error: Exception) {
+                PluginResult.Failure("VISION_FAILED", error.message ?: "Vision analysis fail ho gayi.")
+            }
+        }
+
+    private fun recognize(bytes: ByteArray) = Tasks.await(
+        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            .process(InputImage.fromByteArray(bytes, 0, bytes.size, 0, InputImage.IMAGE_FORMAT_JPEG))
+    ).textBlocks
+
+    private fun extractText(bytes: ByteArray): String = recognize(bytes).joinToString("\n") { it.text }.trim()
+
+    private fun describeForMedia(bytes: ByteArray): String {
+        val ocr = extractText(bytes)
+        return if (ocr.isBlank()) "A visually rich scene based on the latest user-shared camera or screen frame."
+        else "The scene contains these visible words or labels: ${ocr.take(1200)}"
+    }
+
+    private fun buildNarration(bytes: ByteArray, style: String): String {
+        val text = extractText(bytes)
+        val prefix = when (style.lowercase()) {
+            "calm" -> "Calm, clear narration: "
+            "playful" -> "Friendly playful narration: "
+            else -> "VEXORA visual narration: "
+        }
+        return prefix + if (text.isBlank()) "A user-shared visual scene is ready for description. Please review the scene in Live Vision." else text.take(2500)
+    }
+}
