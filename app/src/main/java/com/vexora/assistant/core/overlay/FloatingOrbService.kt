@@ -30,7 +30,7 @@ class FloatingOrbService : Service() {
             }
             ACTION_SET_STATE -> {
                 mode = intent.getStringExtra(EXTRA_STATE)?.takeIf { it in STATES } ?: MODE_IDLE
-                updateAppearance()
+                if (orb == null && Settings.canDrawOverlays(this)) showOrb() else updateAppearance()
                 return START_STICKY
             }
         }
