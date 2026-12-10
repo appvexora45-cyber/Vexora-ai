@@ -113,6 +113,11 @@ class SupabaseClient(private val context: Context) {
             ?: throw IllegalStateException(response.optString("error").ifBlank { "VEXORA jawab nahi de saka. Dobara koshish karein." })
     }
 
+    fun requestMedia(payload: JSONObject): JSONObject {
+        val active = validSession()
+        return requestAbsolute(URL(SupabaseConfig.MEDIA_FUNCTION), payload.toString(), active.accessToken, "POST")
+    }
+
     private fun parseAndSave(result: JSONObject): AuthSession {
         val access = result.optString("access_token")
         val refresh = result.optString("refresh_token")
