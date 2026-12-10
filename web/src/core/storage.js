@@ -66,6 +66,26 @@ export class BrowserMemoryStore {
   async notes() {
     return (await this.list()).filter(item => item.kind === "note" && !item.deletedAt);
   }
+  async saveMessage(role, content) {
+    const clean = String(content ?? "").trim();
+    if (!clean || clean.length > 12000 || !["user", "assistant"].includes(role)) return false;
+    const id = this.env.crypto?.randomUUID?.() ?? `message-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    return this.put({ id, kind: "message", role, content: clean, updatedAt: Date.now(), deletedAt: null, synced: false });
+  }
+  async messages(limit = 300) {
+    return (await this.list()).filter(item => item.kind === "message" && !item.deletedAt)
+      .sort((a, b) => Number(a.updatedAt) - Number(b.updatedAt)).slice(-limit);
+  }
+  async savePreference(key, value) {
+    if (!["mood", "language", "voice"].includes(key)) return false;
+    const clean = String(value ?? "").trim();
+    if (!clean || clean.length > 100) return false;
+    return this.put({ id: `preference-${key}`, kind: "preference", key, value: clean, updatedAt: Date.now(), deletedAt: null, synced: false });
+  }
+  async preferences() {
+    const records = (await this.list()).filter(item => item.kind === "preference" && !item.deletedAt);
+    return Object.fromEntries(records.map(item => [item.key, item.value]));
+  }
 }
 
 export class MemorySyncAdapter {
