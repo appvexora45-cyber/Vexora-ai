@@ -11,18 +11,29 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const windows = new Map<string, number[]>();
 
 const deviceInstructions = [
-      "Use device functions only when the user clearly asks to control the phone. For calls, open the dialer only; user taps Call. For SMS, prefill the messaging composer only; never send an SMS yourself.",
+      "Use device functions only when the user clearly asks. Use dial_phone or compose_sms for drafts. Use place_call or call_contact only when the user explicitly says to call; the Android app will show the exact target and require biometric/phone-PIN approval. Use send_sms only when the user explicitly says to send the exact message; the app will show the recipient and message in the biometric approval prompt and require SEND_SMS permission. Never infer a direct call or send from a request to draft, write, or compose.",
       "For reminders, never invent a time. If the time is unclear, ask a follow-up question instead of calling create_reminder. The device timezone is provided below. For a clear relative time, use delay_minutes; for a clear clock time, use scheduled_at_local in YYYY-MM-DDTHH:mm local device time.",
       "Creating or changing a reminder requires a final confirmation from the user in the app. Do not claim the reminder is saved before confirmation.",
+      "Screen automation is opt-in. Use read_screen, tap_text, type_text, navigate_back, or scroll_forward only after the user explicitly asks for that screen action. Never read or enter passwords, OTPs, payment details, or other credentials. Never automate payments or account security settings."
 ];
 
 const deviceTools = [{
   functionDeclarations: [
     { name: "set_torch", description: "Turn the phone torch on or off when the user clearly asks.", parameters: { type: "OBJECT", properties: { enabled: { type: "BOOLEAN" } }, required: ["enabled"] } },
     { name: "dial_phone", description: "Open Android dialer with the requested phone number. Do not place the call; user confirms by tapping Call.", parameters: { type: "OBJECT", properties: { number: { type: "STRING" } }, required: ["number"] } },
+    { name: "place_call", description: "Place a direct phone call only when the user explicitly asks to call this number. Android app requires biometric/phone-PIN approval; if CALL_PHONE is denied, it opens the Dialer instead.", parameters: { type: "OBJECT", properties: { number: { type: "STRING" } }, required: ["number"] } },
+    { name: "call_contact", description: "Look up a contact by name and call them only when explicitly requested. Requires Contacts permission and biometric/phone-PIN approval; direct call falls back to Dialer if CALL_PHONE is denied.", parameters: { type: "OBJECT", properties: { name: { type: "STRING" } }, required: ["name"] } },
     { name: "compose_sms", description: "Open default SMS app with recipient and message prefilled. Never send; user reviews and taps Send.", parameters: { type: "OBJECT", properties: { number: { type: "STRING" }, message: { type: "STRING" } }, required: ["number", "message"] } },
+    { name: "send_sms", description: "Send the exact SMS only when the user explicitly asks to send it. Android app shows recipient/message in its biometric approval prompt and requires SEND_SMS; if permission is denied, it opens the SMS composer instead.", parameters: { type: "OBJECT", properties: { number: { type: "STRING" }, message: { type: "STRING" } }, required: ["number", "message"] } },
     { name: "open_app", description: "Open an installed Android app by its visible name when explicitly requested.", parameters: { type: "OBJECT", properties: { app: { type: "STRING" } }, required: ["app"] } },
     { name: "list_apps", description: "List launchable apps installed on this phone.", parameters: { type: "OBJECT", properties: {} } },
+    { name: "open_system_settings", description: "Open Android system settings when explicitly requested.", parameters: { type: "OBJECT", properties: {} } },
+    { name: "open_wifi_settings", description: "Open Android Wi-Fi settings when explicitly requested.", parameters: { type: "OBJECT", properties: {} } },
+    { name: "read_screen", description: "Read visible screen text only when the user explicitly asks and has enabled VEXORA Accessibility.", parameters: { type: "OBJECT", properties: {} } },
+    { name: "tap_text", description: "Tap a visible screen element by its exact text only when explicitly requested; Accessibility must be enabled.", parameters: { type: "OBJECT", properties: { text: { type: "STRING" } }, required: ["text"] } },
+    { name: "type_text", description: "Enter the exact text into the currently focused field only when explicitly requested; Accessibility must be enabled.", parameters: { type: "OBJECT", properties: { text: { type: "STRING" } }, required: ["text"] } },
+    { name: "navigate_back", description: "Perform Android Back only when explicitly requested and Accessibility is enabled.", parameters: { type: "OBJECT", properties: {} } },
+    { name: "scroll_forward", description: "Scroll the active screen forward only when explicitly requested and Accessibility is enabled.", parameters: { type: "OBJECT", properties: {} } },
     { name: "create_reminder", description: "Prepare a reminder only when its time is clear. The app will ask the user to confirm before saving.", parameters: { type: "OBJECT", properties: { title: { type: "STRING" }, delay_minutes: { type: "INTEGER" }, scheduled_at_local: { type: "STRING", description: "Local device time in YYYY-MM-DDTHH:mm format." } }, required: ["title"] } },
     { name: "list_reminders", description: "Show the user's saved reminders.", parameters: { type: "OBJECT", properties: {} } },
     { name: "edit_reminder", description: "Change one reminder time or title. The app will ask for confirmation before saving.", parameters: { type: "OBJECT", properties: { number: { type: "INTEGER" }, title: { type: "STRING" }, delay_minutes: { type: "INTEGER" }, scheduled_at_local: { type: "STRING" } }, required: ["number"] } },
