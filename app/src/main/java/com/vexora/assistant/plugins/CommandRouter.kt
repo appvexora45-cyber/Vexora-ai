@@ -40,7 +40,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   actionRegistry.register("torch_off") { _ -> actionMessage("phone.torch") { torch.setEnabled(false) } }
   actionRegistry.register("recording_start") { _ -> ActionOutcome.Success(recorder.start()) }
   actionRegistry.register("recording_stop") { _ -> ActionOutcome.Success(recorder.stop()) }
-  actionRegistry.register("recording_list") { _ -> ActionOutcome.Success("Saved recordings:\\n" + recorder.formattedList()) }
+  actionRegistry.register("recording_list") { _ -> ActionOutcome.Success("Saved recordings:\n" + recorder.formattedList()) }
   actionRegistry.register("dial_phone") { p -> actionOutcome("phone.calls") { phoneCalls.dial(p["number"].orEmpty()) } }
   actionRegistry.register("call_contact") { p -> actionOutcome("phone.calls") { phoneCalls.callContact(p["name"].orEmpty()) } }
   actionRegistry.register("compose_sms") { p -> actionOutcome("phone.sms") { smsPlugin.compose(p["number"].orEmpty(), p["message"].orEmpty()) } }
