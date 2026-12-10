@@ -41,7 +41,7 @@ class ScreenShareService : Service() {
         createNotificationChannel()
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_view).setContentTitle("VEXORA screen sharing")
-            .setContentText("Sharing frames with active Gemini Live (when connected). Tap Stop to end.")
+            .setContentText("Sharing frames with VEXORA Live Vision; Gemini Live receives them when connected. Tap Stop to end.")
             .setOngoing(true).addAction(0, "Stop", android.app.PendingIntent.getService(this, 91, Intent(this, ScreenShareService::class.java).setAction(ACTION_STOP), android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE))
             .build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
@@ -56,7 +56,7 @@ class ScreenShareService : Service() {
                 imageReader.setOnImageAvailableListener({ source ->
                     val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
                     val now = android.os.SystemClock.elapsedRealtime()
-                    if (!GeminiLiveFrameBridge.isConnected() || now - lastForwardedFrameAt < 1000L) {
+                    if (now - lastForwardedFrameAt < 1000L) {
                         frame.close()
                     } else {
                         lastForwardedFrameAt = now
@@ -94,7 +94,7 @@ class ScreenShareService : Service() {
             val output = ByteArrayOutputStream()
             bitmap.compress(Bitmap.CompressFormat.JPEG, 65, output)
             bitmap.recycle()
-            GeminiLiveFrameBridge.sendJpegFrame(output.toByteArray())
+            GeminiLiveFrameBridge.sendJpegFrame(output.toByteArray(), source = "screen")
         }
     }
 
