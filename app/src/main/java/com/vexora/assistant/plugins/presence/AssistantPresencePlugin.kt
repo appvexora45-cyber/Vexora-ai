@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import com.vexora.assistant.core.overlay.FloatingOrbService
+import com.vexora.assistant.media.LiveMediaActivity
 import com.vexora.assistant.core.voice.WakeWordService
 import com.vexora.assistant.core.plugin.*
 
@@ -31,7 +32,8 @@ class AssistantPresencePlugin(context: Context) : VexoraPlugin {
         PluginTool("pause_background_listening", "Wake-word listener pause karein."),
         PluginTool("stop_background_listening", "Foreground listener band karein."),
         PluginTool("toggle_floating_orb", "Floating VEXORA orb on/off karein.", listOf(PluginToolInput("enabled", "true ya false", required = true)), riskLevel = PluginRiskLevel.MEDIUM),
-        PluginTool("presence_status", "Wake word aur floating orb ka status dekhein.")
+        PluginTool("presence_status", "Wake word aur floating orb ka status dekhein."),
+        PluginTool("open_live_media", "Camera preview, frame capture aur consent-based screen sharing kholein.", riskLevel = PluginRiskLevel.MEDIUM)
     )
 
     override suspend fun onDisable() {
@@ -57,7 +59,7 @@ class AssistantPresencePlugin(context: Context) : VexoraPlugin {
                 PluginResult.Success("Background listening band kar di.")
             }
             "toggle_floating_orb" -> setOrb(arguments["enabled"].equals("true", true))
-            "presence_status" -> PluginResult.Success(
+             "open_live_media" -> runCatching {\n                app.startActivity(Intent(app, LiveMediaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))\n                PluginResult.Success(\"Live media controls khol diye. Camera aur screen sharing har session mein user consent maangte hain.\")\n            }.getOrElse { PluginResult.Failure(\"LIVE_MEDIA_START_FAILED\", it.message ?: \"Live media screen nahi khul saki.\") }\n            \"presence_status\" -> PluginResult.Success(
                 "Wake word: ${if (prefs.getBoolean(KEY_WAKE, false)) "enabled" else "off"}; Floating orb: ${if (prefs.getBoolean(KEY_ORB, false)) "enabled" else "off"}."
             )
             else -> PluginResult.Failure("UNKNOWN_TOOL", "Assistant Presence tool nahi mila: $toolName")
