@@ -2,7 +2,7 @@ name: VEXORA Android source checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, step-11-device-readiness]
   pull_request:
     branches: [main]
   workflow_dispatch:
