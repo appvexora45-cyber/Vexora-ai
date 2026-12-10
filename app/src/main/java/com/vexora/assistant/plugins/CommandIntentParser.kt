@@ -23,7 +23,7 @@ sealed interface ParsedDeviceCommand {
     data object TellJoke : ParsedDeviceCommand
     data object SuggestSong : ParsedDeviceCommand
     data object OpenLiveMedia : ParsedDeviceCommand
-    data object AnalyzeVision : ParsedDeviceCommand
+    data class AnalyzeVision(val source: String? = null) : ParsedDeviceCommand
     data object ReadScreenText : ParsedDeviceCommand
     data class FindOnScreen(val query: String) : ParsedDeviceCommand
     data object CaptureVisionSnapshot : ParsedDeviceCommand
@@ -59,7 +59,9 @@ object CommandIntentParser {
         if (input.lowercase() in setOf("open wifi settings", "open wi-fi settings", "wifi settings kholo", "wi-fi settings kholo")) return ParsedDeviceCommand.WifiSettings
         if (input.lowercase() in setOf("open settings", "settings kholo", "settings khol do")) return ParsedDeviceCommand.SystemSettings
         if (input.lowercase() in setOf("open live media", "camera kholo", "screen sharing kholo")) return ParsedDeviceCommand.OpenLiveMedia
-        if (input.lowercase() in setOf("analyze vision", "analyze_vision", "analyze what you see", "what do you see", "scene analyze karo", "camera analyze karo", "screen analyze karo")) return ParsedDeviceCommand.AnalyzeVision
+        if (input.lowercase() in setOf("camera analyze karo", "analyze camera", "analyze vision camera")) return ParsedDeviceCommand.AnalyzeVision("camera")
+        if (input.lowercase() in setOf("screen analyze karo", "analyze screen", "analyze vision screen")) return ParsedDeviceCommand.AnalyzeVision("screen")
+        if (input.lowercase() in setOf("analyze vision", "analyze_vision", "analyze what you see", "what do you see", "scene analyze karo")) return ParsedDeviceCommand.AnalyzeVision()
         if (input.lowercase() in setOf("read screen text", "read_screen_text", "read this text", "what does this say", "yeh kya likha hai", "is mein kya likha hai", "screen ka text parho")) return ParsedDeviceCommand.ReadScreenText
         Regex("^(?:find on screen|find_on_screen|screen par dhoondo)\\s+(.+)$", RegexOption.IGNORE_CASE).find(input)?.let { return ParsedDeviceCommand.FindOnScreen(it.groupValues[1].trim()) }
         if (input.lowercase() in setOf("capture vision snapshot", "capture_vision_snapshot", "save this visual", "save this snapshot", "isay snapshot mein save karo", "isay save kar lo", "isko save karo")) return ParsedDeviceCommand.CaptureVisionSnapshot
