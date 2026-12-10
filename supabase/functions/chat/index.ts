@@ -1,0 +1,100 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { ...cors, "Content-Type": "application/json" },
+});
+const windows = new Map<string, number[]>();
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
+
+  const auth = req.headers.get("authorization") ?? "";
+  const token = auth.match(/^Bearer\s+(.+)$/i)?.[1];
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const apiKey = req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+  if (!token || !supabaseUrl || !apiKey) return json({ error: "Sign in to VEXORA first." }, 401);
+
+  let userResponse: Response;
+  try {
+    userResponse = await fetch(supabaseUrl.replace(/\/$/, "") + "/auth/v1/user", {
+      headers: { Authorization: "Bearer " + token, apikey: apiKey },
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch {
+    return json({ error: "Internet connection is unavailable. Please try again." }, 503);
+  }
+  if (!userResponse.ok) return json({ error: "Your session has expired. Please sign in again." }, 401);
+  const user = await userResponse.json();
+  const userId = typeof user?.id === "string" ? user.id : "";
+  if (!userId) return json({ error: "Could not verify your VEXORA account." }, 401);
+
+  const now = Date.now();
+  const recent = (windows.get(userId) ?? []).filter((t) => t > now - 60_000);
+  if (recent.length >= 20) return json({ error: "Aap bohat tezi se messages bhej rahe hain. Ek minute baad dobara koshish karein." }, 429);
+  recent.push(now);
+  windows.set(userId, recent);
+
+  const geminiKey = Deno.env.get("GEMINI_API_KEY");
+  if (!geminiKey) return json({ error: "Gemini API key server secrets mein set nahi hai." }, 503);
+
+  let payload: Record<string, unknown>;
+  try {
+    const raw = await req.text();
+    if (raw.length > 180_000) return json({ error: "Chat request bohat bari hai." }, 413);
+    payload = JSON.parse(raw);
+  } catch {
+    return json({ error: "Chat request samajh nahi aayi. Dobara bhejein." }, 400);
+  }
+  if (!Array.isArray(payload.messages) || payload.messages.length < 1 || payload.messages.length > 30) {
+    return json({ error: "Chat history invalid hai." }, 400);
+  }
+  const messages: { role: string; parts: { text: string }[] }[] = [];
+  for (const entry of payload.messages) {
+    if (!entry || typeof entry !== "object") return json({ error: "Message format invalid hai." }, 400);
+    const m = entry as Record<string, unknown>;
+    if ((m.role !== "user" && m.role !== "assistant") || typeof m.content !== "string" || !m.content.trim() || m.content.length > 12000) {
+      return json({ error: "Message format invalid hai." }, 400);
+    }
+    messages.push({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] });
+  }
+  const last = messages[messages.length - 1];
+  if (last.role !== "user") return json({ error: "Last message must be from the user." }, 400);
+  const lastText = last.parts[0].text.trim();
+  if (lastText.toLowerCase() === "hello") return json({ reply: "Kya hukm hai mere aaka" });
+
+  const system = [
+    "You are VEXORA, a helpful personal AI assistant.",
+    "Reply in the same language and writing script used by the user. Understand Urdu script, Roman Urdu, and English. If the user writes Roman Urdu, reply in natural Roman Urdu. If Urdu script, reply in Urdu script. If English, reply in English.",
+    "Be clear, useful, respectful, and concise. Never claim to perform actions you did not perform.",
+  ].join("\n");
+  try {
+    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(geminiKey), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: messages,
+        generationConfig: { temperature: 0.65, maxOutputTokens: 1600 },
+      }),
+      signal: AbortSignal.timeout(45000),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      console.error("Gemini status:", response.status, result?.error?.status ?? "unknown");
+      if (response.status === 429) return json({ error: "Gemini ki free limit filhaal poori ho gayi hai. Thori dair baad dobara koshish karein." }, 429);
+      if (response.status === 401 || response.status === 403) return json({ error: "Gemini API key ya API access mein masla hai. Admin ko key check karni hogi." }, 502);
+      return json({ error: "Gemini abhi jawab nahi de pa raha. Dobara koshish karein." }, 502);
+    }
+    const reply = result?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("").trim();
+    if (!reply) return json({ error: "Gemini se khaali jawab mila. Dobara poochhein." }, 502);
+    return json({ reply });
+  } catch {
+    return json({ error: "Internet ya Gemini connection mein masla hai. Connection check karke dobara koshish karein." }, 503);
+  }
+});
