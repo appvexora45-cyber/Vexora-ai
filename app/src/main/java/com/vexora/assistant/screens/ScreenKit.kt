@@ -22,7 +22,7 @@ import com.vexora.assistant.core.theme.*
 fun ScreenFrame(content: @Composable ColumnScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(VexoraColors.Background)) {
         Column(
-            Modifier.widthIn(max = 760.dp).fillMaxSize().align(Alignment.TopCenter)
+            Modifier.widthIn(max = minOf(maxWidth, 760.dp)).fillMaxSize().align(Alignment.TopCenter)
                 .padding(horizontal = VexoraSpacing.ScreenHorizontal),
             content = content
         )
