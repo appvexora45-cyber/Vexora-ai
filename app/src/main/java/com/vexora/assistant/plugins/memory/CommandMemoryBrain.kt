@@ -1,0 +1,42 @@
+package com.vexora.assistant.plugins.memory
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class RecentCommand(val text: String, val timestamp: Long)
+
+/** Short-term command context. Long-term notes continue to use MemoryPlugin/Room/Supabase. */
+class ShortTermMemory(context: Context, private val maxEntries: Int = 30) {
+    private val prefs = context.applicationContext.getSharedPreferences("vexora_short_term_memory", Context.MODE_PRIVATE)
+    @Synchronized fun record(text: String, timestamp: Long = System.currentTimeMillis()) {
+        val clean = text.trim()
+        if (clean.isBlank() || clean.length > 2000 || isSensitive(clean)) return
+        val items = read().toMutableList()
+        items.add(RecentCommand(clean, timestamp))
+        val json = JSONArray()
+        items.takeLast(maxEntries.coerceAtLeast(1)).forEach { json.put(JSONObject().put("text", it.text).put("timestamp", it.timestamp)) }
+        prefs.edit().putString("recent_commands", json.toString()).apply()
+    }
+    @Synchronized fun recent(limit: Int = 10): List<RecentCommand> = read().takeLast(limit.coerceIn(0, maxEntries.coerceAtLeast(1))).asReversed()
+    @Synchronized fun clear() { prefs.edit().remove("recent_commands").apply() }
+    private fun read(): List<RecentCommand> = runCatching {
+        val json = JSONArray(prefs.getString("recent_commands", "[]"))
+        (0 until json.length()).map { i -> json.getJSONObject(i).let { RecentCommand(it.getString("text"), it.getLong("timestamp")) } }
+    }.getOrDefault(emptyList())
+    private fun isSensitive(value: String): Boolean {
+        val s = value.lowercase()
+        return listOf("password", "passcode", "otp", "cvv", "api key", "secret key", "bank account", "pin:").any { it in s } ||
+            Regex("""\\b\\d{12,19}\\b""").containsMatchIn(s)
+    }
+}
+
+class CommandMemoryBrain(context: Context, private val longTerm: MemoryPlugin? = null) {
+    val shortTerm = ShortTermMemory(context)
+    fun recordCommand(text: String) = shortTerm.record(text)
+    fun recentContext(limit: Int = 8): List<String> = shortTerm.recent(limit).map { "[${it.timestamp}] ${it.text}" }
+    suspend fun rememberExplicitly(session: com.vexora.assistant.AuthSession, note: String): Boolean =
+        longTerm?.remember(session, note, "explicit") ?: false
+    suspend fun recall(session: com.vexora.assistant.AuthSession, query: String): List<String> =
+        longTerm?.relevantContext(session, query).orEmpty()
+}
