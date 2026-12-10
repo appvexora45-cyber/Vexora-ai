@@ -30,7 +30,7 @@ class AssistantPresencePlugin(context: Context) : VexoraPlugin {
         PluginTool("start_background_listening", "Hey VEXORA wake-word listener start karein.", riskLevel = PluginRiskLevel.MEDIUM),
         PluginTool("pause_background_listening", "Wake-word listener pause karein."),
         PluginTool("stop_background_listening", "Foreground listener band karein."),
-        PluginTool("toggle_floating_orb", "Floating VEXORA orb on/off karein.", listOf(PluginToolInput("enabled", "true ya false", required = true))),
+        PluginTool("toggle_floating_orb", "Floating VEXORA orb on/off karein.", listOf(PluginToolInput("enabled", "true ya false", required = true)), riskLevel = PluginRiskLevel.MEDIUM),
         PluginTool("presence_status", "Wake word aur floating orb ka status dekhein.")
     )
 
