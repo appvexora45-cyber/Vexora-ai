@@ -31,7 +31,7 @@ class ReminderPlugin(private val context:Context):VexoraPlugin {
   val i=Intent(context,ReminderReceiver::class.java).setAction(ReminderReceiver.ACTION_FIRE).putExtra("id",item.id).putExtra("title",item.title)
   return PendingIntent.getBroadcast(context,item.id.hashCode(),i,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
  }
- private fun schedule(item:VexoraReminder) { val pi=pending(item); if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.M) alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,item.triggerAt,pi) else alarms.set(AlarmManager.RTC_WAKEUP,item.triggerAt,pi) }
+ private fun schedule(item:VexoraReminder) { val pi=pending(item); if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.S && alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,item.triggerAt,pi) else if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.M) alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,item.triggerAt,pi) else alarms.set(AlarmManager.RTC_WAKEUP,item.triggerAt,pi) }
  private fun cancel(id:Long) { val pi=PendingIntent.getBroadcast(context,id.hashCode(),Intent(context,ReminderReceiver::class.java).setAction(ReminderReceiver.ACTION_FIRE),PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE); if(pi!=null) alarms.cancel(pi) }
  fun restoreAfterBoot() { all().filter { it.triggerAt>System.currentTimeMillis() }.forEach(::schedule) }
 }
