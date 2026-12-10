@@ -1,0 +1,32 @@
+package com.vexora.assistant.plugins.memory
+
+import android.content.Context
+import com.vexora.assistant.AuthSession
+import com.vexora.assistant.core.plugin.VexoraPlugin
+
+class MemoryPlugin(context: Context) : VexoraPlugin {
+    override val id = "memory"
+    override val displayName = "Memory"
+    private val repository = MemoryRepository(MemoryDatabase.get(context).memoryDao())
+
+    suspend fun remember(session: AuthSession, text: String, category: String = "explicit"): Boolean =
+        repository.save(session, text, category)
+
+    suspend fun captureConversation(session: AuthSession, text: String) {
+        val category = if (isImportantFact(text)) "profile" else "conversation"
+        repository.save(session, text, category)
+    }
+
+    suspend fun search(session: AuthSession, query: String) = repository.search(session, query)
+    suspend fun list(session: AuthSession) = repository.list(session)
+    suspend fun edit(session: AuthSession, id: String, content: String) = repository.edit(session, id, content)
+    suspend fun delete(session: AuthSession, id: String) = repository.delete(session, id)
+    suspend fun deleteAll(session: AuthSession) = repository.deleteAll(session)
+    suspend fun relevantContext(session: AuthSession, query: String) = repository.relevantContext(session, query)
+    suspend fun sync(session: AuthSession) = repository.sync(session)
+
+    private fun isImportantFact(text: String): Boolean {
+        val s = text.lowercase()
+        return listOf("mera naam", "my name", "mujhe pasand", "i like", "i prefer", "mera kaam", "my work", "i work", "main kaam", "pasand hai").any { s.contains(it) }
+    }
+}
