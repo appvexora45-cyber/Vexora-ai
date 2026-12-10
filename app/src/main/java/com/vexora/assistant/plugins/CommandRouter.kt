@@ -119,7 +119,14 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
      ScreenStepKind.FOCUS -> if (service.focusTarget(ScreenNodeQuery(text = step.target, editable = true))) Result.success(Unit) else Result.failure(IllegalStateException("Editable field nahi mila: ${step.target}"))
      ScreenStepKind.ENTER_TEXT -> if (service.typeIntoFocusedField(step.value)) Result.success(Unit) else Result.failure(IllegalStateException("Focused editable field mein text enter nahi ho saka."))
      ScreenStepKind.SCROLL_TO -> if (service.scrollUntilTarget(ScreenNodeQuery(text = step.target), 5)) Result.success(Unit) else Result.failure(IllegalStateException("Scroll ke baad target nahi mila: ${step.target}"))
-     ScreenStepKind.CLICK -> if (service.tapTarget(ScreenNodeQuery(text = step.target, clickable = true))) Result.success(Unit) else Result.failure(IllegalStateException("Clickable target nahi mila: ${step.target}"))
+     ScreenStepKind.CLICK -> {
+      val tapped = service.tapTarget(ScreenNodeQuery(text = step.target, clickable = true))
+      if (tapped) Result.success(Unit) else {
+       val visualText = findVisualScreenText(step.target)
+       if (!visualText.isNullOrBlank() && service.tapTarget(ScreenNodeQuery(text = visualText, clickable = true))) Result.success(Unit)
+       else Result.failure(IllegalStateException("Accessibility aur latest Live Vision frame dono mein clickable target nahi mila: ${step.target}"))
+      }
+     }
      ScreenStepKind.BACK -> if (service.goBack()) Result.success(Unit) else Result.failure(IllegalStateException("Back action fail ho gaya."))
      ScreenStepKind.WAIT -> try { Thread.sleep(step.waitMillis.coerceIn(0L, 5_000L)); Result.success(Unit) } catch (e: InterruptedException) { Thread.currentThread().interrupt(); Result.failure(e) }
      else -> Result.failure(IllegalStateException("Unsupported screen workflow step: ${step.kind}"))
@@ -186,6 +193,18 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
    args[key] = call.second.opt(key)?.toString().orEmpty()
   }
   return executeVisionTool(call.first, args)
+ }
+
+ private fun findVisualScreenText(query: String): String? {
+  if (!registry.isEnabled("assistant.vision")) return null
+  val result = runCatching {
+   kotlinx.coroutines.runBlocking {
+    registry.executeSafely("assistant.vision", "find_on_screen", mapOf("query" to query, "source" to "screen"), PluginExecutionContext(app))
+   }
+  }.getOrNull()
+  return (result as? PluginResult.Success)
+   ?.takeIf { it.data["found"] == "true" }
+   ?.data?.get("text")
  }
 
  private suspend fun executeVisionTool(toolName: String, args: Map<String, String>): LocalCommandResult {
