@@ -30,7 +30,20 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
  private val appLauncher = registry.find("phone.app_launcher") as? AppLauncherPlugin ?: AppLauncherPlugin(app)
  private var pending:PendingReminder?=null
  private var incompleteTitle:String?=null
+ private val actionRegistry = UniversalActionRegistry()
  private val zone=ZoneId.systemDefault()
+
+ init {
+  actionRegistry.register("dial_phone") { p -> outcome(pluginReply("phone.calls", phoneCalls.dial(p["number"].orEmpty()))) }
+  actionRegistry.register("call_contact") { p -> outcome(pluginReply("phone.calls", phoneCalls.callContact(p["name"].orEmpty()))) }
+  actionRegistry.register("compose_sms") { p -> outcome(pluginReply("phone.sms", smsPlugin.compose(p["number"].orEmpty(), p["message"].orEmpty()))) }
+  actionRegistry.register("open_app") { p -> outcome(pluginReply("phone.app_launcher", appLauncher.open(p["app"].orEmpty()))) }
+  actionRegistry.register("list_apps") { _ -> outcome(pluginReply("phone.app_launcher", appLauncher.list())) }
+ }
+
+ private fun outcome(message: String): ActionOutcome =
+  if (message.startsWith("Yeh plugin Plugins Hub mein disabled")) ActionOutcome.Failure(message)
+  else ActionOutcome.Success(message)
  private val display=DateTimeFormatter.ofPattern("EEEE, dd MMMM 'ko' hh:mm a",Locale.getDefault())
 
  fun requiredPermission(text:String):String? {
@@ -147,6 +160,20 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
    is ParsedDeviceCommand.OpenApp -> return LocalCommandResult(pluginReply("phone.app_launcher", appLauncher.open(parsed.target)))
    ParsedDeviceCommand.ListApps -> return LocalCommandResult(pluginReply("phone.app_launcher", appLauncher.list()))
    null -> Unit
+  }
+  CommandIntentParser.parseSequence(raw)?.let { steps ->
+   val requests = steps.map { parsed -> when (parsed) {
+    is ParsedDeviceCommand.Dial -> ActionRequest("dial_phone", mapOf("number" to parsed.number))
+    is ParsedDeviceCommand.CallContact -> ActionRequest("call_contact", mapOf("name" to parsed.name))
+    is ParsedDeviceCommand.ComposeSms -> ActionRequest("compose_sms", mapOf("number" to parsed.number, "message" to parsed.message))
+    is ParsedDeviceCommand.OpenApp -> ActionRequest("open_app", mapOf("app" to parsed.target))
+    ParsedDeviceCommand.ListApps -> ActionRequest("list_apps")
+   } }
+   val results = actionRegistry.executeSequence(requests)
+   return LocalCommandResult(results.joinToString("\\n") { result -> when (result) {
+    is ActionOutcome.Success -> result.message
+    is ActionOutcome.Failure -> result.message
+   } })
   }
   if(isTorchOn(s)) return LocalCommandResult(torch.setEnabled(true))
   if(isTorchOff(s)) return LocalCommandResult(torch.setEnabled(false))
