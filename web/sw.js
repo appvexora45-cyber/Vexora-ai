@@ -4,6 +4,7 @@ const APP_SHELL = [
   "./index.html",
   "./styles.css",
   "./manifest.webmanifest",
+  "./icons/vexora.svg",
   "./src/app.js",
   "./src/core/platform.js",
   "./src/core/persona.js",
