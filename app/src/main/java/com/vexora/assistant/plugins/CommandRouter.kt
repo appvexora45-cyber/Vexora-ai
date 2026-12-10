@@ -4,7 +4,6 @@ import android.content.Context
 import com.vexora.assistant.plugins.reminder.ReminderPlugin
 import com.vexora.assistant.plugins.recorder.RecorderPlugin
 import com.vexora.assistant.plugins.torch.TorchPlugin
-import com.vexora.assistant.plugins.deviceactions.DeviceActionsPlugin
 import com.vexora.assistant.plugins.phonecall.PhoneCallPlugin
 import com.vexora.assistant.plugins.sms.SmsPlugin
 import com.vexora.assistant.plugins.applauncher.AppLauncherPlugin
@@ -26,7 +25,6 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
  val torch=TorchPlugin(app)
  val reminder=ReminderPlugin(app)
  val recorder=RecorderPlugin(app)
- val deviceActions=DeviceActionsPlugin(app)
  private val phoneCalls = registry.find("phone.calls") as? PhoneCallPlugin ?: PhoneCallPlugin(app)
  private val smsPlugin = registry.find("phone.sms") as? SmsPlugin ?: SmsPlugin(app)
  private val appLauncher = registry.find("phone.app_launcher") as? AppLauncherPlugin ?: AppLauncherPlugin(app)
