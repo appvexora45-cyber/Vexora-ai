@@ -56,7 +56,10 @@ class CreativeMediaPlugin : VexoraPlugin {
                     tts?.shutdown()
                     if (continuation.isActive) continuation.resumeWithException(IllegalStateException("Android TTS initialization failed."))
                 } else {
-                    val engine = tts ?: return@TextToSpeech
+                    val engine = tts
+                    if (engine == null) {
+                        if (continuation.isActive) continuation.resumeWithException(IllegalStateException("Android TTS unavailable."))
+                    } else {
                     engine.language = Locale.getDefault()
                     engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(id: String?) = Unit
@@ -73,6 +76,7 @@ class CreativeMediaPlugin : VexoraPlugin {
                     if (result != TextToSpeech.SUCCESS) {
                         engine.shutdown()
                         if (continuation.isActive) continuation.resumeWithException(IllegalStateException("Android TTS rejected the voice request."))
+                    }
                     }
                 }
             }
