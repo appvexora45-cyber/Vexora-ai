@@ -62,7 +62,10 @@ class MainActivity : FragmentActivity() {
         if (functionReply != null) {
             pendingFunctionReply = null
             if (granted) executeFunctionReply(functionReply)
-            else chatError = "Device action ke liye permission allow nahi hui."
+            else if (functionReply.contains("send_sms")) {
+                chatError = "SEND_SMS permission deny hui; SMS composer fallback khol raha hoon."
+                executeFunctionReply(functionReply, skipPermissionCheck = true)
+            } else chatError = "Device action ke liye permission allow nahi hui."
             return@registerForActivityResult
         }
         val command = pendingDeviceCommand
@@ -377,7 +380,7 @@ class MainActivity : FragmentActivity() {
             raw.contains("place_call") || raw.contains("send_sms") || raw.contains("call_contact")
     }
 
-    private fun executeFunctionReply(raw: String) {
+    private fun executeFunctionReply(raw: String, skipPermissionCheck: Boolean = false) {
         if (isSensitiveFunctionReply(raw) && approvedFunctionReply != raw) {
             authenticateSensitiveAction {
                 approvedFunctionReply = raw
@@ -386,7 +389,7 @@ class MainActivity : FragmentActivity() {
             }
             return
         }
-        val permission = commandRouter.requiredPermissionForFunction(raw)
+        val permission = if (skipPermissionCheck) null else commandRouter.requiredPermissionForFunction(raw)
         if (permission != null && checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
             pendingFunctionReply = raw
             chatError = "Device action ke liye permission maangi ja rahi hai."
