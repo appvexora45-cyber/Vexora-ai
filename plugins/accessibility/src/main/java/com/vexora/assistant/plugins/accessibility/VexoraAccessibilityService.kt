@@ -69,6 +69,13 @@ class VexoraAccessibilityService : AccessibilityService() {
         return false
     }
 
+    fun focusTarget(query: ScreenNodeQuery): Boolean {
+        if (!query.isValid()) return false
+        val node = resolveNode(query.copy(editable = true)) ?: return false
+        return try { node.isEnabled && node.performAction(AccessibilityNodeInfo.ACTION_FOCUS) }
+        finally { node.recycle() }
+    }
+
     fun typeIntoFocusedField(value: String): Boolean {
         if (value.isEmpty()) return false
         val root = rootInActiveWindow ?: return false
