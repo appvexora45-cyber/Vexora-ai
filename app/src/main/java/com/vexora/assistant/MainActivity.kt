@@ -43,7 +43,15 @@ class MainActivity : ComponentActivity() {
     private val chatRepository = ChatRepository()
     private val commandRouter by lazy { CommandRouter(applicationContext) }
     private var pendingDeviceCommand: String? = null
+    private var pendingFunctionReply: String? = null
     private val devicePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val functionReply = pendingFunctionReply
+        if (functionReply != null) {
+            pendingFunctionReply = null
+            if (granted) executeFunctionReply(functionReply)
+            else chatError = "Device action ke liye permission allow nahi hui."
+            return@registerForActivityResult
+        }
         val command = pendingDeviceCommand
         pendingDeviceCommand = null
         if (granted && command != null) sendMessage(command)
@@ -312,6 +320,32 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+
+    private fun executeFunctionReply(raw: String) {
+        val result = commandRouter.executeFunctionReply(raw)
+        val chatId = selectedChatId
+        if (result == null || chatId == null) {
+            chatError = "Gemini device action execute nahi ho saka."
+            chatBusy = false
+            return
+        }
+        chatBusy = true
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    chatRepository.addMessage(auth.validSession(), chatId, "assistant", result.reply)
+                }
+                val refreshed = withContext(Dispatchers.IO) {
+                    chatRepository.listMessages(auth.validSession(), chatId)
+                }
+                messages.clear(); messages.addAll(refreshed)
+                loadChats()
+            } catch (e: Exception) {
+                chatError = e.message ?: "Device action ka result save nahi ho saka."
+            } finally { chatBusy = false }
+        }
+    }
+
     private fun sendMessage(text: String) {
         if (chatBusy || text.isBlank()) return
         val requiredPermission = commandRouter.requiredPermission(text)
@@ -362,10 +396,27 @@ class MainActivity : ComponentActivity() {
                 val history = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), chatId)
                 }
-                withContext(Dispatchers.IO) {
-                    val activeSession = auth.validSession()
-                    val reply = auth.askGemini(activeSession, history.map { it.role to it.content })
-                    chatRepository.addMessage(activeSession, chatId, "assistant", reply)
+                val geminiReply = withContext(Dispatchers.IO) {
+                    auth.askGemini(auth.validSession(), history.map { it.role to it.content })
+                }
+                if (geminiReply.startsWith("__VEXORA_FUNCTION__")) {
+                    val permission = commandRouter.requiredPermissionForFunction(geminiReply)
+                    if (permission != null && checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+                        pendingFunctionReply = geminiReply
+                        chatError = "Device action ke liye permission maangi ja rahi hai."
+                        devicePermissionLauncher.launch(permission)
+                        chatBusy = false
+                        return@launch
+                    }
+                    val result = commandRouter.executeFunctionReply(geminiReply)
+                    val reply = result?.reply ?: "Device command samajh nahi aaya. Dobara batayein."
+                    withContext(Dispatchers.IO) {
+                        chatRepository.addMessage(auth.validSession(), chatId, "assistant", reply)
+                    }
+                } else {
+                    withContext(Dispatchers.IO) {
+                        chatRepository.addMessage(auth.validSession(), chatId, "assistant", geminiReply)
+                    }
                 }
                 val refreshed = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), chatId)
