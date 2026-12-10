@@ -12,8 +12,8 @@ class MemoryPlugin(context: Context) : VexoraPlugin {
     suspend fun remember(session: AuthSession, text: String, category: String = "explicit"): Boolean =
         repository.save(session, text, category)
 
-    suspend fun captureConversation(session: AuthSession, text: String) {
-        val category = if (isImportantFact(text)) "profile" else "conversation"
+    suspend fun captureConversation(session: AuthSession, text: String, isUserMessage: Boolean = true) {
+        val category = if (isUserMessage && isImportantFact(text)) "profile" else "conversation"
         repository.save(session, text, category)
     }
 
