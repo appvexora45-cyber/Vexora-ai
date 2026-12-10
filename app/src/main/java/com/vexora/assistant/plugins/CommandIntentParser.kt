@@ -10,6 +10,12 @@ sealed interface ParsedDeviceCommand {
 
 /** Deterministic parser for local device actions; AI tool calls use the same tool names. */
 object CommandIntentParser {
+    fun parseSequence(raw: String): List<ParsedDeviceCommand>? {
+        val parts = raw.trim().split(Regex("(?i)\\\\s+(?:and then|then|phir|uske baad)\\\\s+"))
+        if (parts.isEmpty()) return null
+        return parts.map { parse(it) ?: return null }
+    }
+
     fun parse(raw: String): ParsedDeviceCommand? {
         val input = raw.trim()
         Regex("^(?:call|dial|phone|call karo|number milao)\\s+([+0-9() .-]{3,32})$", RegexOption.IGNORE_CASE)
