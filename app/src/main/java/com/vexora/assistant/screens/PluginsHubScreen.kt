@@ -2,27 +2,42 @@ package com.vexora.assistant.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vexora.assistant.core.theme.*
 
-private val pluginNames=listOf("Voice Assistant","Reminders","Memory","Live Vision","Offline Commands","App Bridge","Screen Operator","Specialist Agents")
+private data class PluginCardInfo(val name:String,val detail:String,val examples:String)
+private val devicePlugins=listOf(
+ PluginCardInfo("Torch","Phone flash control through Android CameraManager.","“torch on”, “torch band karo”"),
+ PluginCardInfo("Reminder","Confirmed reminders, notifications, restart recovery, edit and delete.","“10 minute baad paani yaad dilana”, “reminders list”"),
+ PluginCardInfo("Recorder","Visible foreground audio recording with REC status, play, rename, delete and share.","“recording shuru karo”, “recording band karo”, “recordings list”")
+)
+private val plannedPlugins=listOf("Memory","Live Vision","App Bridge","Screen Operator","Specialist Agents")
 @Composable
 fun PluginsHubScreen(onBack:()->Unit) {
-    val enabled= remember { mutableStateListOf<Boolean>().apply { repeat(pluginNames.size){add(false)} } }
-    ScreenFrame {
-        ScreenHeader("Plugins Hub","Extend your VEXORA system",onBack)
-        Text("Manage demo plugin availability. These switches do not activate device features yet.",color=VexoraColors.TextSecondary,style=MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(16.dp))
-        pluginNames.forEachIndexed { index,name ->
-            SectionCard(Modifier.padding(bottom=10.dp)) {
-                Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)){Text(name,color=VexoraColors.TextPrimary,style=MaterialTheme.typography.titleMedium);Text(if(enabled[index])"Enabled (demo)" else "Ready to configure",color=VexoraColors.TextSecondary,fontSize=11.sp)}
-                    Switch(checked=enabled[index],onCheckedChange={enabled[index]=it})
-                }
-            }
-        }
+ ScreenFrame {
+  ScreenHeader("Plugins Hub","Independent VEXORA device plugins",onBack)
+  Text("Device commands chat aur voice dono se chal sakte hain. Basic commands offline process hote hain; mushkil jumlon ke liye Gemini function calling use hoti hai.",color=VexoraColors.TextSecondary,style=MaterialTheme.typography.bodyMedium)
+  Spacer(Modifier.height(16.dp))
+  devicePlugins.forEach { plugin ->
+   SectionCard(Modifier.padding(bottom=10.dp)) {
+    Text(plugin.name,color=VexoraColors.Cyan,style=MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(5.dp))
+    Text(plugin.detail,color=VexoraColors.TextPrimary,style=MaterialTheme.typography.bodyMedium)
+    Spacer(Modifier.height(7.dp))
+    Text("Try: "+plugin.examples,color=VexoraColors.TextSecondary,fontSize=12.sp)
+   }
+  }
+  Spacer(Modifier.height(8.dp))
+  Text("NEXT PLUGINS",color=VexoraColors.Cyan,letterSpacing=1.sp)
+  plannedPlugins.forEach { name ->
+   SectionCard(Modifier.padding(top=8.dp)) {
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+     Text(name,color=VexoraColors.TextPrimary,style=MaterialTheme.typography.titleSmall)
+     Text("Planned",color=VexoraColors.TextSecondary,fontSize=11.sp)
     }
+   }
+  }
+ }
 }
