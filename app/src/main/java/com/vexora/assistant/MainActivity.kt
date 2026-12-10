@@ -76,7 +76,10 @@ class MainActivity : FragmentActivity() {
             else if (functionReply.contains("send_sms")) {
                 chatError = "SEND_SMS permission deny hui; SMS composer fallback khol raha hoon."
                 executeFunctionReply(functionReply, skipPermissionCheck = true)
-            } else chatError = "Device action ke liye permission allow nahi hui."
+            } else {
+                chatError = "Device action ke liye permission allow nahi hui."
+                chatBusy = false
+            }
             return@registerForActivityResult
         }
         val command = pendingDeviceCommand
