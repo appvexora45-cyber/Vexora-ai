@@ -6,11 +6,14 @@ import org.junit.Test
 class VisionCommandRoutingTest {
     @Test fun parsesVisionAnalysisCommands() {
         assertEquals(ParsedDeviceCommand.AnalyzeVision, CommandIntentParser.parse("analyze vision"))
+        assertEquals(ParsedDeviceCommand.AnalyzeVision, CommandIntentParser.parse("analyze_vision"))
         assertEquals(ParsedDeviceCommand.AnalyzeVision, CommandIntentParser.parse("what do you see"))
     }
     @Test fun parsesOcrAndFindCommands() {
         assertEquals(ParsedDeviceCommand.ReadScreenText, CommandIntentParser.parse("yeh kya likha hai"))
+        assertEquals(ParsedDeviceCommand.ReadScreenText, CommandIntentParser.parse("read_screen_text"))
         assertEquals(ParsedDeviceCommand.FindOnScreen("Continue"), CommandIntentParser.parse("find on screen Continue"))
+        assertEquals(ParsedDeviceCommand.FindOnScreen("Continue"), CommandIntentParser.parse("find_on_screen Continue"))
     }
     @Test fun routesVisionIntentsToPluginToolsAndMediaHandoffs() {
         assertEquals("analyze_vision", VisionCommandRoutes.from(ParsedDeviceCommand.AnalyzeVision)?.toolName)
