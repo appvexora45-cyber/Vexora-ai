@@ -28,7 +28,7 @@ class MemoryRepository(private val dao: MemoryDao) {
             Regex("""\b(password|passcode|pass phrase|secret key|api key)\b"""),
             Regex("""\b(pin|otp|one time password|cvv|cvc)\b"""),
             Regex("""\b(bank details|bank ki details|bank ki maloomat|bank account|account details|account number|bank info|iban|routing number|credit card|debit card|financial details)\b"""),
-            Regex("""(پاس ورڈ|پن کوڈ|بینک اکاؤنٹ|اکاؤنٹ نمبر|کارڈ نمبر|او ٹی پی)"""),
+            Regex("""(پاس\s*ورڈ|پن(?:\s*کوڈ)?|بینک\s*(?:اکاؤنٹ|کی تفصیلات|کی معلومات)|اکاؤنٹ\s*نمبر|کارڈ\s*نمبر|او\s*ٹی\s*پی|خفیہ\s*نمبر)"""),
             Regex("""\b(?:account|acct|bank|card|iban|routing)\D{0,12}\d{6,19}\b"""),
             Regex("""\b\d{12,19}\b"""),
             Regex("""\b\d{4,6}\s*(?:pin|otp)\b"""),
@@ -64,6 +64,9 @@ class MemoryRepository(private val dao: MemoryDao) {
                 else -> listOf(term)
             }
         }
+        // If a query contains no searchable words and no recognized date, do not
+        // fall back to the newest entries: that would send unrelated memories to Gemini.
+        if (expandedTerms.isEmpty() && dateRange == null) return emptyList()
         return all.asSequence().filter { item ->
             val dateOk = dateRange == null || (item.createdAt >= dateRange.first && item.createdAt < dateRange.second)
             val text = item.content.lowercase(Locale.ROOT)
