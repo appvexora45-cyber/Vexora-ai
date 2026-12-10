@@ -3,8 +3,9 @@ package com.vexora.assistant.plugins.memory
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
-data class RecentCommand(val text: String, val timestamp: Long)
+data class RecentCommand(val text: String, val timestamp: Long, val category: String = "command")
 
 object VisionObservationMemoryPolicy {
     fun sanitize(note: String): String? {
@@ -21,40 +22,78 @@ object MemorySafetyFilter {
     }
 }
 
-/** Short-term command context. Long-term notes continue to use MemoryPlugin/Room/Supabase. */
-class ShortTermMemory(context: Context, private val maxEntries: Int = 30) {
+/** Deterministic ranked search over locally persisted short-term notes, preferences and visual observations. */
+object OfflineMemorySearch {
+    fun search(entries: List<RecentCommand>, query: String, limit: Int = 8): List<RecentCommand> {
+        val terms = query.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length > 1 }.distinct()
+        if (terms.isEmpty()) return emptyList()
+        return entries.asSequence()
+            .filterNot { MemorySafetyFilter.isSensitive(it.text) }
+            .map { entry ->
+                val content = entry.text.lowercase(Locale.ROOT)
+                val score = terms.sumOf { term ->
+                    when {
+                        content == term -> 5
+                        content.startsWith(term) -> 4
+                        Regex("(^|[^\\p{L}\\p{N}])" + Regex.escape(term) + "([^\\p{L}\\p{N}]|$)").containsMatchIn(content) -> 3
+                        content.contains(term) -> 1
+                        else -> 0
+                    }
+                }
+                Triple(entry, score, entry.timestamp)
+            }
+            .filter { it.second > 0 }
+            .sortedWith(compareByDescending<Triple<RecentCommand, Int, Long>> { it.second }.thenByDescending { it.third })
+            .take(limit.coerceIn(1, 50))
+            .map { it.first }.toList()
+    }
+}
+
+/** Short-term offline index; bounded storage and sensitive-action filtering are preserved. */
+class ShortTermMemory(context: Context, private val maxEntries: Int = 100) {
     private val prefs = context.applicationContext.getSharedPreferences("vexora_short_term_memory", Context.MODE_PRIVATE)
-    @Synchronized fun record(text: String, timestamp: Long = System.currentTimeMillis()) {
+    @Synchronized fun record(text: String, timestamp: Long = System.currentTimeMillis(), category: String = "command") {
         val clean = text.trim()
         if (clean.isBlank() || clean.length > 2000 || MemorySafetyFilter.isSensitive(clean)) return
         val items = read().toMutableList()
-        items.add(RecentCommand(clean, timestamp))
+        items.add(RecentCommand(clean, timestamp, category.take(24)))
         val json = JSONArray()
-        items.takeLast(maxEntries.coerceAtLeast(1)).forEach { json.put(JSONObject().put("text", it.text).put("timestamp", it.timestamp)) }
+        items.takeLast(maxEntries.coerceAtLeast(1)).forEach {
+            json.put(JSONObject().put("text", it.text).put("timestamp", it.timestamp).put("category", it.category))
+        }
         prefs.edit().putString("recent_commands", json.toString()).apply()
     }
     @Synchronized fun recent(limit: Int = 10): List<RecentCommand> = read().takeLast(limit.coerceIn(0, maxEntries.coerceAtLeast(1))).asReversed()
+    @Synchronized fun search(query: String, limit: Int = 8): List<RecentCommand> = OfflineMemorySearch.search(read(), query, limit)
     @Synchronized fun clear() { prefs.edit().remove("recent_commands").apply() }
     private fun read(): List<RecentCommand> = runCatching {
         val json = JSONArray(prefs.getString("recent_commands", "[]") ?: "[]")
-        (0 until json.length()).map { i -> json.getJSONObject(i).let { RecentCommand(it.getString("text"), it.getLong("timestamp")) } }
+        (0 until json.length()).map { i -> json.getJSONObject(i).let {
+            RecentCommand(it.getString("text"), it.getLong("timestamp"), it.optString("category", "command"))
+        } }
     }.getOrDefault(emptyList())
-
 }
 
 class CommandMemoryBrain(context: Context, private val longTerm: MemoryPlugin? = null) {
     val shortTerm = ShortTermMemory(context)
-    fun recordCommand(text: String) = shortTerm.record(text)
+    fun recordCommand(text: String) = shortTerm.record(text, category = "command")
+    fun recordPreference(text: String) = shortTerm.record(text, category = "preference")
+    fun recordMood(mood: String) = shortTerm.record("Mood: $mood", category = "mood")
     fun recordVisionObservation(note: String) {
         val clean = VisionObservationMemoryPolicy.sanitize(note) ?: return
-        shortTerm.record("Visual observation: $clean")
+        shortTerm.record("Visual observation: $clean", category = "visual")
     }
-    fun recentVisionContext(limit: Int = 5): List<String> = shortTerm.recent(30)
-        .filter { it.text.startsWith("Visual observation:", ignoreCase = true) }
+    fun recentVisionContext(limit: Int = 5): List<String> = shortTerm.recent(100)
+        .filter { it.category == "visual" || it.text.startsWith("Visual observation:", ignoreCase = true) }
         .take(limit.coerceIn(1, 10)).map { "[${it.timestamp}] ${it.text}" }
-    fun recentContext(limit: Int = 8, excludeText: String? = null): List<String> = shortTerm.recent(limit).filterNot { it.text.equals(excludeText?.trim(), true) }.map { "[${it.timestamp}] ${it.text}" }
+    fun recallLocal(query: String, limit: Int = 8): List<String> =
+        shortTerm.search(query, limit).map { "[${it.timestamp}; ${it.category}] ${it.text}" }
+    fun recentContext(limit: Int = 8, excludeText: String? = null): List<String> = shortTerm.recent(limit)
+        .filterNot { it.text.equals(excludeText?.trim(), true) }
+        .map { "[${it.timestamp}; ${it.category}] ${it.text}" }
     suspend fun rememberExplicitly(session: com.vexora.assistant.AuthSession, note: String): Boolean =
         longTerm?.remember(session, note, "explicit") ?: false
     suspend fun recall(session: com.vexora.assistant.AuthSession, query: String): List<String> =
-        longTerm?.relevantContext(session, query).orEmpty()
+        (longTerm?.relevantContext(session, query).orEmpty() + recallLocal(query)).distinct().take(12)
 }
