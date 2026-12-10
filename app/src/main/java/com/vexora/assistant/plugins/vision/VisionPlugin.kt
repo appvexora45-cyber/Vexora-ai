@@ -2,6 +2,7 @@ package com.vexora.assistant.plugins.vision
 
 import android.content.Context
 import android.graphics.Rect
+import android.graphics.BitmapFactory
 import android.util.Base64
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
@@ -130,7 +131,7 @@ class VisionPlugin(private val context: Context) : VexoraPlugin {
                     "vision_to_voice" -> {
                         val mood = arguments["mood"].orEmpty()
                         val narration = visualDescription(frame.bytes, "Write a concise spoken narration of the visible scene and important text. Use a $mood tone.")
-                        CreativeMediaPlugin(app).execute("generate_voice", mapOf("text" to narration), PluginExecutionContext(app))
+                        CreativeMediaPlugin().execute("generate_voice", mapOf("text" to narration), PluginExecutionContext(app))
                     }
                     "vision_to_video" -> {
                         val scene = visualDescription(frame.bytes, "Describe the visible scene for a short cinematic video prompt. Include visible objects, setting, colors and readable text; do not invent unseen details.")
@@ -145,11 +146,14 @@ class VisionPlugin(private val context: Context) : VexoraPlugin {
         }
 
     private fun recognize(bytes: ByteArray): Text {
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            ?: throw IllegalArgumentException("Vision frame JPEG decode nahi ho saki.")
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         return try {
-            Tasks.await(recognizer.process(InputImage.fromByteArray(bytes, 0, bytes.size, 0, InputImage.IMAGE_FORMAT_JPEG)))
+            Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0)))
         } finally {
             recognizer.close()
+            bitmap.recycle()
         }
     }
 
