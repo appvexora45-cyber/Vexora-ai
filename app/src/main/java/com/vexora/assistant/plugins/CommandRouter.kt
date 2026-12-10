@@ -70,7 +70,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
  }
 
  fun isVisionCommand(raw: String): Boolean = CommandIntentParser.parseSequence(raw)?.any {
-  it == ParsedDeviceCommand.AnalyzeVision || it == ParsedDeviceCommand.ReadScreenText ||
+  it is ParsedDeviceCommand.AnalyzeVision || it == ParsedDeviceCommand.ReadScreenText ||
   it is ParsedDeviceCommand.FindOnScreen || it == ParsedDeviceCommand.CaptureVisionSnapshot ||
   it is ParsedDeviceCommand.RememberVisionObservation || it is ParsedDeviceCommand.VisionToPicture ||
   it == ParsedDeviceCommand.VisionToVoice || it is ParsedDeviceCommand.VisionToVideo ||
