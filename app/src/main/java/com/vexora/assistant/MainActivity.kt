@@ -717,6 +717,11 @@ class MainActivity : FragmentActivity() {
             val localChat = selectedChatId ?: "local-device"
             messages.add(StoredMessage("local-user-$localNow", localChat, "user", text, localNow))
             messages.add(StoredMessage("local-assistant-$localNow", localChat, "assistant", localCommand.reply, localNow))
+            if ((application as VexoraApplication).connectivityMonitor.mode.value == com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK) {
+                dualTts.speak(localCommand.reply)
+                chatError = "Offline Fallback: local device action complete; cloud history sync baad mein hoga."
+                return
+            }
             if (startsRecording) recordingActive = true
             if (stopsRecording) { recordingActive = false; if (wakeWordEnabled) startWakeWordService() }
             chatBusy = true
@@ -848,6 +853,15 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             try {
                 val reply = withContext(Dispatchers.IO) { commandRouter.executeVision(text) }
+                if ((application as VexoraApplication).connectivityMonitor.mode.value == com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK) {
+                    val now = java.time.Instant.now().toString()
+                    val localChat = selectedChatId ?: "offline-vision"
+                    messages.add(StoredMessage("offline-vision-user-$now", localChat, "user", text, now))
+                    messages.add(StoredMessage("offline-vision-assistant-$now", localChat, "assistant", reply, now))
+                    dualTts.speak(reply)
+                    chatError = "Offline Vision: local OCR/accessibility only; cloud visual generation unavailable."
+                    return@launch
+                }
                 val chatId = withContext(Dispatchers.IO) {
                     val active = auth.currentSession() ?: auth.validSession()
                     val chat = existingChatId?.let { id -> knownChats.firstOrNull { it.id == id } }
