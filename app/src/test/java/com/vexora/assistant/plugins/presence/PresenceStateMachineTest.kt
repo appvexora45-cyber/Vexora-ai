@@ -1,5 +1,7 @@
 package com.vexora.assistant.plugins.presence
 
+import com.vexora.assistant.plugins.CommandIntentParser
+import com.vexora.assistant.plugins.ParsedDeviceCommand
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -22,6 +24,11 @@ class PresenceStateMachineTest {
         assertEquals("turn on flashlight", WakeWordCommandMatcher.extractCommand("Hey VEXORA, turn on flashlight"))
         assertEquals("open settings", WakeWordCommandMatcher.extractCommand("Vexora open settings"))
         assertEquals("", WakeWordCommandMatcher.extractCommand("Hey Vexora"))
+    }
+
+    @Test fun wakeWordCommandHandsOffToExistingIntentParser() {
+        val command = WakeWordCommandMatcher.extractCommand("Hey VEXORA, flashlight on")
+        assertEquals(listOf(ParsedDeviceCommand.TorchOn), CommandIntentParser.parseSequence(command.orEmpty()))
     }
 
     @Test fun wakeMatcherRejectsUnrelatedSpeech() {
