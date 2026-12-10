@@ -9,7 +9,7 @@ data class RecentCommand(val text: String, val timestamp: Long)
 object MemorySafetyFilter {
     fun isSensitive(value: String): Boolean {
         val s = value.lowercase()
-        return listOf("password", "passcode", "otp", "cvv", "api key", "secret key", "bank account", "pin:").any { it in s } || Regex("""\\b\\d{12,19}\\b""").containsMatchIn(s)
+        return listOf("password", "passcode", "otp", "cvv", "api key", "secret key", "bank account", "pin:").any { it in s } || Regex("[0-9]{12,19}").containsMatchIn(s)
     }
 }
 
