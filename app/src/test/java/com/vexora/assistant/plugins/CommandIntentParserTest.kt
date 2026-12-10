@@ -22,6 +22,10 @@ class CommandIntentParserTest {
             CommandIntentParser.parseSequence("call Ammi then open WhatsApp")
         )
     }
+    @Test fun parsesTorchCommandsForCentralDispatcher() {
+        assertEquals(ParsedDeviceCommand.TorchOn, CommandIntentParser.parse("turn torch on"))
+        assertEquals(ParsedDeviceCommand.TorchOff, CommandIntentParser.parse("flashlight off"))
+    }
     @Test fun parsesExplicitDirectSmsAndContactCalls() {
         assertEquals(ParsedDeviceCommand.SendSms("03001234567", "Hello"), CommandIntentParser.parse("send sms to 03001234567 message Hello"))
         assertEquals(ParsedDeviceCommand.CallContact("Ammi"), CommandIntentParser.parse("call contact Ammi"))
