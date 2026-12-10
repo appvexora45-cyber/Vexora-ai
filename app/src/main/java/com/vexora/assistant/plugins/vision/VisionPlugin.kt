@@ -142,7 +142,10 @@ class VisionPlugin(private val context: Context) : VexoraPlugin {
                     "vision_to_voice" -> {
                         val mood = arguments["mood"].orEmpty()
                         val narration = visualDescription(frame.bytes, "Write a concise spoken narration of the visible scene and important text. Use a $mood tone.")
-                        CreativeMediaPlugin().execute("generate_voice", mapOf("text" to narration), PluginExecutionContext(app))
+                        when (val generated = CreativeMediaPlugin().execute("generate_voice", mapOf("text" to narration), PluginExecutionContext(app))) {
+                            is PluginResult.Success -> PluginResult.Success("Visual narration: $narration\\n\\n${generated.message}", generated.data)
+                            else -> generated
+                        }
                     }
                     "vision_to_video" -> {
                         val scene = visualDescription(frame.bytes, "Describe the visible scene for a short cinematic video prompt. Include visible objects, setting, colors and readable text; do not invent unseen details.")
