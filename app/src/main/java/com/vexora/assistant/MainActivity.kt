@@ -219,11 +219,12 @@ class MainActivity : ComponentActivity() {
         chatBusy = true
         chatError = null
         val existingChatId = selectedChatId
+        val knownChats = chats.toList()
         lifecycleScope.launch {
             try {
                 val chatId = withContext(Dispatchers.IO) {
                     val activeSession = auth.validSession()
-                    val chat = existingChatId?.let { id -> chats.firstOrNull { it.id == id } }
+                    val chat = existingChatId?.let { id -> knownChats.firstOrNull { it.id == id } }
                         ?: chatRepository.createChat(activeSession, text.take(48))
                     chatRepository.addMessage(activeSession, chat.id, "user", text)
                     chat.id
@@ -232,11 +233,10 @@ class MainActivity : ComponentActivity() {
                 val history = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), chatId)
                 }
-                val response = withContext(Dispatchers.IO) {
+                withContext(Dispatchers.IO) {
                     val activeSession = auth.validSession()
                     val reply = auth.askGemini(activeSession, history.map { it.role to it.content })
                     chatRepository.addMessage(activeSession, chatId, "assistant", reply)
-                    reply
                 }
                 val refreshed = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), chatId)
