@@ -47,6 +47,7 @@ fun ChatScreen(
                 GlowOrb(size=116.dp);Spacer(Modifier.height(24.dp))
                 Text("Kya hukm hai?",color=VexoraColors.TextPrimary,style=MaterialTheme.typography.headlineMedium)
                 Text("I’m ready when you are.",color=VexoraColors.TextSecondary,style=MaterialTheme.typography.bodyMedium)
+                if(error!=null){Spacer(Modifier.height(10.dp));Text(error,color=VexoraColors.Error,style=MaterialTheme.typography.bodySmall)}
                 Spacer(Modifier.height(26.dp))
                 suggestions.chunked(2).forEach { pair -> Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) { pair.forEach { item -> Card(Modifier.weight(1f).padding(vertical=5.dp).clickable { input=item },colors=CardDefaults.cardColors(containerColor=VexoraColors.Surface),border=androidx.compose.foundation.BorderStroke(1.dp,VexoraColors.Outline)){Text(item,Modifier.padding(14.dp),color=VexoraColors.TextPrimary,fontSize=12.sp)} } } }
             }
