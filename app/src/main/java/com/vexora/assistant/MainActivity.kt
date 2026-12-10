@@ -47,6 +47,7 @@ class MainActivity : FragmentActivity() {
     private var session by mutableStateOf<AuthSession?>(null)
     private var screen by mutableStateOf(AppScreen.SPLASH)
     private var pendingWidgetVoice = false
+    private var pendingWakeCommand: String? = null
     private var selectedChatId by mutableStateOf<String?>(null)
     private var authError by mutableStateOf<String?>(null)
     private var chatError by mutableStateOf<String?>(null)
@@ -92,6 +93,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingWidgetVoice = intent?.getBooleanExtra("vexora_widget_voice", false) == true
+        pendingWakeCommand = intent?.getStringExtra(WakeWordService.EXTRA_WAKE_COMMAND)?.takeIf { it.isNotBlank() }
         auth = SupabaseClient(applicationContext)
         scheduleMemorySync()
         wakeWordEnabled = backgroundPrefs.getBoolean("wake_word_enabled", false)
@@ -196,10 +198,24 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra("vexora_widget_voice", false)) {
+        val wakeCommand = intent.getStringExtra(WakeWordService.EXTRA_WAKE_COMMAND)?.takeIf { it.isNotBlank() }
+        if (wakeCommand != null) {
+            pendingWakeCommand = wakeCommand
+            if (screen == AppScreen.CHAT && session != null && (!securityPlugin.isAppLockEnabled() || appUnlocked)) {
+                dispatchPendingWakeCommand()
+            } else if (securityPlugin.isAppLockEnabled() && !appUnlocked) {
+                screen = AppScreen.SPLASH
+            } else if (session == null) {
+                screen = AppScreen.LOGIN
+            } else {
+                restoreSession()
+            }
+        } else if (intent.getBooleanExtra(WakeWordService.EXTRA_OPEN_VOICE, false)) {
             pendingWidgetVoice = true
-            if (screen == AppScreen.CHAT && session != null && (!securityPlugin.isAppLockEnabled() || appUnlocked)) { pendingWidgetVoice = false; screen = AppScreen.VOICE }
-            else if (securityPlugin.isAppLockEnabled() && !appUnlocked) screen = AppScreen.SPLASH
+            if (screen == AppScreen.CHAT && session != null && (!securityPlugin.isAppLockEnabled() || appUnlocked)) {
+                pendingWidgetVoice = false
+                screen = AppScreen.VOICE
+            } else if (securityPlugin.isAppLockEnabled() && !appUnlocked) screen = AppScreen.SPLASH
         }
         handleCallback(intent)
     }
@@ -230,6 +246,7 @@ class MainActivity : FragmentActivity() {
                 session = withContext(Dispatchers.IO) { auth.validSession() }
                 screen = if (pendingWidgetVoice) { pendingWidgetVoice = false; AppScreen.VOICE } else AppScreen.CHAT
                 loadChats()
+                dispatchPendingWakeCommand()
             } catch (_: Exception) {
                 withContext(Dispatchers.IO) { auth.signOut() }
                 session = null
@@ -248,6 +265,7 @@ class MainActivity : FragmentActivity() {
                 session = signedIn
                 screen = if (pendingWidgetVoice) { pendingWidgetVoice = false; AppScreen.VOICE } else AppScreen.CHAT
                 loadChats()
+                dispatchPendingWakeCommand()
             } catch (e: Exception) {
                 authError = e.message ?: "Login nahi ho saka. Dobara koshish karein."
             } finally { authBusy = false }
@@ -552,6 +570,12 @@ class MainActivity : FragmentActivity() {
             finally { chatBusy = false }
         }
         return true
+    }
+
+    private fun dispatchPendingWakeCommand() {
+        val command = pendingWakeCommand ?: return
+        pendingWakeCommand = null
+        handleVoiceCommand(command)
     }
 
     private fun handleVoiceCommand(command: String) {
