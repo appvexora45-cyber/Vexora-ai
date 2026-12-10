@@ -158,10 +158,10 @@ class SupabaseClient(private val context: Context) {
     }
 
     private fun mapAuthError(code: Int, json: JSONObject): String {
-        val raw = json.optString("msg").ifBlank { json.optString("message").ifBlank { json.optString("error_description") } }
+        val raw = json.optString("msg").ifBlank { json.optString("message").ifBlank { json.optString("error_description").ifBlank { json.optString("error") } } }
         return when {
             code == 400 && (raw.contains("credentials", true) || raw.contains("password", true)) -> "Email ya password ghalat hai."
-            code == 429 -> "Bohat zyada koshishen ho gayi hain. Kuch dair baad dobara try karein."
+            code == 429 -> raw.ifBlank { "Bohat zyada koshishen ho gayi hain. Kuch dair baad dobara try karein." }
             code == 401 -> "Login session expire ho gaya. Dobara sign in karein."
             code >= 500 -> "Supabase server filhaal jawab nahi de raha."
             raw.isNotBlank() -> raw
