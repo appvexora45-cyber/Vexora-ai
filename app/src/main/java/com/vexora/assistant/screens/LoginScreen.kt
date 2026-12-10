@@ -14,11 +14,16 @@ import androidx.compose.ui.unit.sp
 import com.vexora.assistant.core.theme.*
 
 @Composable
-fun LoginScreen(onContinue:()->Unit) {
+fun LoginScreen(
+    error:String?,
+    loading:Boolean,
+    onLogin:(String,String)->Unit,
+    onOAuth:(String)->Unit
+) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     ScreenFrame {
-        Spacer(Modifier.weight(.5f))
+        Spacer(Modifier.weight(.4f))
         Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.fillMaxWidth()) {
             GlowOrb(size=104.dp); Spacer(Modifier.height(18.dp))
             Text("VEXORA",color=VexoraColors.Cyan,style=MaterialTheme.typography.headlineMedium)
@@ -26,18 +31,19 @@ fun LoginScreen(onContinue:()->Unit) {
         }
         Spacer(Modifier.height(30.dp))
         Text("Welcome back",color=VexoraColors.TextPrimary,style=MaterialTheme.typography.headlineMedium)
-        Text("Sign in to enter your personal console.",color=VexoraColors.TextSecondary,style=MaterialTheme.typography.bodyMedium)
+        Text("Sign in with your VEXORA account.",color=VexoraColors.TextSecondary,style=MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(22.dp))
-        OutlinedTextField(email,{email=it},Modifier.fillMaxWidth(),label={Text("Email")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email),shape=RoundedCornerShape(14.dp))
+        OutlinedTextField(email,{email=it},Modifier.fillMaxWidth(),label={Text("Email")},singleLine=true,enabled=!loading,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email),shape=RoundedCornerShape(14.dp))
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(password,{password=it},Modifier.fillMaxWidth(),label={Text("Password")},singleLine=true,visualTransformation=PasswordVisualTransformation(),shape=RoundedCornerShape(14.dp))
+        OutlinedTextField(password,{password=it},Modifier.fillMaxWidth(),label={Text("Password")},singleLine=true,enabled=!loading,visualTransformation=PasswordVisualTransformation(),shape=RoundedCornerShape(14.dp))
+        if(error!=null){Spacer(Modifier.height(10.dp));Text(error,color=VexoraColors.Error,style=MaterialTheme.typography.bodySmall)}
         Spacer(Modifier.height(18.dp))
-        VexoraPrimaryButton("CONTINUE (DEMO)",onContinue,enabled=email.contains("@")&&password.length>=4)
+        VexoraPrimaryButton(if(loading)"PLEASE WAIT…" else "SIGN IN", {onLogin(email.trim(),password)}, enabled=!loading&&email.contains("@")&&password.length>=6)
         Spacer(Modifier.height(14.dp))
-        OutlinedButton(onClick=onContinue,modifier=Modifier.fillMaxWidth().height(50.dp),shape=RoundedCornerShape(14.dp)){Text("Continue with Google")}
+        OutlinedButton(onClick={onOAuth("google")},enabled=!loading,modifier=Modifier.fillMaxWidth().height(50.dp),shape=RoundedCornerShape(14.dp)){Text("Continue with Google")}
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick=onContinue,modifier=Modifier.fillMaxWidth().height(50.dp),shape=RoundedCornerShape(14.dp)){Text("Continue with GitHub")}
+        OutlinedButton(onClick={onOAuth("github")},enabled=!loading,modifier=Modifier.fillMaxWidth().height(50.dp),shape=RoundedCornerShape(14.dp)){Text("Continue with GitHub")}
         Spacer(Modifier.weight(1f))
-        Text("DEMO UI • NO ACCOUNT OR NETWORK CONNECTION",Modifier.align(Alignment.CenterHorizontally).padding(bottom=18.dp),color=VexoraColors.TextSecondary,fontSize=9.sp,letterSpacing=1.sp)
+        Text("SECURE SUPABASE AUTH • ENCRYPTED SESSION",Modifier.align(Alignment.CenterHorizontally).padding(bottom=18.dp),color=VexoraColors.TextSecondary,fontSize=9.sp,letterSpacing=1.sp)
     }
 }
