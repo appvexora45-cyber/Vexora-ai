@@ -11,7 +11,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const windows = new Map<string, number[]>();
 
 const deviceInstructions = [
-      "Use the device functions only when the user clearly asks to control VEXORA's torch, reminders, or voice recorder. Do not call a device function for general questions.",
+      "Use device functions only when the user clearly asks to control the phone. For calls, open the dialer only; user taps Call. For SMS, prefill the messaging composer only; never send an SMS yourself.",
       "For reminders, never invent a time. If the time is unclear, ask a follow-up question instead of calling create_reminder. The device timezone is provided below. For a clear relative time, use delay_minutes; for a clear clock time, use scheduled_at_local in YYYY-MM-DDTHH:mm local device time.",
       "Creating or changing a reminder requires a final confirmation from the user in the app. Do not claim the reminder is saved before confirmation.",
 ];
@@ -19,6 +19,10 @@ const deviceInstructions = [
 const deviceTools = [{
   functionDeclarations: [
     { name: "set_torch", description: "Turn the phone torch on or off when the user clearly asks.", parameters: { type: "OBJECT", properties: { enabled: { type: "BOOLEAN" } }, required: ["enabled"] } },
+    { name: "dial_phone", description: "Open Android dialer with the requested phone number. Do not place the call; user confirms by tapping Call.", parameters: { type: "OBJECT", properties: { number: { type: "STRING" } }, required: ["number"] } },
+    { name: "compose_sms", description: "Open default SMS app with recipient and message prefilled. Never send; user reviews and taps Send.", parameters: { type: "OBJECT", properties: { number: { type: "STRING" }, message: { type: "STRING" } }, required: ["number", "message"] } },
+    { name: "open_app", description: "Open an installed Android app by its visible name when explicitly requested.", parameters: { type: "OBJECT", properties: { app: { type: "STRING" } }, required: ["app"] } },
+    { name: "list_apps", description: "List launchable apps installed on this phone.", parameters: { type: "OBJECT", properties: {} } },
     { name: "create_reminder", description: "Prepare a reminder only when its time is clear. The app will ask the user to confirm before saving.", parameters: { type: "OBJECT", properties: { title: { type: "STRING" }, delay_minutes: { type: "INTEGER" }, scheduled_at_local: { type: "STRING", description: "Local device time in YYYY-MM-DDTHH:mm format." } }, required: ["title"] } },
     { name: "list_reminders", description: "Show the user's saved reminders.", parameters: { type: "OBJECT", properties: {} } },
     { name: "edit_reminder", description: "Change one reminder time or title. The app will ask for confirmation before saving.", parameters: { type: "OBJECT", properties: { number: { type: "INTEGER" }, title: { type: "STRING" }, delay_minutes: { type: "INTEGER" }, scheduled_at_local: { type: "STRING" } }, required: ["number"] } },
