@@ -20,7 +20,13 @@ import com.vexora.assistant.core.theme.*
 
 @Composable
 fun ScreenFrame(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(VexoraColors.Background).padding(horizontal = VexoraSpacing.ScreenHorizontal), content = content)
+    BoxWithConstraints(Modifier.fillMaxSize().background(VexoraColors.Background)) {
+        Column(
+            Modifier.widthIn(max = 760.dp).fillMaxSize().align(Alignment.TopCenter)
+                .padding(horizontal = VexoraSpacing.ScreenHorizontal),
+            content = content
+        )
+    }
 }
 @Composable
 fun ScreenHeader(title: String, subtitle: String = "", onBack: (() -> Unit)? = null, action: (@Composable () -> Unit)? = null) {
