@@ -22,6 +22,7 @@ sealed interface ParsedDeviceCommand {
     data class SetMood(val mood: String) : ParsedDeviceCommand
     data object TellJoke : ParsedDeviceCommand
     data object SuggestSong : ParsedDeviceCommand
+    data object PlayLocalMusic : ParsedDeviceCommand
     data object OpenLiveMedia : ParsedDeviceCommand
     data class AnalyzeVision(val source: String? = null) : ParsedDeviceCommand
     data object ReadScreenText : ParsedDeviceCommand
@@ -82,7 +83,8 @@ object CommandIntentParser {
         if (input.equals("screen scroll", true) || input.equals("scroll screen", true)) return ParsedDeviceCommand.ScreenScroll
         Regex("^(?:set mood|mood set|mujhe mood)\\s+(jarvis|calm|empathetic|playful|entertainment)$", RegexOption.IGNORE_CASE).find(input)?.let { return ParsedDeviceCommand.SetMood(it.groupValues[1]) }
         if (input.lowercase() in setOf("tell me a joke", "tell joke", "joke sunao", "mazaq sunao", "mazak sunao")) return ParsedDeviceCommand.TellJoke
-        if (input.lowercase() in setOf("suggest a song", "suggest song", "song suggest karo", "music suggest karo", "play music", "music chalao", "gaana chalao", "گانا چلاؤ", "موسیقی چلاؤ")) return ParsedDeviceCommand.SuggestSong
+        if (input.lowercase() in setOf("suggest a song", "suggest song", "song suggest karo", "music suggest karo")) return ParsedDeviceCommand.SuggestSong
+        if (input.lowercase() in setOf("play music", "play local music", "open music player", "music chalao", "gaana chalao", "گانا چلاؤ", "موسیقی چلاؤ")) return ParsedDeviceCommand.PlayLocalMusic
         if (input.lowercase() in setOf("installed apps", "list apps", "apps dikhao", "meri apps dikhao", "show apps"))
             return ParsedDeviceCommand.ListApps
         return null
