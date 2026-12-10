@@ -24,7 +24,7 @@ class ScreenWorkflowEngineTest {
  @Test fun failureStopsFollowingSteps() {
   var calls=0
   val engine=ScreenWorkflowEngine(ScreenStepRunner { calls++; if(calls==2) Result.failure(IllegalStateException("target missing")) else Result.success(Unit) }, retryCount=0, sleeper={})
-  val result=engine.execute(listOf(ScreenWorkflowStep(ScreenStepKind.BACK), ScreenWorkflowStep(ScreenStepKind.CLICK,"Send"), ScreenWorkflowStep(ScreenStepKind.BACK)))
+  val result=engine.execute(listOf(ScreenWorkflowStep(ScreenStepKind.BACK), ScreenWorkflowStep(ScreenStepKind.CLICK,"Profile"), ScreenWorkflowStep(ScreenStepKind.BACK)))
   assertFalse(result.completed); assertEquals(2,calls); assertEquals(ScreenStepStatus.State.FAILED,result.statuses.last().state)
  }
  @Test fun abortStopsBeforeNextStep() {
