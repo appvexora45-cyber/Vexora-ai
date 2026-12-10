@@ -4,6 +4,7 @@ sealed interface ParsedDeviceCommand {
     data class Dial(val number: String) : ParsedDeviceCommand
     data class CallContact(val name: String) : ParsedDeviceCommand
     data class ComposeSms(val number: String, val message: String) : ParsedDeviceCommand
+    data class SendSms(val number: String, val message: String) : ParsedDeviceCommand
     data class OpenApp(val target: String) : ParsedDeviceCommand
     data object ListApps : ParsedDeviceCommand
     data object ScreenRead : ParsedDeviceCommand
@@ -27,8 +28,9 @@ object CommandIntentParser {
         val input = raw.trim()
         Regex("^(?:call|dial|phone|call karo|number milao)\\s+([+0-9() .-]{3,32})$", RegexOption.IGNORE_CASE)
             .find(input)?.let { return ParsedDeviceCommand.Dial(it.groupValues[1].trim()) }
-        Regex("^(?:call|phone|call karo)\\s+(?:to\\s+)?(.+)$", RegexOption.IGNORE_CASE)
+        Regex("^(?:call|phone|call karo)\\s+(?:contact\\s+)?(?:to\\s+)?(.+)$", RegexOption.IGNORE_CASE)
             .find(input)?.let { return ParsedDeviceCommand.CallContact(it.groupValues[1].trim()) }
+        Regex("^(?:send sms|send message|send text)\\s+(?:to\\s+)?([+0-9() .-]{3,32})\\s+(?:message\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(input)?.let { return ParsedDeviceCommand.SendSms(it.groupValues[1].trim(), it.groupValues[2].trim()) }
         Regex("^(?:sms|text|message)\\s+(?:to\\s+)?([+0-9() .-]{3,32})\\s+(?:message\\s+)?(.+)$", RegexOption.IGNORE_CASE)
             .find(input)?.let { return ParsedDeviceCommand.ComposeSms(it.groupValues[1].trim(), it.groupValues[2].trim()) }
         if (input.lowercase() in setOf("open wifi settings", "open wi-fi settings", "wifi settings kholo", "wi-fi settings kholo")) return ParsedDeviceCommand.WifiSettings
