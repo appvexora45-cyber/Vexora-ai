@@ -40,9 +40,6 @@ Deno.serve(async (req: Request) => {
   recent.push(now);
   windows.set(userId, recent);
 
-  const geminiKey = Deno.env.get("GEMINI_API_KEY");
-  if (!geminiKey) return json({ error: "Gemini API key server secrets mein set nahi hai." }, 503);
-
   let payload: Record<string, unknown>;
   try {
     const raw = await req.text();
@@ -67,6 +64,9 @@ Deno.serve(async (req: Request) => {
   if (last.role !== "user") return json({ error: "Last message must be from the user." }, 400);
   const lastText = last.parts[0].text.trim();
   if (lastText.toLowerCase() === "hello") return json({ reply: "Kya hukm hai mere aaka" });
+
+  const geminiKey = Deno.env.get("GEMINI_API_KEY");
+  if (!geminiKey) return json({ error: "Gemini API key server secrets mein set nahi hai." }, 503);
 
   const system = [
     "You are VEXORA, a helpful personal AI assistant.",
