@@ -95,14 +95,15 @@ class SupabaseClient(private val context: Context) {
         prefs.edit().clear().apply()
     }
 
-    fun askGemini(session: AuthSession, messages: List<Pair<String, String>>): String {
+    fun askGemini(session: AuthSession, messages: List<Pair<String, String>>, relevantMemories: List<String> = emptyList()): String {
         val array = org.json.JSONArray()
         messages.takeLast(30).forEach { (role, content) ->
             array.put(JSONObject().put("role", role).put("content", content))
         }
         val response = requestAbsolute(
             URL(SupabaseConfig.CHAT_FUNCTION),
-            JSONObject().put("messages", array).put("timezone", TimeZone.getDefault().id).toString(),
+            JSONObject().put("messages", array).put("timezone", TimeZone.getDefault().id)
+                .put("relevant_memories", org.json.JSONArray().apply { relevantMemories.take(6).forEach { put(it) } }).toString(),
             session.accessToken,
             "POST"
         )
