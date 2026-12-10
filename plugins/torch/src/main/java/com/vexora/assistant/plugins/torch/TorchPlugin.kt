@@ -29,8 +29,7 @@ class TorchPlugin(context: Context) : VexoraPlugin {
 
     private val torchCallback = object : CameraManager.TorchCallback() {
         override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
-            if (cameraId == activeCameraId || activeCameraId == null) {
-                activeCameraId = cameraId
+            if (cameraId == activeCameraId) {
                 currentState = if (enabled) "on" else "off"
             }
         }
