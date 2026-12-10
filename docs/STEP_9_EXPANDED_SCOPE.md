@@ -23,3 +23,19 @@ This change does not add a WebRTC/realtime voice transport, CameraX/Camera2 live
 
 ## Media generation
 No image, speech-generation, or video-generation backend is configured in this project. Show provider-not-configured rather than pretending generation succeeded.
+
+
+## Expanded implementation added
+- CameraX LiveMediaActivity: user-visible front/back camera preview and still-frame capture, with runtime CAMERA permission and lifecycle unbind.
+- MediaProjection ScreenShareService: Android system consent flow, mediaProjection foreground-service type, persistent stop notification, frame reader drain, and cleanup. This currently captures frames locally; it does not broadcast/upload them to a remote live session.
+- Presence plugin exposes `open_live_media`; CommandRouter accepts `open live media`, `camera kholo`, and `screen sharing kholo`.
+- Persona plugin exposes mood controls, joke/music suggestions and safe YouTube search intent; CommandRouter parses and dispatches those local commands through plugin-enabled checks.
+- CreativeMediaPlugin provides Android TTS audio-file synthesis. Picture/video tools report a clear provider-not-configured error until a secure backend provider and credentials are configured.
+- MainActivity speaks assistant chat replies through DualTtsEngine; it is released with the activity lifecycle.
+- Additional unit tests cover wake phrase extraction, persona moods, live-session state transitions and local command parsing.
+
+## Remaining external/device integrations (not claimed complete)
+- Low-power DSP wake-word engine: current wake phrase detection relies on Android SpeechRecognizer and OEM speech-provider behavior.
+- Full duplex real-time voice call/WebRTC transport, true barge-in audio pipeline, and remote camera/screen frame streaming are not present.
+- Prompt-to-image and prompt/image-to-video require a selected provider, secure server-side API credentials, billing/usage limits and provider-specific endpoints. No such provider credentials were supplied/configured.
+- Device validation is still required for camera hardware, MediaProjection consent, microphone foreground service, overlays, biometric approval and OEM battery management.
