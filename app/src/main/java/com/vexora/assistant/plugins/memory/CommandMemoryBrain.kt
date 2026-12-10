@@ -105,6 +105,10 @@ class CommandMemoryBrain(context: Context, private val longTerm: MemoryPlugin? =
         .map { "[${it.timestamp}; ${it.category}] ${it.text}" }
     suspend fun rememberExplicitly(session: com.vexora.assistant.AuthSession, note: String): Boolean =
         longTerm?.remember(session, note, "explicit") ?: false
+    suspend fun recallOffline(session: com.vexora.assistant.AuthSession?, query: String, limit: Int = 8): List<String> {
+        val roomMatches = if (session != null) runCatching { longTerm?.relevantContext(session, query).orEmpty() }.getOrDefault(emptyList()) else emptyList()
+        return (roomMatches + recallLocal(query, limit)).distinct().take(limit.coerceIn(1, 20))
+    }
     suspend fun recall(session: com.vexora.assistant.AuthSession, query: String): List<String> =
         (longTerm?.relevantContext(session, query).orEmpty() + recallLocal(query)).distinct().take(12)
 }
