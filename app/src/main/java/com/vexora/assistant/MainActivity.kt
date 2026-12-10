@@ -459,6 +459,10 @@ class MainActivity : ComponentActivity() {
                 val saved = withContext(Dispatchers.IO) { memoryPlugin.remember(active, content, "explicit") }
                 val reply = if (saved) "Theek hai, maine yeh baat date aur time ke saath memory mein save kar li hai."
                     else "Yeh baat save nahi ki. Password, PIN, OTP aur bank details memory mein save nahi hotin."
+                withContext(Dispatchers.IO) {
+                    memoryPlugin.captureConversation(active, text)
+                    memoryPlugin.captureConversation(active, reply)
+                }
                 val now = java.time.Instant.now().toString()
                 messages.add(StoredMessage("remember-user-$now", selectedChatId ?: "local-memory", "user", text, now))
                 messages.add(StoredMessage("remember-assistant-$now", selectedChatId ?: "local-memory", "assistant", reply, now))
