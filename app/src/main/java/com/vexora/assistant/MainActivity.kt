@@ -366,6 +366,10 @@ class MainActivity : ComponentActivity() {
         if (startsRecording && wakeWordEnabled) stopService(Intent(this, WakeWordService::class.java))
         val localCommand = commandRouter.execute(text)
         if (localCommand != null) {
+            val localNow = java.time.Instant.now().toString()
+            val localChat = selectedChatId ?: "local-device"
+            messages.add(StoredMessage("local-user-$localNow", localChat, "user", text, localNow))
+            messages.add(StoredMessage("local-assistant-$localNow", localChat, "assistant", localCommand.reply, localNow))
             if (startsRecording) recordingActive = true
             if (stopsRecording) { recordingActive = false; if (wakeWordEnabled) startWakeWordService() }
             chatBusy = true
@@ -385,7 +389,7 @@ class MainActivity : ComponentActivity() {
                     messages.clear(); messages.addAll(refreshed)
                     loadChats()
                 } catch (e: Exception) {
-                    chatError = e.message ?: localCommand.reply
+                    chatError = "Device command chal gaya, lekin internet na hone ki wajah se chat history sync nahi hui."
                 } finally { chatBusy = false }
             }
             return
