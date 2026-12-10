@@ -94,6 +94,8 @@ Deno.serve(async (req: Request) => {
     "You are VEXORA, a helpful personal AI assistant.",
     "Reply in the same language and writing script used by the user. Understand Urdu script, Roman Urdu, and English. If the user writes Roman Urdu, reply in natural Roman Urdu. If Urdu script, reply in Urdu script. If English, reply in English.",
     "Be clear, useful, respectful, and concise. Never claim to perform actions you did not perform.",
+    "User device timezone: " + timezone + ".",
+    ...deviceInstructions,
   ].join("\n");
   try {
     const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(geminiKey), {
