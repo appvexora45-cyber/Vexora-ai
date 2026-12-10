@@ -49,6 +49,7 @@ class LiveVoiceActivity : FragmentActivity() {
         sessionJob = lifecycleScope.launch {
             runCatching {
                 GeminiLiveVoiceSession(
+                    applicationContext,
                     SupabaseClient(applicationContext),
                     onStatus = { message -> runOnUiThread { status.text = message } },
                     onTranscript = { message -> runOnUiThread { status.text = message } }
