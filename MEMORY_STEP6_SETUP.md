@@ -4,7 +4,7 @@
 - Chat turns are captured with device timestamps; important facts are categorized as profile.
 - "Yaad rakho ke ..." creates an explicit memory.
 - A local safety filter rejects password, PIN, OTP, bank/card/account-like content.
-- Search supports words, today/aaj, yesterday/kal and previous Friday/Juma.
+- Search supports keywords, ISO dates (YYYY-MM-DD), today/aaj, yesterday/kal and previous Friday/Juma in Roman Urdu and Urdu script.
 - Only up to six local matches for the current question are passed to Gemini.
 - Supabase sync uses stable UUIDs and upsert-on-ID; timestamped tombstones sync deletes.
 
