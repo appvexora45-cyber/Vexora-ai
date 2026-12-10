@@ -105,8 +105,8 @@ class AssistantPresencePlugin(context: Context) : VexoraPlugin {
     }
 
     companion object {
-        private const val PREFS = "vexora_assistant_presence"
-        private const val KEY_WAKE = "wake_enabled"
-        private const val KEY_ORB = "orb_enabled"
+        private const val PREFS = "vexora_background_controls"
+        private const val KEY_WAKE = "wake_word_enabled"
+        private const val KEY_ORB = "floating_orb_enabled"
     }
 }
