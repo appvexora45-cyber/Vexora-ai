@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
                             chats = chats,
                             onBack = { screen = AppScreen.CHAT },
                             onPlugins = { screen = AppScreen.PLUGINS },
-                            onMemory = { screen = AppScreen.MEMORY },
+                            onMemory = ::openMemory,
                             onSettings = { screen = AppScreen.SETTINGS },
                             onNewChat = { selectedChatId = null; messages.clear(); screen = AppScreen.CHAT },
                             onOpenChat = ::openChat,
@@ -521,7 +521,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 val chatId = withContext(Dispatchers.IO) {
-                    val activeSession = auth.validSession()
+                    val activeSession = auth.currentSession() ?: auth.validSession()
                     memoryPlugin.captureConversation(activeSession, text)
                     val chat = existingChatId?.let { id -> knownChats.firstOrNull { it.id == id } }
                         ?: chatRepository.createChat(activeSession, text.take(48))
