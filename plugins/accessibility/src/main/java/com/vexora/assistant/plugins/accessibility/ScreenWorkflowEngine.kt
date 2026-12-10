@@ -12,7 +12,13 @@ fun interface ScreenStepRunner { fun run(step: ScreenWorkflowStep): Result<Unit>
 
 object ScreenActionSecurityPolicy {
     private val protected = setOf(ScreenStepKind.SEND, ScreenStepKind.SUBMIT, ScreenStepKind.FINANCIAL, ScreenStepKind.DESTRUCTIVE, ScreenStepKind.DIRECT_CALL, ScreenStepKind.SMS, ScreenStepKind.PROTECTED_SETTINGS)
-    fun requiresAuthentication(step: ScreenWorkflowStep) = step.kind in protected
+    fun requiresAuthentication(step: ScreenWorkflowStep): Boolean {
+        if (step.kind in protected) return true
+        val target = step.target.lowercase()
+        val sensitiveTargets = listOf("send", "submit", "pay", "payment", "transfer", "delete", "remove", "erase", "call", "dial", "sms", "message", "password", "security", "settings")
+        return (step.kind == ScreenStepKind.CLICK && sensitiveTargets.any { it in target }) ||
+            (step.kind == ScreenStepKind.OPEN_APP && listOf("bank", "wallet", "payment").any { it in target })
+    }
     fun requiresAuthentication(steps: List<ScreenWorkflowStep>) = steps.any(::requiresAuthentication)
 }
 
@@ -88,5 +94,18 @@ object ScreenWorkflowParser {
                 else -> return null
             }
         }.takeIf { list -> list.all { it.target.isNotBlank() || it.value.isNotBlank() || it.kind == ScreenStepKind.BACK || it.kind == ScreenStepKind.WAIT } }
+    }
+}
+
+
+/** Process-wide cancellation hook shared by command, voice and UI entry points. */
+object ScreenWorkflowControl {
+    @Volatile private var active: ScreenWorkflowEngine? = null
+    @Synchronized fun attach(engine: ScreenWorkflowEngine) { active = engine }
+    @Synchronized fun detach(engine: ScreenWorkflowEngine) { if (active === engine) active = null }
+    fun cancelCurrent(): Boolean {
+        val engine = active ?: return false
+        engine.cancel()
+        return true
     }
 }
