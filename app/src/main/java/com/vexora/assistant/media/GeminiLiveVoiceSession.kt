@@ -46,7 +46,10 @@ class GeminiLiveVoiceSession(
             val config = LiveConnectConfig(responseModalities = listOf(Modality.AUDIO))
             client.live.connect(model, config).use { session ->
                 onStatus("Gemini Live connected. Aap bol sakte hain.")
-                session.sendRealtimeInput(text = "You are VEXORA, a friendly personal voice assistant. Reply naturally in the user's language, including Roman Urdu. Keep answers concise and speak them aloud.")
+                session.sendRealtimeInput(text = "You are VEXORA, a friendly personal voice assistant. Reply naturally in the user's language, including Roman Urdu. Keep answers concise and speak them aloud. When the user shares camera or screen frames, describe only what is visible and relevant.")
+                GeminiLiveFrameBridge.attach { jpegBytes ->
+                    session.sendRealtimeInput(video = Blob(data = jpegBytes, mimeType = "image/jpeg"))
+                }
                 val minIn = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
                 check(minIn > 0) { "Microphone audio format unavailable." }
                 val recorder = AudioRecord(
@@ -91,6 +94,7 @@ class GeminiLiveVoiceSession(
                             if (message.serverContent?.interrupted == true) player.pause().also { player.flush(); player.play() }
                         }
                     } finally {
+                        GeminiLiveFrameBridge.detach()
                         microphoneJob.cancel()
                         runCatching { player.stop() }
                         player.release()
