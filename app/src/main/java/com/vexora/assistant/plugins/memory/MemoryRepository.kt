@@ -54,6 +54,7 @@ class MemoryRepository(private val dao: MemoryDao) {
         val dateRange = resolveDateRange(query)
         val terms = query.lowercase(Locale.ROOT)
             .replace(Regex("""\b(maine|kal|kya|kaha|tha|thi|the|pichle|last|juma|jumma|friday|yesterday|today|aaj|batao|baat|tell|said|yaad|memory|search|mein|ko|ke|baare|bare|what|did|i|say|on|about|is|the)\b"""), " ")
+            .replace(Regex("""(پچھلے|گزشتہ|جمعہ|جمعے|بتاؤ|بتائیں|میں نے|کیا|کہا|تھا|تھی|آج|کل|کی بات)"""), " ")
             .replace(Regex("""\b\d{4}-\d{2}-\d{2}\b"""), " ")
             .split(Regex("""\s+""")).filter { it.length > 2 }.distinct()
         val expandedTerms = terms.flatMap { term ->
@@ -145,11 +146,11 @@ class MemoryRepository(private val dao: MemoryDao) {
             ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val date = explicitDate ?: when {
             q.contains("yesterday") || q.contains("kal") || q.contains("کل") -> today.minusDays(1)
-            q.contains("pichle juma") || q.contains("pichle jumma") || q.contains("last friday") || q.contains("pichlay jummay") -> {
+            q.contains("pichle juma") || q.contains("pichle jumma") || q.contains("last friday") || q.contains("pichlay jummay") || q.contains("پچھلے جمعہ") || q.contains("پچھلے جمعے") || q.contains("گزشتہ جمعہ") -> {
                 val daysBack = ((today.dayOfWeek.value - DayOfWeek.FRIDAY.value + 7) % 7).let { if (it == 0) 7 else it }
                 today.minusDays(daysBack.toLong())
             }
-            q.contains("today") || q.contains("aaj") -> today
+            q.contains("today") || q.contains("aaj") || q.contains("آج") -> today
             else -> null
         } ?: return null
         val start = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
