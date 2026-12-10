@@ -1,9 +1,9 @@
 package com.vexora.assistant.media
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
-import androidx.core.content.ContextCompat
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
@@ -31,7 +31,11 @@ class GeminiLiveVoiceSession(
     private val onStatus: (String) -> Unit,
     private val onTranscript: (String) -> Unit
 ) {
+    @SuppressLint("MissingPermission")
     suspend fun run() = withContext(Dispatchers.IO) {
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            throw SecurityException("Microphone permission is required for Gemini Live voice.")
+        }
         val tokenResponse = supabase.requestMedia(org.json.JSONObject().put("action", "live_token"))
         val token = tokenResponse.optString("token")
         val model = tokenResponse.optString("model").ifBlank { "gemini-3.1-flash-live-preview" }
@@ -43,9 +47,6 @@ class GeminiLiveVoiceSession(
             client.live.connect(model, config).use { session ->
                 onStatus("Gemini Live connected. Aap bol sakte hain.")
                 session.sendRealtimeInput(text = "You are VEXORA, a friendly personal voice assistant. Reply naturally in the user's language, including Roman Urdu. Keep answers concise and speak them aloud.")
-                check(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                    "Microphone permission is required for Gemini Live voice."
-                }
                 val minIn = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
                 check(minIn > 0) { "Microphone audio format unavailable." }
                 val recorder = AudioRecord(
