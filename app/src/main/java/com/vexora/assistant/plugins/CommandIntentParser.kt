@@ -19,6 +19,10 @@ sealed interface ParsedDeviceCommand {
     data object ScreenScroll : ParsedDeviceCommand
     data object WifiSettings : ParsedDeviceCommand
     data object SystemSettings : ParsedDeviceCommand
+    data class SetMood(val mood: String) : ParsedDeviceCommand
+    data object TellJoke : ParsedDeviceCommand
+    data object SuggestSong : ParsedDeviceCommand
+    data object OpenLiveMedia : ParsedDeviceCommand
 }
 
 /** Deterministic parser for local device actions; AI tool calls use the same tool names. */
@@ -55,6 +59,10 @@ object CommandIntentParser {
         Regex("^(?:screen\\s+type|type screen)\\s+(.+)$", RegexOption.IGNORE_CASE).find(input)?.let { return ParsedDeviceCommand.ScreenType(it.groupValues[1]) }
         if (input.equals("screen back", true) || input.equals("go back", true)) return ParsedDeviceCommand.ScreenBack
         if (input.equals("screen scroll", true) || input.equals("scroll screen", true)) return ParsedDeviceCommand.ScreenScroll
+        Regex("^(?:set mood|mood set|mujhe mood)\\s+(jarvis|calm|empathetic|playful|entertainment)$", RegexOption.IGNORE_CASE).find(input)?.let { return ParsedDeviceCommand.SetMood(it.groupValues[1]) }
+        if (input.lowercase() in setOf("tell me a joke", "tell joke", "joke sunao", "mazaq sunao", "mazak sunao")) return ParsedDeviceCommand.TellJoke
+        if (input.lowercase() in setOf("suggest a song", "suggest song", "song suggest karo", "music suggest karo")) return ParsedDeviceCommand.SuggestSong
+        if (input.lowercase() in setOf("open live media", "camera kholo", "screen sharing kholo")) return ParsedDeviceCommand.OpenLiveMedia
         if (input.lowercase() in setOf("installed apps", "list apps", "apps dikhao", "meri apps dikhao", "show apps"))
             return ParsedDeviceCommand.ListApps
         return null
