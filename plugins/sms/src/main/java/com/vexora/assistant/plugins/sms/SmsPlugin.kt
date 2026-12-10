@@ -38,7 +38,8 @@ class SmsPlugin(context: Context) : VexoraPlugin {
             return compose(pair.first, pair.second)
         }
         return try {
-            val manager = if (android.os.Build.VERSION.SDK_INT >= 31) app.getSystemService(SmsManager::class.java) else @Suppress("DEPRECATION") SmsManager.getDefault()
+            @Suppress("DEPRECATION")
+            val manager = if (android.os.Build.VERSION.SDK_INT >= 31) app.getSystemService(SmsManager::class.java) else SmsManager.getDefault()
             manager.sendTextMessage(pair.first, null, pair.second, null, null)
             PluginResult.Success("SMS send request Android ko de di gayi; delivery status network/operator par depend karta hai.")
         } catch (_: SecurityException) { compose(pair.first, pair.second) }
