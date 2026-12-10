@@ -16,8 +16,10 @@ object ScreenActionSecurityPolicy {
         if (step.kind in protected) return true
         val target = step.target.lowercase()
         val sensitiveTargets = listOf("send", "submit", "pay", "payment", "transfer", "delete", "remove", "erase", "call", "dial", "sms", "message", "password", "security", "settings")
+        val sensitiveInput = listOf("password", "passcode", "pin", "otp", "cvv", "bank", "account number").any { it in step.value.lowercase() }
         return (step.kind == ScreenStepKind.CLICK && sensitiveTargets.any { it in target }) ||
-            (step.kind == ScreenStepKind.OPEN_APP && listOf("bank", "wallet", "payment").any { it in target })
+            (step.kind == ScreenStepKind.OPEN_APP && listOf("bank", "wallet", "payment", "settings").any { it in target }) ||
+            (step.kind == ScreenStepKind.ENTER_TEXT && sensitiveInput)
     }
     fun requiresAuthentication(steps: List<ScreenWorkflowStep>) = steps.any(::requiresAuthentication)
 }
