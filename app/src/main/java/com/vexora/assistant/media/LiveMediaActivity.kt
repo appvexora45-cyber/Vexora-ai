@@ -24,6 +24,8 @@ import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import java.io.File
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 /** User-visible, consent-gated camera and screen-share controls. */
 class LiveMediaActivity : FragmentActivity() {
@@ -92,7 +94,7 @@ class LiveMediaActivity : FragmentActivity() {
         root.addView(cameraButton)
 
         val captureButton = Button(this)
-        captureButton.text = "Capture frame"
+        captureButton.text = "Capture frame and send to Gemini Live"
         captureButton.setOnClickListener { captureFrame() }
         root.addView(captureButton)
 
@@ -158,7 +160,11 @@ class LiveMediaActivity : FragmentActivity() {
         capture.takePicture(output, ContextCompat.getMainExecutor(this),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(result: ImageCapture.OutputFileResults) {
-                    status.text = "Frame captured locally in app cache."
+                    val frameBytes = outputFile.readBytes()
+                    lifecycleScope.launch {
+                        val sent = runCatching { GeminiLiveFrameBridge.sendJpegFrame(frameBytes) }.getOrDefault(false)
+                        status.text = if (sent) "Camera frame sent to active Gemini Live session." else "Frame saved locally. Start Gemini Live Voice first to share it."
+                    }
                 }
 
                 override fun onError(exception: ImageCaptureException) {
