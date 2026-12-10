@@ -65,6 +65,14 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   actionRegistry.register("set_mood") { p -> personaOutcome("set_mood", p) }
   actionRegistry.register("tell_joke") { _ -> personaOutcome("tell_joke", emptyMap()) }
   actionRegistry.register("suggest_song") { _ -> personaOutcome("suggest_song", emptyMap()) }
+  actionRegistry.register("open_local_music") { _ ->
+   runCatching {
+    val intent = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)
+     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (app.packageManager.resolveActivity(intent, 0) == null) ActionOutcome.Failure("Phone mein local music player nahi mila.")
+    else { app.startActivity(intent); ActionOutcome.Success("Local music player khol diya.") }
+   }.getOrElse { ActionOutcome.Failure("Local music player open nahi ho saka.") }
+  }
   actionRegistry.register("open_live_media") { _ ->
    if (!registry.isEnabled("phone.assistant_presence")) ActionOutcome.Failure("Assistant Presence plugin disabled hai.")
    else runCatching { app.startActivity(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_LIVE_MEDIA, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)); ActionOutcome.Success("Live media access request bhej di. Fingerprint ya phone PIN approval ke baad controls khulenge.") }.getOrElse { ActionOutcome.Failure("Live media screen open nahi hui.") }
@@ -109,6 +117,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
     is ParsedDeviceCommand.SetMood -> ActionRequest("set_mood", mapOf("mood" to parsed.mood))
     ParsedDeviceCommand.TellJoke -> ActionRequest("tell_joke")
     ParsedDeviceCommand.SuggestSong -> ActionRequest("suggest_song")
+    ParsedDeviceCommand.PlayLocalMusic -> ActionRequest("open_local_music")
     else -> return "Is multi-step Vision command mein unsupported ya high-risk phone action hai. Use alag se confirm karein."
    }
    val outcome = actionRegistry.executeSequence(listOf(safeAction)).first()
