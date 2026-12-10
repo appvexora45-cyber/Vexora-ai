@@ -25,8 +25,9 @@ object MemorySafetyFilter {
 /** Deterministic ranked search over locally persisted short-term notes, preferences and visual observations. */
 object OfflineMemorySearch {
     fun search(entries: List<RecentCommand>, query: String, limit: Int = 8): List<RecentCommand> {
+        val stopWords = setOf("what", "do", "you", "remember", "about", "my", "me", "tell", "show", "find", "recall", "please", "i", "the", "a", "an", "is", "are", "was", "were", "did", "say", "said", "to", "for", "of", "and", "in", "on", "with", "have", "mujhe", "batao", "kya", "maine", "ko", "ka", "ki", "ke", "yaad")
         val terms = query.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+"))
-            .filter { it.length > 1 }.distinct()
+            .filter { it.length > 1 && it !in stopWords }.distinct()
         if (terms.isEmpty()) return emptyList()
         return entries.asSequence()
             .filterNot { MemorySafetyFilter.isSensitive(it.text) }
@@ -87,8 +88,12 @@ class CommandMemoryBrain(context: Context, private val longTerm: MemoryPlugin? =
     fun recentVisionContext(limit: Int = 5): List<String> = shortTerm.recent(100)
         .filter { it.category == "visual" || it.text.startsWith("Visual observation:", ignoreCase = true) }
         .take(limit.coerceIn(1, 10)).map { "[${it.timestamp}] ${it.text}" }
-    fun recallLocal(query: String, limit: Int = 8): List<String> =
-        shortTerm.search(query, limit).map { "[${it.timestamp}; ${it.category}] ${it.text}" }
+    fun recallLocal(query: String, limit: Int = 8): List<String> {
+        val matches = shortTerm.search(query, limit)
+        val recallAll = listOf("what do you remember", "remember about me", "show my memory", "meri memory", "mujhe kya yaad", "yaad hai").any { query.contains(it, true) }
+        val selected = if (matches.isEmpty() && recallAll) shortTerm.recent(limit).filterNot { MemorySafetyFilter.isSensitive(it.text) } else matches
+        return selected.map { "[${it.timestamp}; ${it.category}] ${it.text}" }
+    }
     fun recentContext(limit: Int = 8, excludeText: String? = null): List<String> = shortTerm.recent(limit)
         .filterNot { it.text.equals(excludeText?.trim(), true) }
         .map { "[${it.timestamp}; ${it.category}] ${it.text}" }
