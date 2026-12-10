@@ -12,6 +12,11 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class AssistantConnectivityMode { ONLINE, OFFLINE_FALLBACK }
 
+object ConnectivityModeResolver {
+    fun resolve(hasInternetCapability: Boolean, validated: Boolean): AssistantConnectivityMode =
+        if (hasInternetCapability && validated) AssistantConnectivityMode.ONLINE else AssistantConnectivityMode.OFFLINE_FALLBACK
+}
+
 /** Tracks validated internet access without interrupting voice, camera, screen-share or plugin sessions. */
 class OfflineConnectivityMonitor(context: Context) {
     private val app = context.applicationContext
@@ -53,7 +58,7 @@ class OfflineConnectivityMonitor(context: Context) {
         val capabilities = manager.getNetworkCapabilities(network) ?: return AssistantConnectivityMode.OFFLINE_FALLBACK
         val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         val internet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        return if (validated && internet) AssistantConnectivityMode.ONLINE else AssistantConnectivityMode.OFFLINE_FALLBACK
+        return ConnectivityModeResolver.resolve(internet, validated)
     }
 
     companion object { private const val TAG = "VEXORA-Network" }
