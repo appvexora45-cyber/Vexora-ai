@@ -3,6 +3,9 @@ package com.vexora.assistant.media
 import android.Manifest
 import android.app.Activity
 import android.graphics.ImageFormat
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.graphics.Rect
 import android.graphics.YuvImage
 import android.content.Context
@@ -248,7 +251,17 @@ class LiveMediaActivity : FragmentActivity() {
         val jpeg = ByteArrayOutputStream()
         val converted = YuvImage(nv21, ImageFormat.NV21, width, height, null)
         if (!converted.compressToJpeg(Rect(0, 0, width, height), 65, jpeg)) return null
-        return jpeg.toByteArray()
+        val raw = jpeg.toByteArray()
+        val rotation = proxy.imageInfo.rotationDegrees
+        if (rotation % 360 == 0) return raw
+        val bitmap = BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return raw
+        val matrix = Matrix().apply { postRotate(rotation.toFloat()) }
+        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (rotated !== bitmap) bitmap.recycle()
+        val rotatedJpeg = ByteArrayOutputStream()
+        rotated.compress(Bitmap.CompressFormat.JPEG, 65, rotatedJpeg)
+        rotated.recycle()
+        return rotatedJpeg.toByteArray()
     }
 
     private fun captureFrame() {
