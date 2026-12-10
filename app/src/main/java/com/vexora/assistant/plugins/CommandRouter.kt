@@ -5,6 +5,10 @@ import com.vexora.assistant.plugins.reminder.ReminderPlugin
 import com.vexora.assistant.plugins.recorder.RecorderPlugin
 import com.vexora.assistant.plugins.torch.TorchPlugin
 import com.vexora.assistant.plugins.deviceactions.DeviceActionsPlugin
+import com.vexora.assistant.plugins.phonecall.PhoneCallPlugin
+import com.vexora.assistant.plugins.sms.SmsPlugin
+import com.vexora.assistant.plugins.applauncher.AppLauncherPlugin
+import com.vexora.assistant.core.plugin.PluginRegistry
 import com.vexora.assistant.core.plugin.PluginResult
 import java.time.Instant
 import java.time.LocalDate
@@ -17,12 +21,15 @@ import java.util.Locale
 data class LocalCommandResult(val reply:String)
 private data class PendingReminder(val title:String,val at:Long,val updateId:Long?=null)
 
-class CommandRouter(context:Context) {
+class CommandRouter(context:Context, private val registry: PluginRegistry) {
  private val app=context.applicationContext
  val torch=TorchPlugin(app)
  val reminder=ReminderPlugin(app)
  val recorder=RecorderPlugin(app)
  val deviceActions=DeviceActionsPlugin(app)
+ private val phoneCalls = registry.find("phone.calls") as? PhoneCallPlugin ?: PhoneCallPlugin(app)
+ private val smsPlugin = registry.find("phone.sms") as? SmsPlugin ?: SmsPlugin(app)
+ private val appLauncher = registry.find("phone.app_launcher") as? AppLauncherPlugin ?: AppLauncherPlugin(app)
  private var pending:PendingReminder?=null
  private var incompleteTitle:String?=null
  private val zone=ZoneId.systemDefault()
@@ -44,7 +51,9 @@ class CommandRouter(context:Context) {
   val call=parseFunction(raw) ?: return null
   return when(call.first) {
    "set_torch" -> android.Manifest.permission.CAMERA.takeIf { app.checkSelfPermission(it)!=android.content.pm.PackageManager.PERMISSION_GRANTED }
-   "dial_phone", "compose_sms", "open_app", "list_apps" -> null
+   "dial_phone", "compose_sms", "open_app", "list_apps", "place_call" -> null
+   "call_contact" -> android.Manifest.permission.READ_CONTACTS.takeIf { app.checkSelfPermission(it)!=android.content.pm.PackageManager.PERMISSION_GRANTED }
+   "send_sms" -> android.Manifest.permission.SEND_SMS.takeIf { app.checkSelfPermission(it)!=android.content.pm.PackageManager.PERMISSION_GRANTED }
    "start_recording" -> when {
     android.os.Build.VERSION.SDK_INT>=33 && app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED -> android.Manifest.permission.POST_NOTIFICATIONS
     app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED -> android.Manifest.permission.RECORD_AUDIO
@@ -59,10 +68,13 @@ class CommandRouter(context:Context) {
   val (name,args)=call
   return when(name) {
    "set_torch" -> LocalCommandResult(torch.setEnabled(args.optBoolean("enabled",false)))
-   "dial_phone" -> LocalCommandResult(deviceActionReply(deviceActions.dial(args.optString("number"))))
-   "compose_sms" -> LocalCommandResult(deviceActionReply(deviceActions.composeSms(args.optString("number"), args.optString("message"))))
-   "open_app" -> LocalCommandResult(deviceActionReply(deviceActions.openApp(args.optString("app"))))
-   "list_apps" -> LocalCommandResult(deviceActionReply(deviceActions.listApps()))
+   "dial_phone" -> LocalCommandResult(pluginReply("phone.calls", phoneCalls.dial(args.optString("number"))))
+   "place_call" -> LocalCommandResult(pluginReply("phone.calls", phoneCalls.call(args.optString("number"))))
+   "call_contact" -> LocalCommandResult(pluginReply("phone.calls", phoneCalls.callContact(args.optString("name"))))
+   "compose_sms" -> LocalCommandResult(pluginReply("phone.sms", smsPlugin.compose(args.optString("number"), args.optString("message"))))
+   "send_sms" -> LocalCommandResult(pluginReply("phone.sms", smsPlugin.send(args.optString("number"), args.optString("message"))))
+   "open_app" -> LocalCommandResult(pluginReply("phone.app_launcher", appLauncher.open(args.optString("app"))))
+   "list_apps" -> LocalCommandResult(pluginReply("phone.app_launcher", appLauncher.list()))
    "start_recording" -> LocalCommandResult(recorder.start())
    "stop_recording" -> LocalCommandResult(recorder.stop())
    "create_reminder" -> {
@@ -102,6 +114,10 @@ class CommandRouter(context:Context) {
   }
  }
 
+ private fun pluginReply(pluginId: String, result: PluginResult): String {
+  if (!registry.isEnabled(pluginId)) return "Yeh plugin Plugins Hub mein disabled hai. Pehle enable karein."
+  return deviceActionReply(result)
+ }
  private fun deviceActionReply(result: PluginResult): String = when (result) {
   is PluginResult.Success -> result.message
   is PluginResult.Failure -> result.message
@@ -126,18 +142,18 @@ class CommandRouter(context:Context) {
  fun execute(raw:String):LocalCommandResult? {
   val s=norm(raw)
   Regex("^(?:call|dial|phone|call karo|number milao)\\s+([+0-9() .-]{3,32})$").find(raw.trim())?.let {
-   return LocalCommandResult(deviceActionReply(deviceActions.dial(it.groupValues[1])))
+   return LocalCommandResult(pluginReply("phone.calls", phoneCalls.dial(it.groupValues[1])))
   }
   Regex("^(?:sms|text|message)\\s+(?:to\\s+)?([+0-9() .-]{3,32})\\s+(?:message\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(raw.trim())?.let {
-   return LocalCommandResult(deviceActionReply(deviceActions.composeSms(it.groupValues[1], it.groupValues[2])))
+   return LocalCommandResult(pluginReply("phone.sms", smsPlugin.compose(it.groupValues[1], it.groupValues[2])))
   }
   Regex("^open\\s+(.+)$", RegexOption.IGNORE_CASE).find(raw.trim())?.let {
    val target=it.groupValues[1].trim()
    if(target.isNotBlank() && !target.startsWith("recording ",true) && !target.startsWith("audio ",true))
-    return LocalCommandResult(deviceActionReply(deviceActions.openApp(target)))
+    return LocalCommandResult(pluginReply("phone.app_launcher", appLauncher.open(target)))
   }
   if(s in listOf("installed apps","list apps","apps dikhao","meri apps dikhao","show apps"))
-   return LocalCommandResult(deviceActionReply(deviceActions.listApps()))
+   return LocalCommandResult(pluginReply("phone.app_launcher", appLauncher.list()))
   if(isTorchOn(s)) return LocalCommandResult(torch.setEnabled(true))
   if(isTorchOff(s)) return LocalCommandResult(torch.setEnabled(false))
   if(isRecorderStart(s)) return LocalCommandResult(recorder.start())
