@@ -56,6 +56,8 @@ class MainActivity : FragmentActivity() {
     private var chatBusy by mutableStateOf(false)
     private val chatRepository = ChatRepository()
     private val dualTts by lazy { DualTtsEngine(applicationContext) }
+    private var voiceOutputEnabled by mutableStateOf(true)
+    private var voiceOutputMuted by mutableStateOf(false)
     private val memoryPlugin by lazy { MemoryPlugin(applicationContext) }
     private val commandMemoryBrain by lazy { CommandMemoryBrain(applicationContext, memoryPlugin) }
     private val memoryEntries = mutableStateListOf<MemoryItem>()
@@ -200,7 +202,12 @@ class MainActivity : FragmentActivity() {
                             wakeWordEnabled = wakeWordEnabled,
                             floatingOrbEnabled = floatingOrbEnabled,
                             onWakeWordChange = ::updateWakeWordEnabled,
-                            onFloatingOrbChange = ::updateFloatingOrbEnabled
+                            onFloatingOrbChange = ::updateFloatingOrbEnabled,
+                            voiceOutputEnabled = voiceOutputEnabled,
+                            voiceOutputMuted = voiceOutputMuted,
+                            onVoiceOutputEnabledChange = { voiceOutputEnabled = it; dualTts.setEnabled(it) },
+                            onVoiceOutputMutedChange = { voiceOutputMuted = it; dualTts.setMuted(it) },
+                            onVoiceOutputStop = { dualTts.stop() }
                         )
                     }
                 }
