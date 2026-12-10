@@ -13,6 +13,15 @@ import com.vexora.assistant.plugins.phonecall.PhoneCallPlugin
 import com.vexora.assistant.plugins.sms.SmsPlugin
 import com.vexora.assistant.plugins.applauncher.AppLauncherPlugin
 import com.vexora.assistant.plugins.accessibility.AccessibilityAutomationPlugin
+import com.vexora.assistant.plugins.accessibility.ScreenWorkflowParser
+import com.vexora.assistant.plugins.accessibility.ScreenWorkflowStep
+import com.vexora.assistant.plugins.accessibility.ScreenStepKind
+import com.vexora.assistant.plugins.accessibility.ScreenStepRunner
+import com.vexora.assistant.plugins.accessibility.ScreenWorkflowEngine
+import com.vexora.assistant.plugins.accessibility.ScreenWorkflowControl
+import com.vexora.assistant.plugins.accessibility.ScreenActionSecurityPolicy
+import com.vexora.assistant.plugins.accessibility.ScreenNodeQuery
+import com.vexora.assistant.plugins.accessibility.VexoraAccessibilityService
 import com.vexora.assistant.core.plugin.PluginRegistry
 import com.vexora.assistant.core.plugin.PluginExecutionContext
 import com.vexora.assistant.core.plugin.PluginResult
@@ -79,7 +88,14 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   }
  }
 
- fun isVisionCommand(raw: String): Boolean = CommandIntentParser.parseSequence(raw)?.any {
+ fun isScreenWorkflowCommand(raw: String): Boolean = ScreenWorkflowParser.parse(raw) != null
+ fun requiresScreenAuthentication(raw: String): Boolean =
+  ScreenWorkflowParser.parse(raw)?.let(ScreenActionSecurityPolicy::requiresAuthentication) == true
+ fun isCancelScreenAutomationCommand(raw: String): Boolean =
+  norm(raw) in setOf("stop automation", "cancel automation", "stop screen automation", "automation stop", "automation cancel", "screen operator stop")
+ fun cancelScreenAutomation(): Boolean = ScreenWorkflowControl.cancelCurrent()
+
+ fun isVisionCommand(raw: String): Boolean = isScreenWorkflowCommand(raw) || CommandIntentParser.parseSequence(raw)?.any {
   it is ParsedDeviceCommand.AnalyzeVision || it == ParsedDeviceCommand.ReadScreenText ||
   it is ParsedDeviceCommand.FindOnScreen || it == ParsedDeviceCommand.CaptureVisionSnapshot ||
   it is ParsedDeviceCommand.RememberVisionObservation || it is ParsedDeviceCommand.VisionToPicture ||
@@ -87,7 +103,36 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   it == ParsedDeviceCommand.TapLastFoundVisionElement
  } == true
 
- suspend fun executeVision(raw: String): String {
+ suspend fun executeVision(raw: String, authenticated: Boolean = false): String {
+  val workflow = ScreenWorkflowParser.parse(raw)
+  if (workflow != null) {
+   val service = VexoraAccessibilityService.current
+    ?: return "Accessibility service enabled nahi hai. Android Settings > Accessibility mein VEXORA enable karein; Vivo par autostart aur background permission bhi allow karein."
+   val engine = ScreenWorkflowEngine(ScreenStepRunner { step ->
+    when (step.kind) {
+     ScreenStepKind.OPEN_APP -> when (val opened = appLauncher.open(step.target)) {
+      is PluginResult.Success -> Result.success(Unit)
+      is PluginResult.Failure -> Result.failure(IllegalStateException(opened.message))
+      is PluginResult.PermissionRequired -> Result.failure(IllegalStateException(opened.message))
+     }
+     ScreenStepKind.FOCUS -> if (service.focusTarget(ScreenNodeQuery(text = step.target, editable = true))) Result.success(Unit) else Result.failure(IllegalStateException("Editable field nahi mila: ${step.target}"))
+     ScreenStepKind.ENTER_TEXT -> if (service.typeIntoFocusedField(step.value)) Result.success(Unit) else Result.failure(IllegalStateException("Focused editable field mein text enter nahi ho saka."))
+     ScreenStepKind.SCROLL_TO -> if (service.scrollUntilTarget(ScreenNodeQuery(text = step.target), 5)) Result.success(Unit) else Result.failure(IllegalStateException("Scroll ke baad target nahi mila: ${step.target}"))
+     ScreenStepKind.CLICK -> if (service.tapTarget(ScreenNodeQuery(text = step.target, clickable = true))) Result.success(Unit) else Result.failure(IllegalStateException("Clickable target nahi mila: ${step.target}"))
+     ScreenStepKind.BACK -> if (service.goBack()) Result.success(Unit) else Result.failure(IllegalStateException("Back action fail ho gaya."))
+     ScreenStepKind.WAIT -> try { Thread.sleep(step.waitMillis.coerceIn(0L, 5_000L)); Result.success(Unit) } catch (e: InterruptedException) { Thread.currentThread().interrupt(); Result.failure(e) }
+     else -> Result.failure(IllegalStateException("Unsupported screen workflow step: ${step.kind}"))
+    }
+   }, retryCount = 2)
+   ScreenWorkflowControl.attach(engine)
+   return try {
+    val result = engine.execute(workflow, authenticated) { /* UI receives terminal step summary below. */ }
+    val lines = result.statuses.filter { it.state != com.vexora.assistant.plugins.accessibility.ScreenStepStatus.State.RUNNING }
+     .map { "Step ${it.index}: ${it.message}" }
+    (if (result.completed) "Automation complete." else if (result.cancelled) "Automation stop kar di gayi." else "Automation ruk gayi.") +
+     if (lines.isEmpty()) "" else "\\n" + lines.joinToString("\\n")
+   } finally { ScreenWorkflowControl.detach(engine) }
+  }
   val steps = CommandIntentParser.parseSequence(raw) ?: return "Vision command samajh nahi aayi."
   val replies = mutableListOf<String>()
   for (parsed in steps) {
