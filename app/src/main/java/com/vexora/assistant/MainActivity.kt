@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
     private val backgroundPrefs by lazy { getSharedPreferences("vexora_background_controls", MODE_PRIVATE) }
     private var wakeWordEnabled by mutableStateOf(false)
     private var floatingOrbEnabled by mutableStateOf(false)
+    private var recordingActive by mutableStateOf(false)
     private var pendingOrbPermission = false
 
     private val wakePermissionLauncher = registerForActivityResult(
@@ -74,6 +75,7 @@ class MainActivity : ComponentActivity() {
         auth = SupabaseClient(applicationContext)
         wakeWordEnabled = backgroundPrefs.getBoolean("wake_word_enabled", false)
         floatingOrbEnabled = backgroundPrefs.getBoolean("floating_orb_enabled", false)
+        recordingActive = getSharedPreferences("vexora_recorder_state", MODE_PRIVATE).getBoolean("recording_active", false)
         if (wakeWordEnabled && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             startWakeWordService()
         }
@@ -112,7 +114,8 @@ class MainActivity : ComponentActivity() {
                             onPlugins = { screen = AppScreen.PLUGINS },
                             onMemory = { screen = AppScreen.MEMORY },
                             onSend = ::sendMessage,
-                            onNewChat = { selectedChatId = null; messages.clear(); chatError = null }
+                            onNewChat = { selectedChatId = null; messages.clear(); chatError = null },
+                            recordingActive = recordingActive
                         )
                         AppScreen.SIDEBAR -> SidebarScreen(
                             chats = chats,
@@ -323,6 +326,8 @@ class MainActivity : ComponentActivity() {
 
     private fun executeFunctionReply(raw: String) {
         val result = commandRouter.executeFunctionReply(raw)
+        if (raw.contains("start_recording")) recordingActive = true
+        if (raw.contains("stop_recording")) recordingActive = false
         val chatId = selectedChatId
         if (result == null || chatId == null) {
             chatError = "Gemini device action execute nahi ho saka."
@@ -357,6 +362,8 @@ class MainActivity : ComponentActivity() {
         }
         val localCommand = commandRouter.execute(text)
         if (localCommand != null) {
+            if (text.contains("recording shuru", true) || text.contains("start recording", true) || text.contains("record karo", true) || text.contains("ریکارڈنگ شروع")) recordingActive = true
+            if (text.contains("recording band", true) || text.contains("stop recording", true) || text.contains("ریکارڈنگ بند")) recordingActive = false
             chatBusy = true
             chatError = null
             lifecycleScope.launch {
@@ -409,6 +416,8 @@ class MainActivity : ComponentActivity() {
                         return@launch
                     }
                     val result = commandRouter.executeFunctionReply(geminiReply)
+                    if (geminiReply.contains("start_recording")) recordingActive = true
+                    if (geminiReply.contains("stop_recording")) recordingActive = false
                     val reply = result?.reply ?: "Device command samajh nahi aaya. Dobara batayein."
                     withContext(Dispatchers.IO) {
                         chatRepository.addMessage(auth.validSession(), chatId, "assistant", reply)
