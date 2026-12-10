@@ -10,6 +10,27 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 });
 const windows = new Map<string, number[]>();
 
+const deviceInstructions = [
+      "Use the device functions only when the user clearly asks to control VEXORA's torch, reminders, or voice recorder. Do not call a device function for general questions.",
+      "For reminders, never invent a time. If the time is unclear, ask a follow-up question instead of calling create_reminder. The device timezone is provided below. For a clear relative time, use delay_minutes; for a clear clock time, use scheduled_at_local in YYYY-MM-DDTHH:mm local device time.",
+      "Creating or changing a reminder requires a final confirmation from the user in the app. Do not claim the reminder is saved before confirmation.",
+];
+
+const deviceTools = [{
+  functionDeclarations: [
+    { name: "set_torch", description: "Turn the phone torch on or off when the user clearly asks.", parameters: { type: "OBJECT", properties: { enabled: { type: "BOOLEAN" } }, required: ["enabled"] } },
+    { name: "create_reminder", description: "Prepare a reminder only when its time is clear. The app will ask the user to confirm before saving.", parameters: { type: "OBJECT", properties: { title: { type: "STRING" }, delay_minutes: { type: "INTEGER" }, scheduled_at_local: { type: "STRING", description: "Local device time in YYYY-MM-DDTHH:mm format." } }, required: ["title"] } },
+    { name: "list_reminders", description: "Show the user's saved reminders.", parameters: { type: "OBJECT", properties: {} } },
+    { name: "delete_reminder", description: "Delete one reminder by its displayed list number.", parameters: { type: "OBJECT", properties: { number: { type: "INTEGER" } }, required: ["number"] } },
+    { name: "start_recording", description: "Start an explicitly requested audio recording. The app shows a persistent recording notification.", parameters: { type: "OBJECT", properties: {} } },
+    { name: "stop_recording", description: "Stop the current audio recording.", parameters: { type: "OBJECT", properties: {} } },
+    { name: "list_recordings", description: "List saved recordings.", parameters: { type: "OBJECT", properties: {} } },
+    { name: "recording_action", description: "Play, rename, delete, or share a saved recording by list number.", parameters: { type: "OBJECT", properties: { action: { type: "STRING", enum: ["play", "rename", "delete", "share"] }, number: { type: "INTEGER" }, new_name: { type: "STRING" } }, required: ["action", "number"] } }
+  ]
+}];
+
+
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
@@ -68,6 +89,7 @@ Deno.serve(async (req: Request) => {
   const geminiKey = Deno.env.get("GEMINI_API_KEY");
   if (!geminiKey) return json({ error: "Gemini API key server secrets mein set nahi hai." }, 503);
 
+  const timezone = typeof payload.timezone === "string" ? payload.timezone.slice(0, 80) : "device local timezone";
   const system = [
     "You are VEXORA, a helpful personal AI assistant.",
     "Reply in the same language and writing script used by the user. Understand Urdu script, Roman Urdu, and English. If the user writes Roman Urdu, reply in natural Roman Urdu. If Urdu script, reply in Urdu script. If English, reply in English.",
@@ -80,6 +102,8 @@ Deno.serve(async (req: Request) => {
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: messages,
+        tools: deviceTools,
+        toolConfig: { functionCallingConfig: { mode: "AUTO" } },
         generationConfig: { temperature: 0.65, maxOutputTokens: 1600 },
       }),
       signal: AbortSignal.timeout(45000),
@@ -91,7 +115,12 @@ Deno.serve(async (req: Request) => {
       if (response.status === 401 || response.status === 403) return json({ error: "Gemini API key ya API access mein masla hai. Admin ko key check karni hogi." }, 502);
       return json({ error: "Gemini abhi jawab nahi de pa raha. Dobara koshish karein." }, 502);
     }
-    const reply = result?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("").trim();
+    const parts = result?.candidates?.[0]?.content?.parts ?? [];
+    const functionCall = parts.find((p: { functionCall?: unknown }) => p.functionCall)?.functionCall;
+    if (functionCall && typeof functionCall.name === "string") {
+      return json({ function_call: { name: functionCall.name, args: functionCall.args ?? {} } });
+    }
+    const reply = parts.map((p: { text?: string }) => p.text ?? "").join("").trim();
     if (!reply) return json({ error: "Gemini se khaali jawab mila. Dobara poochhein." }, 502);
     return json({ reply });
   } catch {
