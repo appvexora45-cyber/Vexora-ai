@@ -8,16 +8,30 @@ Android 8.0+ (API 26), Kotlin and Jetpack Compose.
 - `core/navigation`: app destination definitions.
 - `core/network`: network contract; implementation is added when backend work is expanded.
 - `core/database`: local storage contract; implementation is added with the memory/data step.
-- `core/plugin`: stable plugin interface and registry.
-- `plugins/<feature>`: isolated feature packages and documentation.
+- `core/plugin-api`: shared `VexoraPlugin` contract, tool/permission metadata, result types and `PluginRegistry`.
+- `plugins/torch`: independent Android library module for the phone flashlight plugin.
+- `plugins/<feature>`: future isolated phone plugin modules (SMS, calls, reminders, recorder, memory and screen operator).
 - `supabase/functions`: Supabase Edge Functions source.
 - `supabase/migrations`: versioned SQL migrations.
 - `assets/branding`: original VEXORA SVG logo.
+
+## Plugin architecture — Step A
+- Gradle modules: `:core:plugin-api` and `:plugins:torch`.
+- `VexoraApplication` creates one app-wide `PluginRegistry` at startup.
+- The registry accepts both PHONE and ONLINE categories; online connector modules will be added in later steps.
+- `executeSafely()` converts plugin exceptions into a failure result so a plugin error does not crash the host app.
+- Torch tools: `torch_on`, `torch_off`, `torch_toggle`, `torch_status`.
+- Android CAMERA permission is declared in the app manifest. The plugin returns `PermissionRequired`; the host UI must request runtime permission before retrying.
 
 ## Brand tokens
 - Background: `#050B14`
 - Cyan: `#00E5FF`
 - Blue: `#2979FF`
+
+## Test commands (run only when the full source is ready)
+- Plugin API unit tests: `./gradlew :core:plugin-api:test`
+- App/module compilation check: `./gradlew :app:assembleDebug`
+- Do not trigger APK build workflow until all planned code steps are complete.
 
 ## APK workflow
 The workflow is stored at `.github/workflows/android-apk.yml`. It is manual-only (`workflow_dispatch`); pushing code does not start a build. Do not run it until the complete application source is ready.
