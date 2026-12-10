@@ -22,6 +22,11 @@ class CommandIntentParserTest {
             CommandIntentParser.parseSequence("call Ammi then open WhatsApp")
         )
     }
+    @Test fun parsesRecorderCommandsForCentralDispatcher() {
+        assertEquals(ParsedDeviceCommand.RecorderStart, CommandIntentParser.parse("start recording"))
+        assertEquals(ParsedDeviceCommand.RecorderStop, CommandIntentParser.parse("stop recording"))
+        assertEquals(ParsedDeviceCommand.RecorderList, CommandIntentParser.parse("list recordings"))
+    }
     @Test fun parsesTorchCommandsForCentralDispatcher() {
         assertEquals(ParsedDeviceCommand.TorchOn, CommandIntentParser.parse("turn torch on"))
         assertEquals(ParsedDeviceCommand.TorchOff, CommandIntentParser.parse("flashlight off"))
