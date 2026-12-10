@@ -24,4 +24,4 @@ jobs:
         with:
           gradle-version: "8.10.2"
       - name: Compile, run unit tests, and lint
-        run: gradle --no-daemon :app:testDebugUnitTest :plugins:security:testDebugUnitTest :plugins:phone_call:testDebugUnitTest :plugins:sms:testDebugUnitTest :plugins:app_launcher:testDebugUnitTest :plugins:device-actions:lintDebug :plugins:phone_call:testDebugUnitTest :plugins:sms:testDebugUnitTest :plugins:app_launcher:testDebugUnitTest :plugins:phone_call:lintDebug :plugins:sms:lintDebug :plugins:app_launcher:lintDebug :app:lintDebug :plugins:security:lintDebug
+        run: gradle --no-daemon :app:testDebugUnitTest :plugins:security:testDebugUnitTest :plugins:phone_call:testDebugUnitTest :plugins:sms:testDebugUnitTest :plugins:app_launcher:testDebugUnitTest :plugins:device-actions:lintDebug :plugins:phone_call:lintDebug :plugins:sms:lintDebug :plugins:app_launcher:lintDebug :app:lintDebug :plugins:security:lintDebug
