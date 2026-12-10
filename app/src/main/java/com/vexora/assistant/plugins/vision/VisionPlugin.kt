@@ -25,6 +25,7 @@ import com.vexora.assistant.plugins.media.CreativeMediaPlugin
 import com.vexora.assistant.plugins.memory.CommandMemoryBrain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 
@@ -153,7 +154,9 @@ class VisionPlugin(context: Context) : VexoraPlugin {
                     "vision_to_voice" -> {
                         val mood = arguments["mood"].orEmpty()
                         val narration = visualDescription(frame.bytes, "Write a concise spoken narration of the visible scene and important text. Use a $mood tone.")
-                        when (val generated = CreativeMediaPlugin().execute("generate_voice", mapOf("text" to narration), PluginExecutionContext(app))) {
+                        when (val generated = withContext(Dispatchers.Main) {
+                            CreativeMediaPlugin().execute("generate_voice", mapOf("text" to narration), PluginExecutionContext(app))
+                        }) {
                             is PluginResult.Success -> PluginResult.Success("Visual narration: $narration\n\n${generated.message}", generated.data)
                             else -> generated
                         }
