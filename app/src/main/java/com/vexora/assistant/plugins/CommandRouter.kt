@@ -36,6 +36,8 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
  private val zone=ZoneId.systemDefault()
 
  init {
+  actionRegistry.register("torch_on") { _ -> actionMessage("phone.torch") { torch.setEnabled(true) } }
+  actionRegistry.register("torch_off") { _ -> actionMessage("phone.torch") { torch.setEnabled(false) } }
   actionRegistry.register("dial_phone") { p -> actionOutcome("phone.calls") { phoneCalls.dial(p["number"].orEmpty()) } }
   actionRegistry.register("call_contact") { p -> actionOutcome("phone.calls") { phoneCalls.callContact(p["name"].orEmpty()) } }
   actionRegistry.register("compose_sms") { p -> actionOutcome("phone.sms") { smsPlugin.compose(p["number"].orEmpty(), p["message"].orEmpty()) } }
@@ -51,6 +53,10 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   actionRegistry.register("screen_scroll") { _ -> actionOutcome("phone.accessibility") { accessibility.perform("scroll_forward", emptyMap()) } }
  }
 
+ private fun actionMessage(pluginId: String, action: () -> String): ActionOutcome {
+  if (!registry.isEnabled(pluginId)) return ActionOutcome.Failure("Yeh plugin Plugins Hub mein disabled hai. Pehle enable karein.")
+  return ActionOutcome.Success(action())
+ }
  private fun actionOutcome(pluginId: String, action: () -> PluginResult): ActionOutcome {
   if (!registry.isEnabled(pluginId)) return ActionOutcome.Failure("Yeh plugin Plugins Hub mein disabled hai. Pehle enable karein.")
   return when (val result = action()) {
@@ -94,6 +100,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   val call=parseFunction(raw) ?: return null
   val (name,args)=call
   val pluginId = when (name) {
+   "set_torch" -> "phone.torch"
    "dial_phone", "place_call", "call_contact" -> "phone.calls"
    "compose_sms", "send_sms" -> "phone.sms"
    "open_app", "list_apps", "open_system_settings", "open_wifi_settings" -> "phone.app_launcher"
@@ -187,6 +194,8 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   val s=norm(raw)
   CommandIntentParser.parseSequence(raw)?.let { steps ->
    val requests = steps.map { parsed -> when (parsed) {
+    ParsedDeviceCommand.TorchOn -> ActionRequest("torch_on")
+    ParsedDeviceCommand.TorchOff -> ActionRequest("torch_off")
     is ParsedDeviceCommand.Dial -> ActionRequest("dial_phone", mapOf("number" to parsed.number))
     is ParsedDeviceCommand.CallContact -> ActionRequest("call_contact", mapOf("name" to parsed.name))
     is ParsedDeviceCommand.ComposeSms -> ActionRequest("compose_sms", mapOf("number" to parsed.number, "message" to parsed.message))
@@ -207,8 +216,10 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
     is ActionOutcome.Failure -> result.message
    } })
   }
-  if(isTorchOn(s)) return LocalCommandResult(torch.setEnabled(true))
-  if(isTorchOff(s)) return LocalCommandResult(torch.setEnabled(false))
+  if(isTorchOn(s) || isTorchOff(s)) {
+   if (!registry.isEnabled("phone.torch")) return LocalCommandResult("Yeh plugin Plugins Hub mein disabled hai. Pehle enable karein.")
+   return LocalCommandResult(torch.setEnabled(isTorchOn(s)))
+  }
   if(isRecorderStart(s)) return LocalCommandResult(recorder.start())
   if(isRecorderStop(s)) return LocalCommandResult(recorder.stop())
   if(isRecorderList(s)) return LocalCommandResult("Saved recordings:\n"+recorder.formattedList())
