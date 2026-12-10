@@ -77,6 +77,22 @@ fun SettingsScreen(
 
         SectionCard(Modifier.padding(bottom = 10.dp)) {
             Column {
+                Text("ACCESSIBILITY AUTOMATION", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Optional fallback: VEXORA can read visible screen text, tap a named visible target, type into the focused field, go back, or scroll only after you manually enable its Android Accessibility service. Screen content is not passively stored.",
+                    color = VexoraColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = {
+                    runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                }) { Text("OPEN ACCESSIBILITY SETTINGS", color = VexoraColors.Cyan) }
+            }
+        }
+
+        SectionCard(Modifier.padding(bottom = 10.dp)) {
+            Column {
                 Text("SECURITY", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(6.dp))
                 Text(
