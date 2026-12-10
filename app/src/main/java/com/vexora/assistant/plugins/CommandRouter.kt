@@ -194,7 +194,7 @@ class CommandRouter(context:Context) {
  private fun extractTitle(s:String):String {
   return s.replace(Regex("(remind me|reminder|yaad dilana|yaad dila dena|yaad karwana|yaad rakhna|یاد دلانا|یاد دہانی)")," ")
    .replace(Regex("\\d+\\s*(minutes?|mins?|min|minute|منٹ|hours?|hrs?|hr|ghantay|ghanta|گھنٹے|گھنٹہ)")," ")
-   .replace(Regex("(tomorrow|kal|کل|subah|morning|shaam|evening|raat|night|am|pm|baje|بجے|صبح|شام|رات|baad)")," ")
+   .replace(Regex("(tomorrow|kal|کل|subah|morning|shaam|evening|raat|night|am|pm|baje|بجے|صبح|شام|رات|baad|wake me up|wake me|uthana|jagana|اٹھانا|جگانا)")," ")
    .replace(Regex("\\d{1,2}")," ").replace(Regex("\\s+")," ").trim().ifBlank { "Aap ka reminder" }
  }
 }
