@@ -27,7 +27,7 @@ object ScreenNodeMatcher {
     }
     fun bestMatch(nodes: List<ScreenNodeDescriptor>, query: ScreenNodeQuery): Int? =
         nodes.indices.mapNotNull { index -> score(nodes[index], query).takeIf { it > 0 }?.let { index to it } }
-            .maxWithOrNull(compareBy<Pair<Int, Int>> { it.second }.thenByDescending { -nodes[it.first].depth })?.first
+            .maxWithOrNull(compareBy<Pair<Int, Int>> { it.second }.thenBy { -nodes[it.first].depth })?.first
     private fun match(actual: String?, expected: String?, exact: Int, partial: Int): Int {
         if (actual.isNullOrBlank() || expected.isNullOrBlank()) return 0
         val a = actual.trim().lowercase(); val e = expected.trim().lowercase()
