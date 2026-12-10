@@ -1,7 +1,6 @@
 package com.vexora.assistant.plugins
 
 import android.content.Context
-import com.vexora.assistant.core.plugin.VexoraPlugin
 import com.vexora.assistant.plugins.reminder.ReminderPlugin
 import com.vexora.assistant.plugins.recorder.RecorderPlugin
 import com.vexora.assistant.plugins.torch.TorchPlugin
@@ -21,7 +20,6 @@ class CommandRouter(context:Context) {
  val torch=TorchPlugin(app)
  val reminder=ReminderPlugin(app)
  val recorder=RecorderPlugin(app)
- private val plugins:List<VexoraPlugin> = listOf(torch,reminder,recorder)
  private var pending:PendingReminder?=null
  private var incompleteTitle:String?=null
  private val zone=ZoneId.systemDefault()
