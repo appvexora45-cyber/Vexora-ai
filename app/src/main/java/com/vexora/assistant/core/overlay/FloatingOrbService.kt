@@ -138,7 +138,7 @@ class FloatingOrbService : Service() {
                 "Open voice assistant" -> openVoiceAssistant()
                 "Resume wake word" -> startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_RESUME))
                 "Pause wake word" -> startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_PAUSE))
-                "Camera / screen controls" -> startActivity(Intent(this, LiveMediaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Camera / screen controls" -> startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(MainActivity.EXTRA_OPEN_LIVE_MEDIA, true))
                 "Stop background listening" -> startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP))
                 "Dismiss floating orb" -> { removeOrb(); stopSelf() }
             }
