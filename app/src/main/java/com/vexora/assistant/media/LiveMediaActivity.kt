@@ -26,6 +26,8 @@ import androidx.fragment.app.FragmentActivity
 import java.io.File
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import com.vexora.assistant.SupabaseClient
 
 /** User-visible, consent-gated camera and screen-share controls. */
 class LiveMediaActivity : FragmentActivity() {
@@ -34,6 +36,7 @@ class LiveMediaActivity : FragmentActivity() {
     private var imageCapture: ImageCapture? = null
     private var frontCamera = false
     private var cameraProvider: ProcessCameraProvider? = null
+    private var liveVoiceJob: Job? = null
 
     private val cameraPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -77,7 +80,32 @@ class LiveMediaActivity : FragmentActivity() {
         val voiceButton = Button(this)
         voiceButton.text = "Start Gemini Live AI Voice"
         voiceButton.setOnClickListener {
-            startActivity(Intent(this, LiveVoiceActivity::class.java))
+            if (liveVoiceJob?.isActive == true) {
+                liveVoiceJob?.cancel()
+                liveVoiceJob = null
+                GeminiLiveFrameBridge.detach()
+                status.text = "Gemini Live stopped."
+                voiceButton.text = "Start Gemini Live AI Voice"
+            } else {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7301)
+                } else {
+                    voiceButton.text = "Stop Gemini Live AI Voice"
+                    status.text = "Connecting secure Gemini Live session..."
+                    liveVoiceJob = lifecycleScope.launch {
+                        runCatching {
+                            GeminiLiveVoiceSession(applicationContext, SupabaseClient(applicationContext),
+                                onStatus = { message -> runOnUiThread { status.text = message } },
+                                onTranscript = { message -> runOnUiThread { status.text = message } }).run()
+                        }.onFailure { error ->
+                            runOnUiThread {
+                                status.text = "Gemini Live stopped: ${error.message ?: "Unknown error"}"
+                                voiceButton.text = "Start Gemini Live AI Voice"
+                            }
+                        }
+                    }
+                }
+            }
         }
         root.addView(voiceButton)
 
@@ -179,6 +207,9 @@ class LiveMediaActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        liveVoiceJob?.cancel()
+        liveVoiceJob = null
+        GeminiLiveFrameBridge.detach()
         cameraProvider?.unbindAll()
         cameraProvider = null
         imageCapture = null
