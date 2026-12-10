@@ -1,0 +1,86 @@
+const DB_NAME = "vexora-universal";
+const STORE = "records";
+const FALLBACK_KEY = "vexora.records.v1";
+
+export function mergeRecords(local = [], remote = []) {
+  const byId = new Map();
+  for (const record of [...local, ...remote]) {
+    if (!record?.id) continue;
+    const previous = byId.get(record.id);
+    if (!previous || Number(record.updatedAt) >= Number(previous.updatedAt)) byId.set(record.id, record);
+  }
+  return [...byId.values()].sort((a, b) => Number(b.updatedAt) - Number(a.updatedAt));
+}
+
+export class BrowserMemoryStore {
+  constructor(env = globalThis) { this.env = env; this.dbPromise = null; }
+  async open() {
+    if (!this.env.indexedDB) return null;
+    if (!this.dbPromise) this.dbPromise = new Promise((resolve, reject) => {
+      const request = this.env.indexedDB.open(DB_NAME, 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: "id" });
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    }).catch(() => null);
+    return this.dbPromise;
+  }
+  readFallback() {
+    try { return JSON.parse(this.env.localStorage?.getItem(FALLBACK_KEY) ?? "[]"); }
+    catch { return []; }
+  }
+  writeFallback(records) {
+    try { this.env.localStorage?.setItem(FALLBACK_KEY, JSON.stringify(records)); return true; }
+    catch { return false; }
+  }
+  async list() {
+    const db = await this.open();
+    if (!db) return this.readFallback();
+    return new Promise(resolve => {
+      const request = db.transaction(STORE, "readonly").objectStore(STORE).getAll();
+      request.onsuccess = () => resolve(request.result ?? []);
+      request.onerror = () => resolve(this.readFallback());
+    });
+  }
+  async put(record) {
+    const safe = { ...record, updatedAt: Number(record.updatedAt) || Date.now() };
+    const db = await this.open();
+    if (!db) {
+      const all = mergeRecords(this.readFallback(), [safe]);
+      return this.writeFallback(all);
+    }
+    return new Promise(resolve => {
+      const request = db.transaction(STORE, "readwrite").objectStore(STORE).put(safe);
+      request.onsuccess = () => resolve(true);
+      request.onerror = () => resolve(false);
+    });
+  }
+  async saveNote(text) {
+    const content = String(text ?? "").trim();
+    if (!content || content.length > 4000) return false;
+    const id = this.env.crypto?.randomUUID?.() ?? `note-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    return this.put({ id, kind: "note", content, updatedAt: Date.now(), deletedAt: null, synced: false });
+  }
+  async notes() {
+    return (await this.list()).filter(item => item.kind === "note" && !item.deletedAt);
+  }
+}
+
+export class MemorySyncAdapter {
+  async pushChanges(_records) { throw new Error("Implement pushChanges in an authenticated sync provider."); }
+  async pullChanges(_since) { throw new Error("Implement pullChanges in an authenticated sync provider."); }
+}
+
+export async function syncStore(store, adapter, since = 0) {
+  if (!adapter || typeof adapter.pushChanges !== "function" || typeof adapter.pullChanges !== "function") {
+    throw new TypeError("A valid authenticated sync adapter is required.");
+  }
+  const local = await store.list();
+  const remote = await adapter.pullChanges(since);
+  const merged = mergeRecords(local, remote);
+  await adapter.pushChanges(merged.filter(item => !item.synced));
+  for (const record of merged) await store.put({ ...record, synced: true });
+  return merged;
+}
