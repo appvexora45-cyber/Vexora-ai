@@ -21,6 +21,7 @@ class RecorderService:Service() {
   try {
    startForeground(NOTIFICATION_ID,notification("● REC — VEXORA recording is active"))
    val r=if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.S) MediaRecorder(this) else @Suppress("DEPRECATION") MediaRecorder()
+   recorder=r
    r.setAudioSource(MediaRecorder.AudioSource.MIC); r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4); r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC); r.setAudioEncodingBitRate(128000); r.setAudioSamplingRate(44100); File(path).parentFile?.mkdirs(); r.setOutputFile(path); r.prepare(); r.start(); recorder=r
    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID,notification("● REC — Recording in progress"))
   } catch(_:Exception) { runCatching { recorder?.release() }; recorder=null; stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
