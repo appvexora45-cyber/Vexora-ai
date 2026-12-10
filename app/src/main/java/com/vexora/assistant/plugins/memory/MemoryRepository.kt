@@ -50,7 +50,7 @@ class MemoryRepository(private val dao: MemoryDao) {
         val all = dao.all(session.userId)
         val dateRange = resolveDateRange(query)
         val terms = query.lowercase(Locale.ROOT)
-            .replace(Regex("""\b(maine|kal|kya|kaha|tha|thi|the|pichle|last|juma|jumma|friday|batao|yaad|memory|search|mein|ko|ke|baare|bare|what|did|i|say|on|about)\b"""), " ")
+            .replace(Regex("""\b(maine|kal|kya|kaha|tha|thi|the|pichle|last|juma|jumma|friday|yesterday|today|aaj|batao|yaad|memory|search|mein|ko|ke|baare|bare|what|did|i|say|on|about)\b"""), " ")
             .split(Regex("""\s+""")).filter { it.length > 2 }.distinct()
         return all.asSequence().filter { item ->
             val dateOk = dateRange == null || (item.createdAt >= dateRange.first && item.createdAt < dateRange.second)
