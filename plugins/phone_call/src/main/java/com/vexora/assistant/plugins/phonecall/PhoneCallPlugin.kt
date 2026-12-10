@@ -55,7 +55,7 @@ class PhoneCallPlugin(context: Context) : VexoraPlugin {
                 if (cursor.moveToFirst()) cursor.getString(0) else null
             }
         }.getOrNull()
-        return if (number.isNullOrBlank()) PluginResult.Failure("CONTACT_NOT_FOUND", "Contact nahi mila: $value") else dial(number)
+        return if (number.isNullOrBlank()) PluginResult.Failure("CONTACT_NOT_FOUND", "Contact nahi mila: $value") else call(number)
     }
     private fun validNumber(raw: String): String? = raw.trim().takeIf { it.isNotBlank() && it.length <= 32 && it.matches(Regex("[+0-9() .-]+")) }
     private fun launch(intent: Intent, message: String): PluginResult = try {
