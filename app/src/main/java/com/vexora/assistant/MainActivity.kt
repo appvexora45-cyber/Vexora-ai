@@ -819,8 +819,6 @@ class MainActivity : FragmentActivity() {
                 val reply = withContext(Dispatchers.IO) { commandRouter.executeVision(text) }
                 val chatId = withContext(Dispatchers.IO) {
                     val active = auth.currentSession() ?: auth.validSession()
-                    memoryPlugin.captureConversation(active, text)
-                    memoryPlugin.captureConversation(active, reply, isUserMessage = false)
                     val chat = existingChatId?.let { id -> knownChats.firstOrNull { it.id == id } }
                         ?: chatRepository.createChat(active, text.take(48))
                     chatRepository.addMessage(active, chat.id, "user", text)
