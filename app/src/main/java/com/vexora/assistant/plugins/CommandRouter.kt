@@ -167,7 +167,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
     ParsedDeviceCommand.ListApps -> ActionRequest("list_apps")
    } }
    val results = actionRegistry.executeSequence(requests)
-   return LocalCommandResult(results.joinToString("\\n") { result -> when (result) {
+   return LocalCommandResult(results.joinToString("\n") { result -> when (result) {
     is ActionOutcome.Success -> result.message
     is ActionOutcome.Failure -> result.message
    } })
