@@ -10,6 +10,7 @@ import com.vexora.assistant.plugins.accessibility.AccessibilityAutomationPlugin
 import com.vexora.assistant.plugins.deviceactions.DeviceActionsPlugin
 import com.vexora.assistant.plugins.presence.AssistantPresencePlugin
 import com.vexora.assistant.plugins.persona.PersonaPlugin
+import com.vexora.assistant.plugins.media.CreativeMediaPlugin
 
 object VexoraPluginBootstrap {
     fun create(context: Context): PluginRegistry = PluginRegistry().apply {
@@ -23,5 +24,6 @@ object VexoraPluginBootstrap {
         register(AccessibilityAutomationPlugin())
         register(AssistantPresencePlugin(app))
         register(PersonaPlugin())
+        register(CreativeMediaPlugin())
     }
 }
