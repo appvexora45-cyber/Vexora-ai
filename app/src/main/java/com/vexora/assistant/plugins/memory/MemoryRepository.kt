@@ -29,6 +29,7 @@ class MemoryRepository(private val dao: MemoryDao) {
             Regex("""\b(pin|otp|one time password|cvv|cvc)\b"""),
             Regex("""\b(bank details|bank ki details|bank ki maloomat|bank account|account details|account number|bank info|iban|routing number|credit card|debit card|financial details)\b"""),
             Regex("""(پاس ورڈ|پن کوڈ|بینک اکاؤنٹ|اکاؤنٹ نمبر|کارڈ نمبر|او ٹی پی)"""),
+            Regex("""\b(?:account|acct|bank|card|iban|routing)\D{0,12}\d{6,19}\b"""),
             Regex("""\b\d{12,19}\b"""),
             Regex("""\b\d{4,6}\s*(?:pin|otp)\b"""),
             Regex("""(?:password|passcode|pin|otp)\s*[:=]\s*\S+""")
@@ -140,7 +141,7 @@ class MemoryRepository(private val dao: MemoryDao) {
         val explicitDate = Regex("""\b(\d{4}-\d{2}-\d{2})\b""").find(q)?.groupValues?.get(1)
             ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val date = explicitDate ?: when {
-            q.contains("yesterday") || q.contains("kal") -> today.minusDays(1)
+            q.contains("yesterday") || q.contains("kal") || q.contains("کل") -> today.minusDays(1)
             q.contains("pichle juma") || q.contains("pichle jumma") || q.contains("last friday") || q.contains("pichlay jummay") -> {
                 val daysBack = ((today.dayOfWeek.value - DayOfWeek.FRIDAY.value + 7) % 7).let { if (it == 0) 7 else it }
                 today.minusDays(daysBack.toLong())
