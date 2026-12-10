@@ -448,7 +448,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleExplicitRemember(text: String): Boolean {
-        val match = Regex("""(?i)^\\s*(?:yaad\\s+rakho(?:\\s+ke)?|yaad\\s+rakhna(?:\\s+ke)?|یاد\\s*رکھو(?:\\s*کہ)?|یاد\\s*رکھنا(?:\\s*کہ)?|remember(?:\\s+that)?)\\s+(.+)$""")
+        val match = Regex("""(?i)^\s*(?:yaad\s+rakho(?:\s+ke)?|yaad\s+rakhna(?:\s+ke)?|یاد\s*رکھو(?:\s*کہ)?|یاد\s*رکھنا(?:\s*کہ)?|remember(?:\s+that)?)\s+(.+)$""")
             .find(text) ?: return false
         val content = match.groupValues[1].trim()
         if (content.isBlank()) return false
