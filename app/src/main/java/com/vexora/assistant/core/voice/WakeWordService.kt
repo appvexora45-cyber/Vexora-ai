@@ -1,11 +1,13 @@
 package com.vexora.assistant.core.voice
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -19,88 +21,118 @@ import com.vexora.assistant.MainActivity
 import java.util.Locale
 
 /**
- * User-enabled foreground wake-word listener.
- * Android's installed speech recognition provider performs recognition; offline
- * recognition is requested but depends on the device/provider language pack.
+ * User-started foreground wake-word listener. Uses the device speech provider;
+ * continuous recognition availability and offline language support are OEM-dependent.
  */
 class WakeWordService : Service(), RecognitionListener {
     private var recognizer: SpeechRecognizer? = null
     private val handler = Handler(Looper.getMainLooper())
     private var listening = false
+    private var paused = false
     private var lastWakeAt = 0L
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        startForeground(NOTIFICATION_ID, serviceNotification())
+        startForeground(NOTIFICATION_ID, serviceNotification("Starting microphone…"))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopListening()
-            stopSelf()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopListening()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_PAUSE -> {
+                paused = true
+                stopListening()
+                updateNotification("Paused — tap Resume to listen again")
+                return START_STICKY
+            }
+            ACTION_RESUME, null -> {
+                paused = false
+                startListening()
+            }
         }
-        startListening()
         return START_STICKY
     }
 
     private fun startListening() {
-        if (listening) return
+        if (listening || paused) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            updateNotification("Microphone permission missing — open VEXORA to allow it")
+            stopSelf()
+            return
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            showWakeNotification("Is device par speech recognition available nahi hai.")
+            updateNotification("Speech recognition is unavailable on this phone")
             stopSelf()
             return
         }
         runCatching {
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this).also {
-                it.setRecognitionListener(this)
-            }
+            recognizer?.destroy()
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(this) }
             listening = true
+            updateNotification("Listening for “Hey VEXORA”")
             listenAgain()
         }.onFailure {
             listening = false
-            showWakeNotification("Wake word start nahi ho saka. VEXORA khol kar dobara try karein.")
+            updateNotification("Wake word could not start: ${it.message ?: "speech service error"}")
             stopSelf()
         }
     }
 
     private fun listenAgain() {
-        if (!listening) return
+        if (!listening || paused) return
         val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.ENGLISH.toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
         }
         runCatching { recognizer?.startListening(request) }
-            .onFailure { scheduleRestart(1200L) }
+            .onFailure { scheduleRestart(1400L) }
     }
 
     override fun onResults(results: Bundle?) {
         val phrases = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
-        val detected = phrases.any { phrase ->
-            val normalized = phrase.lowercase(Locale.ROOT)
-                .replace(Regex("[^a-z0-9 ]"), " ")
-                .replace(Regex("\\s+"), " ").trim()
-            normalized.contains("hello vexora") || normalized.contains("hello vex ora")
-        }
-        if (detected && System.currentTimeMillis() - lastWakeAt > 5000L) {
+        val match = phrases.firstNotNullOfOrNull(::extractWakeCommand)
+        if (match != null && System.currentTimeMillis() - lastWakeAt > 5000L) {
             lastWakeAt = System.currentTimeMillis()
-            showWakeNotification("Kya hukm hai mere aaka")
+            pauseAfterWake(match)
+            return
         }
         scheduleRestart(350L)
     }
 
+    private fun extractWakeCommand(phrase: String): String? {
+        val regex = Regex("(?i).*?\\b(hey\\s+vexora|hey\\s+vex\\s+ora|vexora|vex\\s+ora)\\b[,.! ]*(.*)$")
+        val match = regex.matchEntire(phrase.trim()) ?: return null
+        return match.groupValues[2].trim()
+    }
+
+    private fun pauseAfterWake(command: String) {
+        paused = true
+        stopListening()
+        updateNotification(if (command.isBlank()) "Wake word detected — opening voice assistant" else "Command received — opening VEXORA")
+        val launch = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            if (command.isBlank()) putExtra(EXTRA_OPEN_VOICE, true) else putExtra(EXTRA_WAKE_COMMAND, command)
+        }
+        runCatching { startActivity(launch) }
+            .onFailure { updateNotification("Wake word heard. Tap notification to open VEXORA.") }
+    }
+
     override fun onError(error: Int) {
-        // Speech providers end a recognition session after each result or error.
-        scheduleRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1600L else 900L)
+        if (!paused) scheduleRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1600L else 900L)
     }
 
     private fun scheduleRestart(delay: Long) {
         handler.removeCallbacksAndMessages(null)
-        if (listening) handler.postDelayed({ listenAgain() }, delay)
+        if (listening && !paused) handler.postDelayed({ listenAgain() }, delay)
     }
 
     private fun stopListening() {
@@ -118,34 +150,33 @@ class WakeWordService : Service(), RecognitionListener {
         }
     }
 
-    private fun serviceNotification(): Notification {
+    private fun serviceAction(action: String, requestCode: Int): PendingIntent {
+        val intent = Intent(this, WakeWordService::class.java).setAction(action)
+        return PendingIntent.getService(
+            this, requestCode, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun serviceNotification(message: String): Notification {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("VEXORA is listening")
-            .setContentText("Wake word active — “Hello VEXORA” bolo")
+            .setContentTitle("VEXORA background assistant")
+            .setContentText(message)
             .setContentIntent(open)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .addAction(0, if (paused) "Resume" else "Pause", serviceAction(if (paused) ACTION_RESUME else ACTION_PAUSE, 1))
+            .addAction(0, "Stop", serviceAction(ACTION_STOP, 2))
             .build()
     }
 
-    private fun showWakeNotification(message: String) {
-        val open = PendingIntent.getActivity(
-            this, 1, Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("VEXORA")
-            .setContentText(message)
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        getSystemService(NotificationManager::class.java).notify(WAKE_NOTIFICATION_ID, notification)
+    private fun updateNotification(message: String) {
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, serviceNotification(message))
     }
 
     override fun onBeginningOfSpeech() = Unit
@@ -165,8 +196,11 @@ class WakeWordService : Service(), RecognitionListener {
 
     companion object {
         const val ACTION_STOP = "com.vexora.assistant.action.STOP_WAKE_WORD"
+        const val ACTION_PAUSE = "com.vexora.assistant.action.PAUSE_WAKE_WORD"
+        const val ACTION_RESUME = "com.vexora.assistant.action.RESUME_WAKE_WORD"
+        const val EXTRA_OPEN_VOICE = "vexora_widget_voice"
+        const val EXTRA_WAKE_COMMAND = "vexora_wake_command"
         private const val CHANNEL_ID = "vexora_wake_word"
         private const val NOTIFICATION_ID = 4101
-        private const val WAKE_NOTIFICATION_ID = 4102
     }
 }
