@@ -15,10 +15,10 @@ android {
 dependencies {
     implementation(project(":core:plugin-api"))
     implementation(project(":plugins:torch"))
+    implementation(project(":plugins:security"))
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
