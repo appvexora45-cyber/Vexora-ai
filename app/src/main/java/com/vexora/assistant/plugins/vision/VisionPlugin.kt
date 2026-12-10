@@ -37,7 +37,7 @@ class VisionPlugin(private val context: Context) : VexoraPlugin {
     @Volatile private var lastFoundSource: String? = null
     fun lastFoundElementText(): String? {
         if (lastFoundSource != "screen") return null
-        return VisionFrameStore.latest()?.takeIf { it.source == "screen" }?.let { lastFoundText }
+        return VisionFrameStore.latest("screen")?.let { lastFoundText }
     }
 
     override val id = "assistant.vision"
@@ -60,7 +60,8 @@ class VisionPlugin(private val context: Context) : VexoraPlugin {
     override suspend fun execute(toolName: String, arguments: Map<String, String>, context: PluginExecutionContext): PluginResult =
         withContext(Dispatchers.IO) {
             if (VisionFrameStore.isPaused()) return@withContext PluginResult.Failure("VISION_PAUSED", "Security lock active hai. Vision frames masked hain.")
-            val frame = VisionFrameStore.latest()
+            val preferScreen = toolName == "read_screen_text" || toolName == "find_on_screen" || toolName == "analyze_vision"
+            val frame = (if (preferScreen) VisionFrameStore.latest("screen") ?: VisionFrameStore.latest() else VisionFrameStore.latest())
                 ?: return@withContext PluginResult.Failure("NO_VISION_FRAME", "Abhi koi naya camera ya screen frame nahi mila. Live Media khol kar camera capture karein ya screen sharing start karein.")
             try {
                 when (toolName) {
@@ -89,7 +90,7 @@ class VisionPlugin(private val context: Context) : VexoraPlugin {
                         }
                     }
                     "capture_vision_snapshot" -> {
-                        val file = VisionFrameStore.saveSnapshot(File(app.filesDir, "vision_snapshots"))
+                        val file = VisionFrameStore.saveSnapshot(File(app.filesDir, "vision_snapshots"), source = frame.source)
                             ?: return@withContext PluginResult.Failure("SNAPSHOT_FAILED", "Snapshot save nahi ho saka.")
                         PluginResult.Success("Visual snapshot private app storage mein save ho gaya.", mapOf("file_path" to file.absolutePath, "source" to frame.source))
                     }
