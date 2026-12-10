@@ -11,6 +11,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.TextView
+import android.widget.PopupMenu
+import com.vexora.assistant.media.LiveMediaActivity
 import com.vexora.assistant.MainActivity
 import com.vexora.assistant.core.voice.WakeWordService
 
@@ -66,13 +68,29 @@ class FloatingOrbService : Service() {
             x = dp(18)
             y = dp(180)
         }
-        bubble.setOnClickListener {
-            val launch = Intent(this, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                putExtra(WakeWordService.EXTRA_OPEN_VOICE, true)
+        bubble.setOnLongClickListener {
+            val menu = PopupMenu(this, bubble)
+            menu.menu.add("Open voice assistant")
+            val paused = getSharedPreferences("vexora_background_controls", MODE_PRIVATE).getBoolean("wake_word_paused", false)
+            menu.menu.add(if (paused) "Resume wake word" else "Pause wake word")
+            menu.menu.add("Camera / screen controls")
+            menu.menu.add("Stop background listening")
+            menu.menu.add("Dismiss floating orb")
+            menu.setOnMenuItemClickListener { item ->
+                when (item.title.toString()) {
+                    "Open voice assistant" -> openVoiceAssistant()
+                    "Resume wake word" -> startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_RESUME))
+                    "Pause wake word" -> startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_PAUSE))
+                    "Camera / screen controls" -> startActivity(Intent(this, LiveMediaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    "Stop background listening" -> startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP))
+                    "Dismiss floating orb" -> { removeOrb(); stopSelf() }
+                }
+                true
             }
-            startActivity(launch)
+            menu.show()
+            true
         }
+        bubble.setOnClickListener { openVoiceAssistant() }
         bubble.setOnTouchListener { view, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -126,6 +144,14 @@ class FloatingOrbService : Service() {
             setStroke(3, 0xFFB8F8FF.toInt())
         }
         view.contentDescription = "VEXORA $mode. Tap to talk; drag to move; drag to bottom to dismiss."
+    }
+
+    private fun openVoiceAssistant() {
+        val launch = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(WakeWordService.EXTRA_OPEN_VOICE, true)
+        }
+        startActivity(launch)
     }
 
     private fun removeOrb() {
