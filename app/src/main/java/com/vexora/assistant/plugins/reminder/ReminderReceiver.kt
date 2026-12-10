@@ -13,6 +13,7 @@ class ReminderReceiver:BroadcastReceiver() {
   if(intent.action==Intent.ACTION_BOOT_COMPLETED) { ReminderPlugin(context).restoreAfterBoot(); return }
   if(intent.action!=ACTION_FIRE) return
   val title=intent.getStringExtra("title") ?: "Aap ka reminder"; val id=intent.getLongExtra("id",System.currentTimeMillis())
+  ReminderPlugin(context).delete(id)
   val manager=context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
   if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O) manager.createNotificationChannel(NotificationChannel(CHANNEL,"VEXORA Reminders",NotificationManager.IMPORTANCE_HIGH))
   val open=PendingIntent.getActivity(context,0,Intent(context,MainActivity::class.java),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
