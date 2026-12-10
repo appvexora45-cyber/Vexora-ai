@@ -3,6 +3,8 @@ package com.vexora.assistant.plugins
 import android.content.Context
 import android.content.Intent
 import com.vexora.assistant.MainActivity
+import com.vexora.assistant.VexoraApplication
+import com.vexora.assistant.core.network.AssistantConnectivityMode
 import com.vexora.assistant.plugins.persona.PersonaPlugin
 import com.vexora.assistant.plugins.reminder.ReminderPlugin
 import com.vexora.assistant.plugins.recorder.RecorderPlugin
@@ -133,7 +135,8 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
 
  private suspend fun executeVisionTool(toolName: String, args: Map<String, String>): LocalCommandResult {
   if (!registry.isEnabled("assistant.vision")) return LocalCommandResult("Live Vision plugin Plugins Hub mein disabled hai. Pehle enable karein.")
-  val visionArguments = args + ("mood" to (persona?.currentMoodName() ?: "JARVIS"))
+  val offline = (app as? VexoraApplication)?.connectivityMonitor?.mode?.value == AssistantConnectivityMode.OFFLINE_FALLBACK
+  val visionArguments = args + mapOf("mood" to (persona?.currentMoodName() ?: "JARVIS"), "offline_mode" to offline.toString())
   val result = registry.executeSafely("assistant.vision", toolName, visionArguments, PluginExecutionContext(app))
   return LocalCommandResult(resultMessage(result))
  }
