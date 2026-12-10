@@ -43,3 +43,12 @@ Gemini secret keys must stay in Supabase project secrets, never inside the Andro
 ## Step 12 Android compatibility
 
 Screen Operator targets standard Android Accessibility APIs across Samsung, Xiaomi, Pixel, OPPO, Vivo and AOSP-based devices, subject to OS permissions and device policies. Compose layouts center and constrain content on larger windows while remaining full-width and scrollable on compact phones. See [Step 12 Android compatibility](docs/STEP_12_ANDROID_COMPATIBILITY.md) for device, permission and tablet/foldable test guidance.
+
+
+## Step 13 — Universal Web/PWA foundation
+
+A separate browser client now lives in `web/`; it does not replace or modify the Kotlin Android app. It includes a responsive PWA shell, offline app-shell caching, browser capability detection, local-first notes, a pluggable sync contract, persona/command starter logic, browser speech, and permission-gated camera/screen previews. See [Step 13 Universal Client](docs/STEP_13_UNIVERSAL_CLIENT.md).
+
+Run its checks with `npm --prefix web test` and `npm --prefix web run check`. Serve `web/` over localhost for development, or deploy it to HTTPS for PWA installation and media APIs. On iPhone/iPad, use Safari Share → Add to Home Screen.
+
+The Android source-check workflow runs unit tests, lint, and `:app:assembleDebug` on the Step 13 branch. The separate APK artifact workflow remains manual-only so release APKs are not generated on every code push.
