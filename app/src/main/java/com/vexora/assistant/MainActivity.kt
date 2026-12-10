@@ -289,6 +289,7 @@ class MainActivity : ComponentActivity() {
             withContext(Dispatchers.IO) { auth.signOut() }
             session = null
             chats.clear()
+            memoryEntries.clear()
             messages.clear()
             selectedChatId = null
             authError = null
