@@ -103,7 +103,7 @@ fun SettingsScreen(
                         }.onFailure { securityStatus = "Phone security settings nahi khul sakin." }
                     }) { Text("MANAGE", color = VexoraColors.TextPrimary) }
                 }
-                Divider(color = VexoraColors.Border)
+                Divider(color = VexoraColors.Outline)
                 Spacer(Modifier.height(6.dp))
                 Text("Direct voice mode", color = VexoraColors.TextPrimary, style = MaterialTheme.typography.titleSmall)
                 Text(
