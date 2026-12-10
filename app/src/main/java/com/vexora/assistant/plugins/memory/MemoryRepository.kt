@@ -96,7 +96,7 @@ class MemoryRepository(private val dao: MemoryDao) {
     }
 
     suspend fun relevantContext(session: AuthSession, question: String): List<String> =
-        search(session, question, 6).map { item ->
+        search(session, question, 6).filterNot { it.content.trim().equals(question.trim(), ignoreCase = true) }.map { item ->
             val date = Instant.ofEpochMilli(item.createdAt).atZone(ZoneId.systemDefault())
                 .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
             "[$date; ${item.category}] ${item.content}"
