@@ -11,9 +11,10 @@ private data class PluginCardInfo(val name:String,val detail:String,val examples
 private val devicePlugins=listOf(
  PluginCardInfo("Torch","Phone flash control through Android CameraManager.","“torch on”, “torch band karo”"),
  PluginCardInfo("Reminder","Confirmed reminders, notifications, restart recovery, edit and delete.","“10 minute baad paani yaad dilana”, “reminders list”"),
- PluginCardInfo("Recorder","Visible foreground audio recording with REC status, play, rename, delete and share.","“recording shuru karo”, “recording band karo”, “recordings list”")
+ PluginCardInfo("Recorder","Visible foreground audio recording with REC status, play, rename, delete and share.","“recording shuru karo”, “recording band karo”, “recordings list”"),
+ PluginCardInfo("Memory","Offline-first Room memory with timestamps, explicit remember, safe filtering, cloud sync and recall.","“yaad rakho ke mujhe chai pasand hai”, “maine kal kya kaha tha?”")
 )
-private val plannedPlugins=listOf("Memory","Live Vision","App Bridge","Screen Operator","Specialist Agents")
+private val plannedPlugins=listOf("Live Vision","App Bridge","Screen Operator","Specialist Agents")
 @Composable
 fun PluginsHubScreen(onBack:()->Unit) {
  ScreenFrame {
