@@ -17,14 +17,19 @@ import com.vexora.assistant.core.plugin.PluginRiskLevel
 import com.vexora.assistant.core.plugin.PluginTool
 import com.vexora.assistant.core.plugin.VexoraPlugin
 
-/** Android flashlight plugin. Permission prompts are handled by the host app. */
+/** Android flashlight plugin. Runtime permission prompts are handled by the host app. */
 class TorchPlugin(context: Context) : VexoraPlugin {
     private val appContext = context.applicationContext
     private val cameraManager =
         appContext.getSystemService(Context.CAMERA_SERVICE) as CameraManager
 
-    @Volatile private var currentState: String = "unknown"
-    @Volatile private var activeCameraId: String? = null
+    @Volatile
+    private var currentState: String = "unknown"
+
+    @Volatile
+    private var activeCameraId: String? = null
+
+    @Volatile
     private var callbackRegistered = false
 
     private val torchCallback = object : CameraManager.TorchCallback() {
@@ -63,7 +68,11 @@ class TorchPlugin(context: Context) : VexoraPlugin {
     )
 
     override suspend fun onEnable() {
-        registerTorchCallbackIfAllowed()
+        if (!hasCameraPermission()) return
+        runCatching {
+            findFlashCameraId()
+            registerTorchCallbackIfAllowed()
+        }
     }
 
     override suspend fun onDisable() {
@@ -78,15 +87,7 @@ class TorchPlugin(context: Context) : VexoraPlugin {
         arguments: Map<String, String>,
         context: PluginExecutionContext
     ): PluginResult {
-        if (toolName == "torch_status") {
-            registerTorchCallbackIfAllowed()
-            return PluginResult.Success(
-                message = "Flashlight state: $currentState",
-                data = mapOf("state" to currentState)
-            )
-        }
-
-        if (toolName !in setOf("torch_on", "torch_off", "torch_toggle")) {
+        if (toolName !in setOf("torch_on", "torch_off", "torch_toggle", "torch_status")) {
             return PluginResult.Failure(
                 code = "UNKNOWN_TOOL",
                 message = "Torch plugin mein yeh tool mojood nahi: $toolName"
@@ -101,12 +102,20 @@ class TorchPlugin(context: Context) : VexoraPlugin {
         }
 
         return try {
-            registerTorchCallbackIfAllowed()
             val cameraId = findFlashCameraId()
                 ?: return PluginResult.Failure(
                     code = "FLASH_NOT_AVAILABLE",
                     message = "Is phone mein camera flash available nahi hai."
                 )
+
+            registerTorchCallbackIfAllowed()
+
+            if (toolName == "torch_status") {
+                return PluginResult.Success(
+                    message = "Flashlight state: $currentState",
+                    data = mapOf("state" to currentState)
+                )
+            }
 
             val shouldEnable = when (toolName) {
                 "torch_on" -> true
@@ -139,6 +148,31 @@ class TorchPlugin(context: Context) : VexoraPlugin {
         }
     }
 
+    /**
+     * Compatibility bridge for the existing local CommandRouter.
+     * New plugin calls should use execute() through PluginRegistry.
+     */
+    fun setEnabled(enabled: Boolean): String {
+        if (!hasCameraPermission()) {
+            return "Flashlight chalane ke liye Camera permission allow karein."
+        }
+
+        return try {
+            val cameraId = findFlashCameraId()
+                ?: return "Is phone mein camera flash available nahi hai."
+            registerTorchCallbackIfAllowed()
+            cameraManager.setTorchMode(cameraId, enabled)
+            currentState = if (enabled) "on" else "off"
+            if (enabled) "Flashlight ON ho gayi." else "Flashlight OFF ho gayi."
+        } catch (_: SecurityException) {
+            "Torch ke liye Camera permission chahiye. Permission allow karein."
+        } catch (_: CameraAccessException) {
+            "Camera/flash abhi busy hai. Dobara koshish karein."
+        } catch (_: Exception) {
+            "Torch control nahi ho saka."
+        }
+    }
+
     private fun hasCameraPermission(): Boolean =
         ContextCompat.checkSelfPermission(
             appContext,
@@ -146,14 +180,12 @@ class TorchPlugin(context: Context) : VexoraPlugin {
         ) == PackageManager.PERMISSION_GRANTED
 
     private fun registerTorchCallbackIfAllowed() {
-        if (!hasCameraPermission() || callbackRegistered) return
-        runCatching {
-            cameraManager.registerTorchCallback(
-                torchCallback,
-                Handler(Looper.getMainLooper())
-            )
-            callbackRegistered = true
-        }
+        if (!hasCameraPermission() || callbackRegistered || activeCameraId == null) return
+        cameraManager.registerTorchCallback(
+            torchCallback,
+            Handler(Looper.getMainLooper())
+        )
+        callbackRegistered = true
     }
 
     private fun findFlashCameraId(): String? {
