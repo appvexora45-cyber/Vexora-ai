@@ -34,16 +34,15 @@ class AppLauncherPlugin(context: Context) : VexoraPlugin {
         val pm = app.packageManager
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val matches = pm.queryIntentActivities(launcher, PackageManager.MATCH_ALL)
-        val match = matches.firstOrNull { it.activityInfo.packageName.equals(target, true) }
-            ?: matches.firstOrNull { it.loadLabel(pm).toString().equals(target, true) }
-            ?: matches.firstOrNull { it.loadLabel(pm).toString().contains(target, true) }
+        val candidates = matches.map { LaunchableApp(it.activityInfo.packageName, it.loadLabel(pm).toString()) }
+        val selected = AppLaunchMatcher.find(candidates, target)
             ?: return PluginResult.Failure("APP_NOT_FOUND_OR_HIDDEN", "App installed nahi, launchable nahi, ya Android ne package visibility se hide ki hai: $target")
-        val launchIntent = pm.getLaunchIntentForPackage(match.activityInfo.packageName)
+        val launchIntent = pm.getLaunchIntentForPackage(selected.packageName)
             ?: return PluginResult.Failure("APP_NOT_LAUNCHABLE", "Is app ka launcher activity available nahi.")
         return try {
             launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             app.startActivity(launchIntent)
-            PluginResult.Success("${match.loadLabel(pm)} open ho rahi hai.")
+            PluginResult.Success("${selected.label} open ho rahi hai.")
         } catch (e: Exception) { PluginResult.Failure("APP_LAUNCH_FAILED", e.message ?: "App open nahi ho saki.") }
     }
     fun openSettings(wifi: Boolean): PluginResult {
