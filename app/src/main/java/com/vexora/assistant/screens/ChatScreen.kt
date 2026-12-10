@@ -41,7 +41,7 @@ fun ChatScreen(
     Column(Modifier.fillMaxSize().padding(horizontal=16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
             IconButton(onClick=onMenu){Icon(Icons.Default.Menu,"Open menu",tint=VexoraColors.TextPrimary)}
-            Column(Modifier.weight(1f)){Text("VEXORA",color=VexoraColors.Cyan,fontWeight=FontWeight.Bold,fontSize=19.sp,letterSpacing=2.sp);Text(email,color=VexoraColors.TextSecondary,fontSize=9.sp);Text(if(connectivityMode=="ONLINE") "● ONLINE" else "● OFFLINE FALLBACK",color=if(connectivityMode=="ONLINE") VexoraColors.Success else VexoraColors.Warning,fontSize=9.sp,fontWeight=FontWeight.SemiBold)}
+            Column(Modifier.weight(1f)){Text("VEXORA",color=VexoraColors.Cyan,fontWeight=FontWeight.Bold,fontSize=19.sp,letterSpacing=2.sp);Text(email,color=VexoraColors.TextSecondary,fontSize=9.sp);Text(if(connectivityMode=="ONLINE") "● ONLINE" else "● OFFLINE FALLBACK",color=if(connectivityMode=="ONLINE") VexoraColors.Cyan else VexoraColors.Blue,fontSize=9.sp,fontWeight=FontWeight.SemiBold)}
             if(recordingActive) Text("● REC",color=VexoraColors.Error,fontWeight=FontWeight.Bold,fontSize=11.sp)
             IconButton(onClick={input="";onNewChat()}){Icon(Icons.Default.Add,"New chat",tint=VexoraColors.Cyan)}
         }
