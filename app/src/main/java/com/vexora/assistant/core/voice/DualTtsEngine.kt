@@ -37,6 +37,11 @@ class DualTtsEngine(context: Context) : TextToSpeech.OnInitListener {
         if (!ready || !enabled || muted || text.isBlank()) return
         engine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "vexora-" + System.nanoTime())
     }
+    fun speakOffline(text: String): Boolean {
+        if (!offlineVoiceAvailable) return false
+        speak(text)
+        return true
+    }
     fun stop() { engine?.stop() }
     fun close() { ready = false; offlineVoiceAvailable = false; engine?.stop(); engine?.shutdown(); engine = null }
 }
