@@ -21,6 +21,7 @@ class ReminderPlugin(private val context:Context):VexoraPlugin {
   val item=VexoraReminder(System.currentTimeMillis(),title.trim(),at); save(all()+item); schedule(item); return item
  }
  @Synchronized fun update(id:Long,title:String,at:Long):VexoraReminder? {
+  if(at<=System.currentTimeMillis()) return null
   val old=all().firstOrNull { it.id==id } ?: return null; cancel(id)
   val next=old.copy(title=title.trim().ifBlank { old.title },triggerAt=at); save(all().map { if(it.id==id) next else it }); schedule(next); return next
  }
