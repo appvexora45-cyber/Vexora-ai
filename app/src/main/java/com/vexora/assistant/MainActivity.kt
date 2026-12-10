@@ -686,11 +686,11 @@ class MainActivity : FragmentActivity() {
             authenticateSensitiveAction { secureCommandApproved = true; sendMessage(text); secureCommandApproved = false }
             return
         }
-        if (handleExplicitRemember(text)) return
         if (commandRouter.isVisionCommand(text)) {
             executeVisionMessage(text)
             return
         }
+        if (handleExplicitRemember(text)) return
         val requiredPermission = commandRouter.requiredPermission(text)
         if (requiredPermission != null && checkSelfPermission(requiredPermission) != PackageManager.PERMISSION_GRANTED) {
             pendingDeviceCommand = text
