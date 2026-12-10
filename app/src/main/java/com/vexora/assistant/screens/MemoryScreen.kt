@@ -1,8 +1,6 @@
 package com.vexora.assistant.screens
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -45,7 +43,7 @@ fun MemoryScreen(
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onSync, modifier = Modifier.weight(1f)) { Text("Sync now") }
-            OutlinedButton(onClick = { confirmAll = true }, enabled = entries.isNotEmpty(), modifier = Modifier.weight(1f)) {
+            OutlinedButton(onClick = { confirmAll = true }, enabled = true, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.Delete, null); Spacer(Modifier.width(5.dp)); Text("Sab delete")
             }
         }
@@ -53,8 +51,8 @@ fun MemoryScreen(
         if (entries.isEmpty()) {
             Text("Abhi koi memory nahi mili. Chat mein “Yaad rakho ke…” keh kar save karein.", color = VexoraColors.TextSecondary)
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(entries, key = { it.id }) { item ->
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                entries.forEach { item ->
                     SectionCard {
                         Text(
                             SimpleDateFormat("dd MMM yyyy • hh:mm a", Locale.getDefault()).format(Date(item.createdAt)),
