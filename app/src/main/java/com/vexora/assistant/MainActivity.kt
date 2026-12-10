@@ -710,6 +710,12 @@ class MainActivity : FragmentActivity() {
 
     private fun sendMessage(text: String) {
         if (text.isBlank()) return
+        if (text.trim().lowercase(java.util.Locale.ROOT) in setOf("repeat last workflow", "run last workflow", "repeat last task")) {
+            val routine = commandMemoryBrain.latestWorkflow()
+            if (routine == null) chatError = "Koi safe saved screen workflow nahi mila."
+            else sendMessage(routine)
+            return
+        }
         if (commandRouter.isCancelScreenAutomationCommand(text)) {
             chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi screen automation active nahi hai."
             return
@@ -863,6 +869,9 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             try {
                 val reply = withContext(Dispatchers.IO) { commandRouter.executeVision(text, authenticatedForWorkflow) }
+                if (commandRouter.isScreenWorkflowCommand(text) && reply.startsWith("Automation complete.")) {
+                    commandMemoryBrain.recordWorkflow(text)
+                }
                 if ((application as VexoraApplication).connectivityMonitor.mode.value == com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK) {
                     val now = java.time.Instant.now().toString()
                     val localChat = selectedChatId ?: "offline-vision"
