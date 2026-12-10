@@ -21,6 +21,7 @@ import com.vexora.assistant.core.theme.VexoraColors
 import com.vexora.assistant.core.theme.VexoraTheme
 import com.vexora.assistant.core.voice.WakeWordService
 import com.vexora.assistant.core.overlay.FloatingOrbService
+import com.vexora.assistant.plugins.CommandRouter
 import com.vexora.assistant.screens.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -40,6 +41,14 @@ class MainActivity : ComponentActivity() {
     private var authBusy by mutableStateOf(false)
     private var chatBusy by mutableStateOf(false)
     private val chatRepository = ChatRepository()
+    private val commandRouter by lazy { CommandRouter(applicationContext) }
+    private var pendingDeviceCommand: String? = null
+    private val devicePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val command = pendingDeviceCommand
+        pendingDeviceCommand = null
+        if (granted && command != null) sendMessage(command)
+        else if (!granted) chatError = "Is command ke liye permission zaroori hai. Settings se permission allow karein."
+    }
     private val backgroundPrefs by lazy { getSharedPreferences("vexora_background_controls", MODE_PRIVATE) }
     private var wakeWordEnabled by mutableStateOf(false)
     private var floatingOrbEnabled by mutableStateOf(false)
@@ -108,7 +117,7 @@ class MainActivity : ComponentActivity() {
                             onRenameChat = ::renameChat,
                             onDeleteChat = ::deleteChat
                         )
-                        AppScreen.VOICE -> VoiceScreen { screen = AppScreen.CHAT }
+                        AppScreen.VOICE -> VoiceScreen(onClose = { screen = AppScreen.CHAT }, onCommand = { command -> screen = AppScreen.CHAT; sendMessage(command) })
                         AppScreen.PLUGINS -> PluginsHubScreen { screen = AppScreen.CHAT }
                         AppScreen.MEMORY -> MemoryScreen { screen = AppScreen.CHAT }
                         AppScreen.SETTINGS -> SettingsScreen(
@@ -305,6 +314,37 @@ class MainActivity : ComponentActivity() {
 
     private fun sendMessage(text: String) {
         if (chatBusy || text.isBlank()) return
+        val requiredPermission = commandRouter.requiredPermission(text)
+        if (requiredPermission != null && checkSelfPermission(requiredPermission) != PackageManager.PERMISSION_GRANTED) {
+            pendingDeviceCommand = text
+            devicePermissionLauncher.launch(requiredPermission)
+            chatError = "Command chalane ke liye permission maangi ja rahi hai."
+            return
+        }
+        val localCommand = commandRouter.execute(text)
+        if (localCommand != null) {
+            chatBusy = true
+            chatError = null
+            lifecycleScope.launch {
+                try {
+                    val id = withContext(Dispatchers.IO) {
+                        val active = auth.validSession()
+                        val chat = selectedChatId?.let { existing -> chats.firstOrNull { it.id == existing } }
+                            ?: chatRepository.createChat(active, text.take(48))
+                        chatRepository.addMessage(active, chat.id, "user", text)
+                        chatRepository.addMessage(active, chat.id, "assistant", localCommand.reply)
+                        chat.id
+                    }
+                    selectedChatId = id
+                    val refreshed = withContext(Dispatchers.IO) { chatRepository.listMessages(auth.validSession(), id) }
+                    messages.clear(); messages.addAll(refreshed)
+                    loadChats()
+                } catch (e: Exception) {
+                    chatError = e.message ?: localCommand.reply
+                } finally { chatBusy = false }
+            }
+            return
+        }
         chatBusy = true
         chatError = null
         val existingChatId = selectedChatId
