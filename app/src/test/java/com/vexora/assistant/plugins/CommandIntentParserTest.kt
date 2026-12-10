@@ -44,6 +44,12 @@ class CommandIntentParserTest {
         assertEquals(ParsedDeviceCommand.WifiSettings, CommandIntentParser.parse("open wifi settings"))
         assertEquals(ParsedDeviceCommand.SystemSettings, CommandIntentParser.parse("open settings"))
     }
+    @Test fun parsesMoodAndCreativePresenceCommands() {
+        assertEquals(ParsedDeviceCommand.SetMood("playful"), CommandIntentParser.parse("set mood playful"))
+        assertEquals(ParsedDeviceCommand.TellJoke, CommandIntentParser.parse("joke sunao"))
+        assertEquals(ParsedDeviceCommand.SuggestSong, CommandIntentParser.parse("suggest a song"))
+        assertEquals(ParsedDeviceCommand.OpenLiveMedia, CommandIntentParser.parse("open live media"))
+    }
     @Test fun doesNotTreatRecordingAsAnApp() {
         assertNull(CommandIntentParser.parse("open recording 2"))
     }
