@@ -15,6 +15,12 @@ class VisionCommandRoutingTest {
         assertEquals(ParsedDeviceCommand.FindOnScreen("Continue"), CommandIntentParser.parse("find on screen Continue"))
         assertEquals(ParsedDeviceCommand.FindOnScreen("Continue"), CommandIntentParser.parse("find_on_screen Continue"))
     }
+    @Test fun parsesOrderedVisionFollowUpAction() {
+        assertEquals(
+            listOf(ParsedDeviceCommand.FindOnScreen("Continue"), ParsedDeviceCommand.TapLastFoundVisionElement),
+            CommandIntentParser.parseSequence("find on screen Continue then click this")
+        )
+    }
     @Test fun routesVisionIntentsToPluginToolsAndMediaHandoffs() {
         assertEquals("analyze_vision", VisionCommandRoutes.from(ParsedDeviceCommand.AnalyzeVision)?.toolName)
         assertEquals(mapOf("query" to "Continue"), VisionCommandRoutes.from(ParsedDeviceCommand.FindOnScreen("Continue"))?.arguments)
