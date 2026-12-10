@@ -1,7 +1,6 @@
 package com.vexora.assistant.plugins.accessibility
 
 import com.vexora.assistant.core.plugin.*
-import com.vexora.assistant.core.automation.VexoraAccessibilityService
 
 /** Explicit, user-enabled accessibility fallback. No background auto-clicking. */
 class AccessibilityAutomationPlugin : VexoraPlugin {
