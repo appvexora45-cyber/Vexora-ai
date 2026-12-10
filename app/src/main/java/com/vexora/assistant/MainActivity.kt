@@ -157,7 +157,26 @@ class MainActivity : FragmentActivity() {
                             onRenameChat = ::renameChat,
                             onDeleteChat = ::deleteChat
                         )
-                        AppScreen.VOICE -> VoiceScreen(onClose = { screen = AppScreen.CHAT; if (wakeWordEnabled && !recordingActive) startWakeWordService() }, onCommand = { command -> screen = AppScreen.CHAT; if (wakeWordEnabled && !recordingActive) startWakeWordService(); handleVoiceCommand(command) })
+                        AppScreen.VOICE -> VoiceScreen(
+                            onClose = {
+                                screen = AppScreen.CHAT
+                                if (wakeWordEnabled && !recordingActive) startWakeWordService()
+                            },
+                            onCommand = { command ->
+                                screen = AppScreen.CHAT
+                                if (wakeWordEnabled && !recordingActive) startWakeWordService()
+                                handleVoiceCommand(command)
+                            },
+                            onPresenceState = { mode ->
+                                if (floatingOrbEnabled && Settings.canDrawOverlays(this)) {
+                                    startService(
+                                        Intent(this, FloatingOrbService::class.java)
+                                            .setAction(FloatingOrbService.ACTION_SET_STATE)
+                                            .putExtra(FloatingOrbService.EXTRA_STATE, mode)
+                                    )
+                                }
+                            }
+                        )
                         AppScreen.PLUGINS -> PluginsHubScreen(
                             registry = (application as VexoraApplication).pluginRegistry,
                             appContext = applicationContext,
