@@ -31,6 +31,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val security = remember { SecurityPlugin(context) }
     var securityStatus by remember { mutableStateOf("Biometric check abhi nahi hua.") }
+    var appLockEnabled by remember { mutableStateOf(security.isAppLockEnabled()) }
     ScreenFrame {
         ScreenHeader("Settings", "VEXORA background controls", onBack)
 
@@ -83,6 +84,23 @@ fun SettingsScreen(
                     color = VexoraColors.TextSecondary,
                     fontSize = 11.sp
                 )
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("App unlock protection", color = VexoraColors.TextPrimary, style = MaterialTheme.typography.titleSmall)
+                        Text("App kholte waqt fingerprint ya phone PIN maangega.", color = VexoraColors.TextSecondary, fontSize = 11.sp)
+                    }
+                    Switch(checked = appLockEnabled, onCheckedChange = { enabled ->
+                        val activity = context as? FragmentActivity
+                        if (activity == null) securityStatus = "Biometric activity available nahi."
+                        else security.authenticate(activity, "App lock setting", "Change save karne ke liye verify karein.") { ok ->
+                            if (ok && security.setAppLockEnabled(enabled)) {
+                                appLockEnabled = enabled
+                                securityStatus = if (enabled) "App lock ON ho gaya." else "App lock OFF ho gaya."
+                            } else securityStatus = "Verification ya setting save fail hui."
+                        }
+                    })
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(securityStatus, color = VexoraColors.TextSecondary, fontSize = 11.sp)
                 Spacer(Modifier.height(6.dp))
