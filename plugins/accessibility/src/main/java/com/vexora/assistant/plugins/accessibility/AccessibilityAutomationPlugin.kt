@@ -18,7 +18,10 @@ class AccessibilityAutomationPlugin : VexoraPlugin {
         PluginTool("navigate_back", "Perform Android Back action.", riskLevel = PluginRiskLevel.MEDIUM),
         PluginTool("scroll_forward", "Scroll the active screen forward.", riskLevel = PluginRiskLevel.MEDIUM)
     )
-    override suspend fun execute(toolName: String, arguments: Map<String, String>, context: PluginExecutionContext): PluginResult {
+    override suspend fun execute(toolName: String, arguments: Map<String, String>, context: PluginExecutionContext): PluginResult =
+        perform(toolName, arguments)
+
+    fun perform(toolName: String, arguments: Map<String, String>): PluginResult {
         val service = VexoraAccessibilityService.current
             ?: return PluginResult.Failure("ACCESSIBILITY_NOT_ENABLED", "Pehle Android Settings mein VEXORA Accessibility service enable karein.")
         return when (toolName) {
