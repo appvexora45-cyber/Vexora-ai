@@ -171,7 +171,7 @@ class CommandRouter(context:Context) {
  private fun isRecorderStop(s:String)=s.contains("recording band")||s.contains("recording stop")||s.contains("stop recording")||s.contains("recording rok")||s.contains("ریکارڈنگ بند")
  private fun isRecorderList(s:String)=s in listOf("recordings","recording list","list recordings","meri recordings","recordings dikhao","ریکارڈنگز")
  private fun isReminderList(s:String)=s in listOf("reminders","reminder list","list reminders","mere reminders","reminders dikhao","یاد دہانیاں")
- private fun isReminderCreate(s:String)=listOf("remind me","reminder","yaad dilana","yaad dila dena","yaad karwana","yaad rakhna","یاد دلانا","یاد دہانی").any { s.contains(it) }
+ private fun isReminderCreate(s:String)=listOf("remind me","reminder","yaad dilana","yaad dila dena","yaad karwana","yaad rakhna","wake me","wake me up","uthana","jagana","alarm","یاد دلانا","یاد دہانی","اٹھانا","جگانا").any { s.contains(it) }
  private fun norm(input:String):String {
   val digits=mapOf('۰' to '0','۱' to '1','۲' to '2','۳' to '3','۴' to '4','۵' to '5','۶' to '6','۷' to '7','۸' to '8','۹' to '9')
   return input.lowercase(Locale.ROOT).map { digits[it] ?: it }.joinToString("").replace("،"," ").replace(Regex("[!?.,]")," ").replace(Regex("\\s+")," ").trim()
