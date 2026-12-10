@@ -24,9 +24,9 @@ class RecorderService:Service() {
    recorder=r
    r.setAudioSource(MediaRecorder.AudioSource.MIC); r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4); r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC); r.setAudioEncodingBitRate(128000); r.setAudioSamplingRate(44100); File(path).parentFile?.mkdirs(); r.setOutputFile(path); r.prepare(); r.start(); recorder=r
    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID,notification("● REC — Recording in progress"))
-  } catch(_:Exception) { runCatching { recorder?.release() }; recorder=null; stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+  } catch(_:Exception) { runCatching { recorder?.release() }; recorder=null; getSharedPreferences("vexora_recorder_state",MODE_PRIVATE).edit().putBoolean("recording_active",false).apply(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
  }
- private fun stopRecording(){ val r=recorder; if(r!=null){runCatching{r.stop()};runCatching{r.reset();r.release()};recorder=null};stopForeground(STOP_FOREGROUND_REMOVE);stopSelf() }
+ private fun stopRecording(){ getSharedPreferences("vexora_recorder_state",MODE_PRIVATE).edit().putBoolean("recording_active",false).apply(); val r=recorder; if(r!=null){runCatching{r.stop()};runCatching{r.reset();r.release()};recorder=null};stopForeground(STOP_FOREGROUND_REMOVE);stopSelf() }
  private fun notification(text:String):Notification { val open=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE); return NotificationCompat.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("VEXORA Recorder").setContentText(text).setContentIntent(open).setOngoing(true).setCategory(NotificationCompat.CATEGORY_SERVICE).build() }
  override fun onDestroy(){if(recorder!=null)stopRecording();super.onDestroy()}
  override fun onBind(intent:Intent?):IBinder?=null
