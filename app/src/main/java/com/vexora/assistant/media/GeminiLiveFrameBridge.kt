@@ -6,6 +6,7 @@ package com.vexora.assistant.media
  */
 object GeminiLiveFrameBridge {
     @Volatile private var sender: (suspend (ByteArray) -> Unit)? = null
+    private val sendMutex = kotlinx.coroutines.sync.Mutex()
 
     fun attach(frameSender: suspend (ByteArray) -> Unit) {
         sender = frameSender
@@ -19,8 +20,13 @@ object GeminiLiveFrameBridge {
         if (bytes.isEmpty() || bytes.size > 5 * 1024 * 1024 || VisionFrameStore.isPaused()) return false
         VisionFrameStore.publish(bytes, source)
         val activeSender = sender ?: return false
-        activeSender(bytes)
-        return true
+        if (!sendMutex.tryLock()) return false
+        return try {
+            activeSender(bytes)
+            true
+        } finally {
+            sendMutex.unlock()
+        }
     }
 
     fun isConnected(): Boolean = sender != null
