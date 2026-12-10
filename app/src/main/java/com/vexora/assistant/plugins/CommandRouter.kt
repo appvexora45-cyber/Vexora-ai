@@ -41,6 +41,8 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   actionRegistry.register("compose_sms") { p -> actionOutcome("phone.sms", smsPlugin.compose(p["number"].orEmpty(), p["message"].orEmpty())) }
   actionRegistry.register("open_app") { p -> actionOutcome("phone.app_launcher", appLauncher.open(p["app"].orEmpty())) }
   actionRegistry.register("list_apps") { _ -> actionOutcome("phone.app_launcher", appLauncher.list()) }
+  actionRegistry.register("open_wifi_settings") { _ -> actionOutcome("phone.app_launcher", appLauncher.openSettings(true)) }
+  actionRegistry.register("open_system_settings") { _ -> actionOutcome("phone.app_launcher", appLauncher.openSettings(false)) }
   actionRegistry.register("screen_read") { _ -> actionOutcome("phone.accessibility", accessibility.perform("read_screen", emptyMap())) }
   actionRegistry.register("screen_tap") { p -> actionOutcome("phone.accessibility", accessibility.perform("tap_text", p)) }
   actionRegistry.register("screen_type") { p -> actionOutcome("phone.accessibility", accessibility.perform("type_text", p)) }
@@ -177,6 +179,8 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
     is ParsedDeviceCommand.ScreenType -> ActionRequest("screen_type", mapOf("text" to parsed.text))
     ParsedDeviceCommand.ScreenBack -> ActionRequest("screen_back")
     ParsedDeviceCommand.ScreenScroll -> ActionRequest("screen_scroll")
+    ParsedDeviceCommand.WifiSettings -> ActionRequest("open_wifi_settings")
+    ParsedDeviceCommand.SystemSettings -> ActionRequest("open_system_settings")
    } }
    val results = actionRegistry.executeSequence(requests)
    return LocalCommandResult(results.joinToString("\n") { result -> when (result) {
