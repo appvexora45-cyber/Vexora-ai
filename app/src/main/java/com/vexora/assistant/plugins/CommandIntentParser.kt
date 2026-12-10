@@ -23,6 +23,14 @@ sealed interface ParsedDeviceCommand {
     data object TellJoke : ParsedDeviceCommand
     data object SuggestSong : ParsedDeviceCommand
     data object OpenLiveMedia : ParsedDeviceCommand
+    data object AnalyzeVision : ParsedDeviceCommand
+    data object ReadScreenText : ParsedDeviceCommand
+    data class FindOnScreen(val query: String) : ParsedDeviceCommand
+    data object CaptureVisionSnapshot : ParsedDeviceCommand
+    data class RememberVisionObservation(val note: String) : ParsedDeviceCommand
+    data class VisionToPicture(val prompt: String) : ParsedDeviceCommand
+    data object VisionToVoice : ParsedDeviceCommand
+    data class VisionToVideo(val prompt: String) : ParsedDeviceCommand
 }
 
 /** Deterministic parser for local device actions; AI tool calls use the same tool names. */
@@ -50,6 +58,14 @@ object CommandIntentParser {
         if (input.lowercase() in setOf("open wifi settings", "open wi-fi settings", "wifi settings kholo", "wi-fi settings kholo")) return ParsedDeviceCommand.WifiSettings
         if (input.lowercase() in setOf("open settings", "settings kholo", "settings khol do")) return ParsedDeviceCommand.SystemSettings
         if (input.lowercase() in setOf("open live media", "camera kholo", "screen sharing kholo")) return ParsedDeviceCommand.OpenLiveMedia
+        if (input.lowercase() in setOf("analyze vision", "analyze what you see", "what do you see", "scene analyze karo", "camera analyze karo", "screen analyze karo")) return ParsedDeviceCommand.AnalyzeVision
+        if (input.lowercase() in setOf("read screen text", "read this text", "what does this say", "yeh kya likha hai", "is mein kya likha hai", "screen ka text parho")) return ParsedDeviceCommand.ReadScreenText
+        Regex("^(?:find on screen|screen par dhoondo)\\s+(.+)$", RegexOption.IGNORE_CASE).find(input)?.let { return ParsedDeviceCommand.FindOnScreen(it.groupValues[1].trim()) }
+        if (input.lowercase() in setOf("capture vision snapshot", "save this visual", "save this snapshot", "isay snapshot mein save karo")) return ParsedDeviceCommand.CaptureVisionSnapshot
+        Regex("^(?:remember this visual|remember visual note|visual yaad rakho)\\s*(.*)$", RegexOption.IGNORE_CASE).find(input)?.let { return ParsedDeviceCommand.RememberVisionObservation(it.groupValues[1].trim()) }
+        Regex("^remix this as\\s+(.+)$", RegexOption.IGNORE_CASE).find(input)?.let { return ParsedDeviceCommand.VisionToPicture(it.groupValues[1].trim()) }
+        if (input.lowercase() in setOf("narrate what you see", "voice what you see", "is scene ki narration banao")) return ParsedDeviceCommand.VisionToVoice
+        Regex("^make a video from this(?: with)?\\s*(.*)$", RegexOption.IGNORE_CASE).find(input)?.let { return ParsedDeviceCommand.VisionToVideo(it.groupValues[1].trim()) }
         Regex("^open\\s+(.+)$", RegexOption.IGNORE_CASE).find(input)?.let {
             val target = it.groupValues[1].trim()
             if (target.isNotBlank() && !target.startsWith("recording ", true) && !target.startsWith("audio ", true))
