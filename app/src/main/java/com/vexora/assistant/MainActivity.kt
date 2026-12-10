@@ -22,6 +22,7 @@ import com.vexora.assistant.core.theme.VexoraTheme
 import com.vexora.assistant.core.voice.WakeWordService
 import com.vexora.assistant.core.voice.DualTtsEngine
 import com.vexora.assistant.media.LiveMediaActivity
+import com.vexora.assistant.media.VisionFrameStore
 import com.vexora.assistant.core.overlay.FloatingOrbService
 import com.vexora.assistant.plugins.CommandRouter
 import com.vexora.assistant.plugins.memory.MemoryPlugin
@@ -126,6 +127,7 @@ class MainActivity : FragmentActivity() {
                         AppScreen.SPLASH -> SplashScreen {
                             val continueIntoApp = {
                                 appUnlocked = true
+                                VisionFrameStore.setPaused(false)
                                 if (session == null) screen = AppScreen.LOGIN
                                 else restoreSession()
                             }
@@ -224,6 +226,7 @@ class MainActivity : FragmentActivity() {
         super.onStop()
         if (securityPlugin.isAppLockEnabled() && screen != AppScreen.LOGIN) {
             appUnlocked = false
+            VisionFrameStore.setPaused(true)
             screen = AppScreen.SPLASH
         }
     }
@@ -668,6 +671,10 @@ class MainActivity : FragmentActivity() {
             return
         }
         if (handleExplicitRemember(text)) return
+        if (commandRouter.isVisionCommand(text)) {
+            executeVisionMessage(text)
+            return
+        }
         val requiredPermission = commandRouter.requiredPermission(text)
         if (requiredPermission != null && checkSelfPermission(requiredPermission) != PackageManager.PERMISSION_GRANTED) {
             pendingDeviceCommand = text
@@ -784,6 +791,40 @@ class MainActivity : FragmentActivity() {
             }
         }
     }
+    private fun executeVisionMessage(text: String) {
+        chatBusy = true
+        chatError = null
+        val existingChatId = selectedChatId
+        val knownChats = chats.toList()
+        lifecycleScope.launch {
+            try {
+                val reply = withContext(Dispatchers.IO) { commandRouter.executeVision(text) }
+                val chatId = withContext(Dispatchers.IO) {
+                    val active = auth.currentSession() ?: auth.validSession()
+                    memoryPlugin.captureConversation(active, text)
+                    memoryPlugin.captureConversation(active, reply, isUserMessage = false)
+                    val chat = existingChatId?.let { id -> knownChats.firstOrNull { it.id == id } }
+                        ?: chatRepository.createChat(active, text.take(48))
+                    chatRepository.addMessage(active, chat.id, "user", text)
+                    chatRepository.addMessage(active, chat.id, "assistant", reply)
+                    chat.id
+                }
+                selectedChatId = chatId
+                val refreshed = withContext(Dispatchers.IO) {
+                    chatRepository.listMessages(auth.validSession(), chatId)
+                }
+                messages.clear()
+                messages.addAll(refreshed)
+                dualTts.speak(reply)
+                loadChats()
+            } catch (error: Exception) {
+                chatError = error.message ?: "Live Vision request complete nahi hui."
+            } finally {
+                chatBusy = false
+            }
+        }
+    }
+
     override fun onDestroy() {
         dualTts.close()
         super.onDestroy()
