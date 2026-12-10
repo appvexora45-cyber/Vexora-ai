@@ -212,7 +212,7 @@ class MainActivity : FragmentActivity() {
                     val signedIn = withContext(Dispatchers.IO) { auth.handleOAuthCallback(uri) }
                     session = signedIn
                     authError = null
-                    screen = AppScreen.CHAT
+                    screen = if (pendingWidgetVoice) { pendingWidgetVoice = false; AppScreen.VOICE } else AppScreen.CHAT
                     loadChats()
                 } catch (e: Exception) {
                     authError = e.message ?: "Google/GitHub login mukammal nahi hua."
@@ -385,7 +385,7 @@ class MainActivity : FragmentActivity() {
     private fun isSensitiveFunctionReply(raw: String): Boolean {
         return raw.contains("delete_reminder") ||
             (raw.contains("recording_action") && raw.contains("delete")) ||
-            raw.contains("place_call") || raw.contains("send_sms") || raw.contains("call_contact")
+            raw.contains("place_call") || raw.contains("send_sms") || raw.contains("call_contact") || raw.contains("read_screen") || raw.contains("tap_text") || raw.contains("type_text")
     }
 
     private fun executeFunctionReply(raw: String, skipPermissionCheck: Boolean = false) {
