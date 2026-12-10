@@ -7,6 +7,7 @@ import com.vexora.assistant.plugins.torch.TorchPlugin
 import com.vexora.assistant.plugins.phonecall.PhoneCallPlugin
 import com.vexora.assistant.plugins.sms.SmsPlugin
 import com.vexora.assistant.plugins.applauncher.AppLauncherPlugin
+import com.vexora.assistant.plugins.accessibility.AccessibilityAutomationPlugin
 import com.vexora.assistant.core.plugin.PluginRegistry
 import com.vexora.assistant.core.plugin.PluginResult
 import java.time.Instant
@@ -28,6 +29,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
  private val phoneCalls = registry.find("phone.calls") as? PhoneCallPlugin ?: PhoneCallPlugin(app)
  private val smsPlugin = registry.find("phone.sms") as? SmsPlugin ?: SmsPlugin(app)
  private val appLauncher = registry.find("phone.app_launcher") as? AppLauncherPlugin ?: AppLauncherPlugin(app)
+ private val accessibility = registry.find("phone.accessibility") as? AccessibilityAutomationPlugin ?: AccessibilityAutomationPlugin()
  private var pending:PendingReminder?=null
  private var incompleteTitle:String?=null
  private val actionRegistry = UniversalActionRegistry()
@@ -39,6 +41,11 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   actionRegistry.register("compose_sms") { p -> actionOutcome("phone.sms", smsPlugin.compose(p["number"].orEmpty(), p["message"].orEmpty())) }
   actionRegistry.register("open_app") { p -> actionOutcome("phone.app_launcher", appLauncher.open(p["app"].orEmpty())) }
   actionRegistry.register("list_apps") { _ -> actionOutcome("phone.app_launcher", appLauncher.list()) }
+  actionRegistry.register("screen_read") { _ -> actionOutcome("phone.accessibility", accessibility.perform("read_screen", emptyMap())) }
+  actionRegistry.register("screen_tap") { p -> actionOutcome("phone.accessibility", accessibility.perform("tap_text", p)) }
+  actionRegistry.register("screen_type") { p -> actionOutcome("phone.accessibility", accessibility.perform("type_text", p)) }
+  actionRegistry.register("screen_back") { _ -> actionOutcome("phone.accessibility", accessibility.perform("navigate_back", emptyMap())) }
+  actionRegistry.register("screen_scroll") { _ -> actionOutcome("phone.accessibility", accessibility.perform("scroll_forward", emptyMap())) }
  }
 
  private fun actionOutcome(pluginId: String, result: PluginResult): ActionOutcome {
@@ -165,6 +172,11 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
     is ParsedDeviceCommand.ComposeSms -> ActionRequest("compose_sms", mapOf("number" to parsed.number, "message" to parsed.message))
     is ParsedDeviceCommand.OpenApp -> ActionRequest("open_app", mapOf("app" to parsed.target))
     ParsedDeviceCommand.ListApps -> ActionRequest("list_apps")
+    ParsedDeviceCommand.ScreenRead -> ActionRequest("screen_read")
+    is ParsedDeviceCommand.ScreenTap -> ActionRequest("screen_tap", mapOf("text" to parsed.text))
+    is ParsedDeviceCommand.ScreenType -> ActionRequest("screen_type", mapOf("text" to parsed.text))
+    ParsedDeviceCommand.ScreenBack -> ActionRequest("screen_back")
+    ParsedDeviceCommand.ScreenScroll -> ActionRequest("screen_scroll")
    } }
    val results = actionRegistry.executeSequence(requests)
    return LocalCommandResult(results.joinToString("\n") { result -> when (result) {
