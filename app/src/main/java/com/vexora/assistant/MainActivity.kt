@@ -215,6 +215,9 @@ class MainActivity : FragmentActivity() {
             }
         }
         handleCallback(intent)
+        if (intent?.getBooleanExtra(EXTRA_OPEN_LIVE_MEDIA, false) == true) {
+            if (session == null) screen = AppScreen.LOGIN else requestLiveMediaAccess()
+        }
     }
 
     override fun onStop() {
