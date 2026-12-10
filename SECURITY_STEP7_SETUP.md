@@ -4,6 +4,7 @@
 
 - AndroidX BiometricPrompt is used for a device biometric check.
 - Android 11+ allows Android's system prompt to fall back to the device PIN, pattern, or password.
+- Optional app lock can require biometric/device credential on app entry and after the app goes to the background.
 - Android 8–10 uses biometric prompt with a separate Android device-credential fallback.
 - Sensitive text commands that look like delete, payment, password, PIN, or security-setting actions require device authentication before they are forwarded.
 - Delete chat, delete memory, delete-all memories, delete reminder, and delete recording function calls are gated by device authentication.
@@ -13,6 +14,7 @@
 ## Important limitations — not implemented yet
 
 - The direct voice mode remains OFF. Android speech recognition transcribes speech; it does not verify the speaker's identity. Do not treat speech-to-text as voice authentication.
+- Until speaker verification is ready, voice-screen commands require a fingerprint/device-credential check each time. This is a temporary safe fallback, not the requested seamless direct mode.
 - No voice sample enrollment, on-device speaker matching, anti-spoof/liveness check, or voice-profile deletion screen is included yet.
 - No face recognition or blink/liveness flow is included. The selected unlock path for this stage is Android BiometricPrompt with device-credential fallback.
 - SMS and phone-call direct actions are not implemented in the existing command router. Therefore, the requested 3-second cancel window is not active.
@@ -35,13 +37,14 @@ These are candidate models only. Their license must be checked per model asset. 
 
 1. Enroll a fingerprint and set a phone PIN/pattern/password in Android Settings.
 2. Open VEXORA → Sidebar → Settings → Test Fingerprint / PIN.
-3. Confirm a registered fingerprint succeeds.
-4. On Android 11+, choose the device credential fallback and confirm the phone PIN succeeds.
-5. Cancel or fail the prompt; confirm the protected action does not proceed.
-6. Try deleting a chat, a memory, all memories, a reminder, and a recording; each must ask for device authentication.
-7. Try an ordinary non-destructive chat message; it should not ask for biometric authentication.
-8. Confirm VEXORA has not requested camera access for face recognition and has not uploaded any face or voice samples.
-9. Confirm direct voice mode is shown as OFF until real speaker verification and liveness checks are implemented.
+3. Turn App unlock protection ON, leave VEXORA, then reopen it; the app should return to its lock screen and request verification.
+4. Confirm a registered fingerprint succeeds.
+5. On Android 11+, choose the device credential fallback and confirm the phone PIN succeeds.
+6. Cancel or fail the prompt; confirm the protected action does not proceed.
+7. Try deleting a chat, a memory, all memories, a reminder, and a recording; each must ask for device authentication.
+8. Try an ordinary non-destructive typed chat message; it should not ask for biometric authentication. Voice-screen commands should ask for device verification until speaker recognition is integrated.
+9. Confirm VEXORA has not requested camera access for face recognition and has not uploaded any face or voice samples.
+10. Confirm direct voice mode is shown as OFF until real speaker verification and liveness checks are implemented.
 
 ## Build/test status
 
