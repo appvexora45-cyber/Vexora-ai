@@ -353,7 +353,7 @@ class MainActivity : FragmentActivity() {
 
     private fun isSensitiveFunctionReply(raw: String): Boolean {
         return raw.contains("delete_reminder") ||
-            (raw.contains("recording_action") && Regex("\\"action\\"\\s*:\\s*\\"delete\\"").containsMatchIn(raw))
+            (raw.contains("recording_action") && (raw.contains("\\\"action\\\":\\\"delete\\\"") || raw.contains("\\\"action\\\": \\\"delete\\\"")))
     }
 
     private fun executeFunctionReply(raw: String) {
