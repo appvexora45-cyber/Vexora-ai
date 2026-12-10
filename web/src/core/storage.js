@@ -1,6 +1,7 @@
 const DB_NAME = "vexora-universal";
 const STORE = "records";
 const FALLBACK_KEY = "vexora.records.v1";
+const SENSITIVE_VALUE = /(?:password|passcode|secret key|api key|otp|cvv|cvc)\\s*[:=]\\s*\\S+|\\b\\d{12,19}\\b/i;
 
 export function mergeRecords(local = [], remote = []) {
   const byId = new Map();
@@ -59,7 +60,7 @@ export class BrowserMemoryStore {
   }
   async saveNote(text) {
     const content = String(text ?? "").trim();
-    if (!content || content.length > 4000) return false;
+    if (!content || content.length > 4000 || SENSITIVE_VALUE.test(content)) return false;
     const id = this.env.crypto?.randomUUID?.() ?? `note-${Date.now()}-${Math.random().toString(16).slice(2)}`;
     return this.put({ id, kind: "note", content, updatedAt: Date.now(), deletedAt: null, synced: false });
   }
@@ -68,7 +69,7 @@ export class BrowserMemoryStore {
   }
   async saveMessage(role, content) {
     const clean = String(content ?? "").trim();
-    if (!clean || clean.length > 12000 || !["user", "assistant"].includes(role)) return false;
+    if (!clean || clean.length > 12000 || SENSITIVE_VALUE.test(clean) || !["user", "assistant"].includes(role)) return false;
     const id = this.env.crypto?.randomUUID?.() ?? `message-${Date.now()}-${Math.random().toString(16).slice(2)}`;
     return this.put({ id, kind: "message", role, content: clean, updatedAt: Date.now(), deletedAt: null, synced: false });
   }
