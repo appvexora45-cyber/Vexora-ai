@@ -34,7 +34,6 @@ class CommandRouter(context:Context) {
    isTorchOn(s)||isTorchOff(s)->android.Manifest.permission.CAMERA
    isRecorderStart(s) && android.os.Build.VERSION.SDK_INT>=33 && app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED -> android.Manifest.permission.POST_NOTIFICATIONS
    isRecorderStart(s)->android.Manifest.permission.RECORD_AUDIO
-   isReminderCreate(s) && !isReminderList(s) && android.os.Build.VERSION.SDK_INT>=33->android.Manifest.permission.POST_NOTIFICATIONS
    else->null
   }
  }
