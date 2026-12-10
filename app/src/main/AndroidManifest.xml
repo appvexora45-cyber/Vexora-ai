@@ -43,7 +43,6 @@
             android:name=".plugins.recorder.RecorderService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
-        <receiver android:name=".plugins.recorder.RecorderService" android:enabled="false" android:exported="false" />
         <receiver android:name=".plugins.reminder.ReminderReceiver" android:exported="false" />
         <receiver android:name=".plugins.reminder.ReminderBootReceiver" android:enabled="true" android:exported="true">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
