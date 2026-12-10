@@ -25,29 +25,32 @@ object MemorySafetyFilter {
 /** Deterministic ranked search over locally persisted short-term notes, preferences and visual observations. */
 object OfflineMemorySearch {
     fun search(entries: List<RecentCommand>, query: String, limit: Int = 8): List<RecentCommand> {
-        val stopWords = setOf("what", "do", "you", "remember", "about", "my", "me", "tell", "show", "find", "recall", "please", "i", "the", "a", "an", "is", "are", "was", "were", "did", "say", "said", "to", "for", "of", "and", "in", "on", "with", "have", "mujhe", "batao", "kya", "maine", "ko", "ka", "ki", "ke", "yaad")
-        val terms = query.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+"))
-            .filter { it.length > 1 && it !in stopWords }.distinct()
+        val stopWords: Set<String> = setOf("what", "do", "you", "remember", "about", "my", "me", "tell", "show", "find", "recall", "please", "i", "the", "a", "an", "is", "are", "was", "were", "did", "say", "said", "to", "for", "of", "and", "in", "on", "with", "have", "mujhe", "batao", "kya", "maine", "ko", "ka", "ki", "ke", "yaad")
+        val terms: List<String> = query.lowercase(Locale.ROOT)
+            .split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { term: String -> term.length > 1 && term !in stopWords }
+            .distinct()
         if (terms.isEmpty()) return emptyList()
-        return entries.asSequence()
-            .filterNot { MemorySafetyFilter.isSensitive(it.text) }
-            .map { entry ->
-                val content = entry.text.lowercase(Locale.ROOT)
-                val score = terms.sumOf { term ->
-                    when {
-                        content == term -> 5
-                        content.startsWith(term) -> 4
-                        Regex("(^|[^\\p{L}\\p{N}])" + Regex.escape(term) + "([^\\p{L}\\p{N}]|$)").containsMatchIn(content) -> 3
-                        content.contains(term) -> 1
-                        else -> 0
-                    }
+
+        val ranked: List<Triple<RecentCommand, Int, Long>> = entries.mapNotNull { entry: RecentCommand ->
+            if (MemorySafetyFilter.isSensitive(entry.text)) return@mapNotNull null
+            val content: String = entry.text.lowercase(Locale.ROOT)
+            val score: Int = terms.fold(0) { total: Int, term: String ->
+                val points: Int = when {
+                    content == term -> 5
+                    content.startsWith(term) -> 4
+                    Regex("(^|[^\\p{L}\\p{N}])" + Regex.escape(term) + "([^\\p{L}\\p{N}]|$)").containsMatchIn(content) -> 3
+                    content.contains(term) -> 1
+                    else -> 0
                 }
-                Triple(entry, score, entry.timestamp)
+                total + points
             }
-            .filter { it.second > 0 }
-            .sortedWith(compareByDescending<Triple<RecentCommand, Int, Long>> { it.second }.thenByDescending { it.third })
-            .take(limit.coerceIn(1, 50))
-            .map { it.first }.toList()
+            if (score > 0) Triple(entry, score, entry.timestamp) else null
+        }
+        return ranked.sortedWith(
+            compareByDescending<Triple<RecentCommand, Int, Long>> { item -> item.second }
+                .thenByDescending { item -> item.third }
+        ).take(limit.coerceIn(1, 50)).map { item -> item.first }
     }
 }
 
