@@ -25,7 +25,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-/** Consent-gated MediaProjection session. No frames leave the device in this implementation. */
+/** Consent-gated MediaProjection session. Frames are forwarded only to an active, user-started Gemini Live session. */
 class ScreenShareService : Service() {
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
@@ -41,7 +41,7 @@ class ScreenShareService : Service() {
         createNotificationChannel()
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_view).setContentTitle("VEXORA screen sharing")
-            .setContentText("Screen capture is active locally. Tap Stop to end.")
+            .setContentText("Sharing frames with active Gemini Live (when connected). Tap Stop to end.")
             .setOngoing(true).addAction(0, "Stop", android.app.PendingIntent.getService(this, 91, Intent(this, ScreenShareService::class.java).setAction(ACTION_STOP), android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE))
             .build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
