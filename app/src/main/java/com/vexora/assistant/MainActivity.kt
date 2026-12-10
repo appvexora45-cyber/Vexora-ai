@@ -539,7 +539,7 @@ class MainActivity : FragmentActivity() {
     private fun isSensitiveCommand(text: String): Boolean {
         val value = text.lowercase(java.util.Locale.ROOT)
         val deleteIntent = listOf("delete", "remove", "erase", "hatao", "mita do", "ختم", "حذف").any { value.contains(it) }
-        val securityIntent = listOf("password", "passcode", "pin", "security setting", "security settings", "payment", "pay ", "transfer money", "paise bhejo", "پیسے", "پاس ورڈ").any { value.contains(it) }
+        val securityIntent = listOf("password", "passcode", "pin", "security setting", "security settings", "payment", "pay ", "transfer money", "paise bhejo", "پیسے", "پاس ورڈ", "screen read", "read screen", "screen tap", "tap screen", "screen type", "type screen").any { value.contains(it) }
         return deleteIntent || securityIntent
     }
 
