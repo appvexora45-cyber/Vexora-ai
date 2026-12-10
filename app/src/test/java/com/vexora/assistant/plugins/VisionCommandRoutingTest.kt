@@ -34,6 +34,8 @@ class VisionCommandRoutingTest {
         assertEquals(ParsedDeviceCommand.VisionToVoice, CommandIntentParser.parse("narrate what you see"))
         assertEquals(ParsedDeviceCommand.TapLastFoundVisionElement, CommandIntentParser.parse("ab is par click karo"))
         assertEquals(ParsedDeviceCommand.CaptureVisionSnapshot, CommandIntentParser.parse("isay save kar lo"))
+        assertEquals(ParsedDeviceCommand.RememberVisionObservation(""), CommandIntentParser.parse("remember this visual note"))
+        assertEquals(ParsedDeviceCommand.RememberVisionObservation("the red car"), CommandIntentParser.parse("remember this visual note: the red car"))
         assertEquals(ParsedDeviceCommand.VisionToVideo("slow cinematic pan"), CommandIntentParser.parse("make a video from this with slow cinematic pan"))
     }
 }
