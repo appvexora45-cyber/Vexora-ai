@@ -1,5 +1,7 @@
 package com.vexora.assistant.core.plugin
 
+import java.util.concurrent.CancellationException
+
 /** One registry for phone plugins and future online connectors. */
 class PluginRegistry {
     private val plugins = LinkedHashMap<String, VexoraPlugin>()
@@ -32,4 +34,33 @@ class PluginRegistry {
 
     @Synchronized
     fun isRegistered(pluginId: String): Boolean = plugins.containsKey(pluginId)
+
+    /** Executes one tool without allowing an ordinary plugin exception to crash VEXORA. */
+    suspend fun executeSafely(
+        pluginId: String,
+        toolName: String,
+        arguments: Map<String, String>,
+        context: PluginExecutionContext
+    ): PluginResult {
+        val plugin = find(pluginId) ?: return PluginResult.Failure(
+            code = "PLUGIN_NOT_FOUND",
+            message = "Plugin register mein nahi mila: $pluginId"
+        )
+        if (plugin.tools.none { it.name == toolName }) {
+            return PluginResult.Failure(
+                code = "TOOL_NOT_FOUND",
+                message = "Plugin $pluginId mein tool nahi mila: $toolName"
+            )
+        }
+        return try {
+            plugin.execute(toolName, arguments, context)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            PluginResult.Failure(
+                code = "PLUGIN_EXECUTION_FAILED",
+                message = error.message ?: "Plugin execute nahi ho saka."
+            )
+        }
+    }
 }
