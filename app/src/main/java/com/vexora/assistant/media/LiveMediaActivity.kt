@@ -52,7 +52,7 @@ class LiveMediaActivity : FragmentActivity() {
                     putExtra(ScreenShareService.EXTRA_RESULT_DATA, result.data)
                 }
                 ContextCompat.startForegroundService(this, serviceIntent)
-                status.text = "Screen sharing active locally. Stop it from this screen or notification."
+                status.text = if (GeminiLiveFrameBridge.isConnected()) "Screen sharing active and forwarding frames to Gemini Live. Stop it from this screen or notification." else "Screen capture active. Start Gemini Live voice to forward frames; otherwise capture remains local."
             } else {
                 status.text = "Screen sharing consent cancelled."
             }
