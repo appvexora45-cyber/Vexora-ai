@@ -483,7 +483,7 @@ class MainActivity : FragmentActivity() {
     private fun isSensitiveFunctionReply(raw: String): Boolean {
         return raw.contains("delete_reminder") ||
             (raw.contains("recording_action") && raw.contains("delete")) ||
-            raw.contains("place_call") || raw.contains("dial_phone") || raw.contains("send_sms") || raw.contains("compose_sms") || raw.contains("call_contact") || raw.contains("read_screen") || raw.contains("tap_text") || raw.contains("type_text") || raw.contains("navigate_back") || raw.contains("scroll_forward") || raw.contains("open_system_settings")
+            raw.contains("place_call") || raw.contains("dial_phone") || raw.contains("send_sms") || raw.contains("compose_sms") || raw.contains("call_contact") || raw.contains("read_screen") || raw.contains("tap_text") || raw.contains("type_text") || raw.contains("navigate_back") || raw.contains("scroll_forward") || raw.contains("open_system_settings") || raw.contains("open_wifi_settings")
     }
 
     private fun executeFunctionReply(raw: String, skipPermissionCheck: Boolean = false) {
@@ -659,7 +659,7 @@ class MainActivity : FragmentActivity() {
     private fun isSensitiveCommand(text: String): Boolean {
         val value = text.lowercase(java.util.Locale.ROOT)
         val deleteIntent = listOf("delete", "remove", "erase", "hatao", "mita do", "ختم", "حذف").any { value.contains(it) }
-        val securityIntent = listOf("password", "passcode", "pin", "security setting", "security settings", "payment", "pay ", "transfer money", "paise bhejo", "پیسے", "پاس ورڈ", "screen read", "read screen", "screen tap", "tap screen", "screen type", "type screen", "screen back", "go back", "screen scroll", "scroll screen", "click this", "tap this", "tap it", "ab is par click karo", "is par click karo", "ab isay click karo", "camera kholo", "open live media", "screen sharing", "generate picture", "generate video").any { value.contains(it) }
+        val securityIntent = listOf("password", "passcode", "pin", "security setting", "security settings", "open settings", "settings kholo", "settings khol do", "open system settings", "open wifi settings", "payment", "pay ", "transfer money", "paise bhejo", "پیسے", "پاس ورڈ", "screen read", "read screen", "screen tap", "tap screen", "screen type", "type screen", "screen back", "go back", "screen scroll", "scroll screen", "click this", "tap this", "tap it", "ab is par click karo", "is par click karo", "ab isay click karo", "camera kholo", "open live media", "screen sharing", "generate picture", "generate video").any { value.contains(it) }
         val phoneIntent = value.startsWith("call ") || value.startsWith("phone ") || value.startsWith("number milao ")
         val sendIntent = value.startsWith("send sms ") || value.startsWith("send message ") || value.startsWith("send text ")
         return deleteIntent || securityIntent || phoneIntent || sendIntent
