@@ -764,6 +764,7 @@ class MainActivity : FragmentActivity() {
             }
             return
         }
+        }
         chatBusy = true
         chatError = null
         val existingChatId = selectedChatId
