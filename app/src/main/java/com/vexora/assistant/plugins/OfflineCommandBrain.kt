@@ -27,6 +27,7 @@ object OfflineCommandBrain {
                 is ParsedDeviceCommand.SetMood -> ActionRequest("set_mood", mapOf("mood" to command.mood))
                 ParsedDeviceCommand.TellJoke -> ActionRequest("tell_joke")
                 ParsedDeviceCommand.SuggestSong -> ActionRequest("suggest_song")
+                ParsedDeviceCommand.PlayLocalMusic -> ActionRequest("open_local_music")
                 ParsedDeviceCommand.OpenLiveMedia -> ActionRequest("open_live_media")
                 is ParsedDeviceCommand.AnalyzeVision -> ActionRequest("analyze_vision", mapOf("source" to command.source.orEmpty()))
                 ParsedDeviceCommand.ReadScreenText -> ActionRequest("read_screen_text")
