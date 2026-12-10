@@ -480,7 +480,7 @@ class MainActivity : FragmentActivity() {
     private fun isSensitiveFunctionReply(raw: String): Boolean {
         return raw.contains("delete_reminder") ||
             (raw.contains("recording_action") && raw.contains("delete")) ||
-            raw.contains("place_call") || raw.contains("send_sms") || raw.contains("call_contact") || raw.contains("read_screen") || raw.contains("tap_text") || raw.contains("type_text") || raw.contains("navigate_back") || raw.contains("scroll_forward")
+            raw.contains("place_call") || raw.contains("dial_phone") || raw.contains("send_sms") || raw.contains("compose_sms") || raw.contains("call_contact") || raw.contains("read_screen") || raw.contains("tap_text") || raw.contains("type_text") || raw.contains("navigate_back") || raw.contains("scroll_forward") || raw.contains("open_system_settings")
     }
 
     private fun executeFunctionReply(raw: String, skipPermissionCheck: Boolean = false) {
@@ -493,7 +493,10 @@ class MainActivity : FragmentActivity() {
                 if (authenticated) {
                     approvedFunctionReply = raw
                     executeFunctionReply(raw)
-                } else chatError = "Security verification nahi hui. Action cancel kar diya."
+                } else {
+                    chatError = "Security verification nahi hui. Action cancel kar diya."
+                    chatBusy = false
+                }
             }
             return
         }
@@ -525,6 +528,7 @@ class MainActivity : FragmentActivity() {
                     chatRepository.listMessages(auth.validSession(), chatId)
                 }
                 messages.clear(); messages.addAll(refreshed)
+                dualTts.speak(result.reply)
                 loadChats()
             } catch (e: Exception) {
                 chatError = e.message ?: "Device action ka result save nahi ho saka."
@@ -758,6 +762,10 @@ class MainActivity : FragmentActivity() {
                     auth.askGemini(active, history.map { it.role to it.content }, relevant)
                 }
                 if (geminiReply.startsWith("__VEXORA_FUNCTION__")) {
+                    if (!commandRouter.isVisionFunctionReply(geminiReply)) {
+                        executeFunctionReply(geminiReply)
+                        return@launch
+                    }
                     val permission = commandRouter.requiredPermissionForFunction(geminiReply)
                     if (permission != null && checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
                         pendingFunctionReply = geminiReply
