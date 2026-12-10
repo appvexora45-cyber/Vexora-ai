@@ -34,7 +34,7 @@ class SmsPlugin(context: Context) : VexoraPlugin {
     }
     fun send(number: String, message: String): PluginResult {
         val pair = validate(number, message) ?: return validationError(number)
-        if (ContextCompat.checkSelfPermission(app, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+        if (SmsPermissionPolicy.mode(ContextCompat.checkSelfPermission(app, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) == SmsMode.COMPOSER_FALLBACK) {
             return compose(pair.first, pair.second)
         }
         return try {
