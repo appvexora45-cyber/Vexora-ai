@@ -106,11 +106,12 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
  suspend fun executeVision(raw: String, authenticated: Boolean = false): String {
   val workflow = ScreenWorkflowParser.parse(raw)
   if (workflow != null) {
+   if (!registry.isEnabled("phone.accessibility")) return "Screen Automation plugin Plugins Hub mein disabled hai. Pehle enable karein."
    val service = VexoraAccessibilityService.current
     ?: return "Accessibility service enabled nahi hai. Android Settings > Accessibility mein VEXORA enable karein; Vivo par autostart aur background permission bhi allow karein."
    val engine = ScreenWorkflowEngine(ScreenStepRunner { step ->
     when (step.kind) {
-     ScreenStepKind.OPEN_APP -> when (val opened = appLauncher.open(step.target)) {
+     ScreenStepKind.OPEN_APP -> if (!registry.isEnabled("phone.app_launcher")) Result.failure(IllegalStateException("App Launcher plugin Plugins Hub mein disabled hai.")) else when (val opened = appLauncher.open(step.target)) {
       is PluginResult.Success -> Result.success(Unit)
       is PluginResult.Failure -> Result.failure(IllegalStateException(opened.message))
       is PluginResult.PermissionRequired -> Result.failure(IllegalStateException(opened.message))
