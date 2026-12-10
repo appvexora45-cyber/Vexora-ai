@@ -21,6 +21,7 @@ import com.vexora.assistant.core.theme.VexoraColors
 import com.vexora.assistant.core.theme.VexoraTheme
 import com.vexora.assistant.core.voice.WakeWordService
 import com.vexora.assistant.core.voice.DualTtsEngine
+import com.vexora.assistant.media.LiveMediaActivity
 import com.vexora.assistant.core.overlay.FloatingOrbService
 import com.vexora.assistant.plugins.CommandRouter
 import com.vexora.assistant.plugins.memory.MemoryPlugin
@@ -239,6 +240,8 @@ class MainActivity : FragmentActivity() {
             } else {
                 restoreSession()
             }
+        } else if (intent.getBooleanExtra(EXTRA_OPEN_LIVE_MEDIA, false)) {
+            if (session == null) screen = AppScreen.LOGIN else requestLiveMediaAccess()
         } else if (intent.getBooleanExtra(WakeWordService.EXTRA_OPEN_VOICE, false)) {
             pendingWidgetVoice = true
             if (screen == AppScreen.CHAT && session != null && (!securityPlugin.isAppLockEnabled() || appUnlocked)) {
@@ -630,10 +633,17 @@ class MainActivity : FragmentActivity() {
     private fun isSensitiveCommand(text: String): Boolean {
         val value = text.lowercase(java.util.Locale.ROOT)
         val deleteIntent = listOf("delete", "remove", "erase", "hatao", "mita do", "ختم", "حذف").any { value.contains(it) }
-        val securityIntent = listOf("password", "passcode", "pin", "security setting", "security settings", "payment", "pay ", "transfer money", "paise bhejo", "پیسے", "پاس ورڈ", "screen read", "read screen", "screen tap", "tap screen", "screen type", "type screen", "screen back", "go back", "screen scroll", "scroll screen").any { value.contains(it) }
+        val securityIntent = listOf("password", "passcode", "pin", "security setting", "security settings", "payment", "pay ", "transfer money", "paise bhejo", "پیسے", "پاس ورڈ", "screen read", "read screen", "screen tap", "tap screen", "screen type", "type screen", "screen back", "go back", "screen scroll", "scroll screen", "camera kholo", "open live media", "screen sharing", "generate picture", "generate video").any { value.contains(it) }
         val phoneIntent = value.startsWith("call ") || value.startsWith("phone ") || value.startsWith("number milao ")
         val sendIntent = value.startsWith("send sms ") || value.startsWith("send message ") || value.startsWith("send text ")
         return deleteIntent || securityIntent || phoneIntent || sendIntent
+    }
+
+    private fun requestLiveMediaAccess() {
+        securityPlugin.authenticate(this, title = "VEXORA live media access", subtitle = "Camera aur screen capture kholne se pehle fingerprint ya phone PIN confirm karein.") { authenticated ->
+            if (authenticated) startActivity(Intent(this, LiveMediaActivity::class.java))
+            else chatError = "Live media access cancel kar diya gaya."
+        }
     }
 
     private fun authenticateSensitiveAction(action: () -> Unit) {
@@ -776,5 +786,8 @@ class MainActivity : FragmentActivity() {
         super.onDestroy()
     }
 
-    companion object { private const val ORB_PERMISSION_REQUEST = 7082 }
+    companion object {
+        const val EXTRA_OPEN_LIVE_MEDIA = "vexora_open_live_media"
+        private const val ORB_PERMISSION_REQUEST = 7082
+    }
 }
