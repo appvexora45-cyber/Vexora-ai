@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
         wakeWordEnabled = backgroundPrefs.getBoolean("wake_word_enabled", false)
         floatingOrbEnabled = backgroundPrefs.getBoolean("floating_orb_enabled", false)
         recordingActive = getSharedPreferences("vexora_recorder_state", MODE_PRIVATE).getBoolean("recording_active", false)
-        if (wakeWordEnabled && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+        if (wakeWordEnabled && !recordingActive && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             startWakeWordService()
         }
         if (floatingOrbEnabled && Settings.canDrawOverlays(this)) startFloatingOrbService()
@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity() {
                             busy = chatBusy,
                             error = chatError,
                             onMenu = { screen = AppScreen.SIDEBAR; loadChats() },
-                            onVoice = { screen = AppScreen.VOICE },
+                            onVoice = { if (wakeWordEnabled) stopService(Intent(this, WakeWordService::class.java)); screen = AppScreen.VOICE },
                             onPlugins = { screen = AppScreen.PLUGINS },
                             onMemory = { screen = AppScreen.MEMORY },
                             onSend = ::sendMessage,
@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
                             onRenameChat = ::renameChat,
                             onDeleteChat = ::deleteChat
                         )
-                        AppScreen.VOICE -> VoiceScreen(onClose = { screen = AppScreen.CHAT }, onCommand = { command -> screen = AppScreen.CHAT; sendMessage(command) })
+                        AppScreen.VOICE -> VoiceScreen(onClose = { screen = AppScreen.CHAT; if (wakeWordEnabled && !recordingActive) startWakeWordService() }, onCommand = { command -> screen = AppScreen.CHAT; if (wakeWordEnabled && !recordingActive) startWakeWordService(); sendMessage(command) })
                         AppScreen.PLUGINS -> PluginsHubScreen { screen = AppScreen.CHAT }
                         AppScreen.MEMORY -> MemoryScreen { screen = AppScreen.CHAT }
                         AppScreen.SETTINGS -> SettingsScreen(
@@ -325,9 +325,10 @@ class MainActivity : ComponentActivity() {
 
 
     private fun executeFunctionReply(raw: String) {
+        if (raw.contains("start_recording") && wakeWordEnabled) stopService(Intent(this, WakeWordService::class.java))
         val result = commandRouter.executeFunctionReply(raw)
         if (raw.contains("start_recording")) recordingActive = true
-        if (raw.contains("stop_recording")) recordingActive = false
+        if (raw.contains("stop_recording")) { recordingActive = false; if (wakeWordEnabled) startWakeWordService() }
         val chatId = selectedChatId
         if (result == null || chatId == null) {
             chatError = "Gemini device action execute nahi ho saka."
@@ -360,10 +361,13 @@ class MainActivity : ComponentActivity() {
             chatError = "Command chalane ke liye permission maangi ja rahi hai."
             return
         }
+        val startsRecording = text.contains("recording shuru", true) || text.contains("start recording", true) || text.contains("record karo", true) || text.contains("ریکارڈنگ شروع")
+        val stopsRecording = text.contains("recording band", true) || text.contains("stop recording", true) || text.contains("ریکارڈنگ بند")
+        if (startsRecording && wakeWordEnabled) stopService(Intent(this, WakeWordService::class.java))
         val localCommand = commandRouter.execute(text)
         if (localCommand != null) {
-            if (text.contains("recording shuru", true) || text.contains("start recording", true) || text.contains("record karo", true) || text.contains("ریکارڈنگ شروع")) recordingActive = true
-            if (text.contains("recording band", true) || text.contains("stop recording", true) || text.contains("ریکارڈنگ بند")) recordingActive = false
+            if (startsRecording) recordingActive = true
+            if (stopsRecording) { recordingActive = false; if (wakeWordEnabled) startWakeWordService() }
             chatBusy = true
             chatError = null
             lifecycleScope.launch {
