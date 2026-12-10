@@ -126,9 +126,11 @@ class MemoryRepository(private val dao: MemoryDao) {
     private fun resolveDateRange(query: String): Pair<Long, Long>? {
         val q = query.lowercase(Locale.ROOT)
         val today = LocalDate.now()
-        val date = when {
+        val explicitDate = Regex("""\\b(\\d{4}-\\d{2}-\\d{2})\\b""").find(q)?.groupValues?.get(1)
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val date = explicitDate ?: when {
             q.contains("yesterday") || q.contains("kal") -> today.minusDays(1)
-            q.contains("pichle juma") || q.contains("last friday") || q.contains("pichlay jummay") -> {
+            q.contains("pichle juma") || q.contains("pichle jumma") || q.contains("last friday") || q.contains("pichlay jummay") -> {
                 val daysBack = ((today.dayOfWeek.value - DayOfWeek.FRIDAY.value + 7) % 7).let { if (it == 0) 7 else it }
                 today.minusDays(daysBack.toLong())
             }
