@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "VEXORA"
-include(":app", ":core:plugin-api", ":plugins:torch", ":plugins:security")
+include(":app", ":core:plugin-api", ":plugins:torch", ":plugins:security", ":plugins:device-actions")
