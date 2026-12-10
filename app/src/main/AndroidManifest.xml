@@ -43,6 +43,11 @@
             </intent-filter>
         </activity>
 
+        <service android:name=".core.automation.VexoraAccessibilityService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/vexora_accessibility_service" />
+        </service>
+
         <service
             android:name=".core.voice.WakeWordService"
             android:exported="false"
