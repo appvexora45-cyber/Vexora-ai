@@ -29,12 +29,72 @@ class CommandRouter(context:Context) {
 
  fun requiredPermission(text:String):String? {
   val s=norm(text)
+  if(pending!=null && s in listOf("yes","haan","han","ji haan","confirm","theek hai","set kar do","kar do","جی ہاں","ہاں") && android.os.Build.VERSION.SDK_INT>=33) return android.Manifest.permission.POST_NOTIFICATIONS
   return when {
    isTorchOn(s)||isTorchOff(s)->android.Manifest.permission.CAMERA
    isRecorderStart(s)->android.Manifest.permission.RECORD_AUDIO
    isReminderCreate(s)&&android.os.Build.VERSION.SDK_INT>=33->android.Manifest.permission.POST_NOTIFICATIONS
    else->null
   }
+ }
+
+
+ fun requiredPermissionForFunction(raw:String):String? {
+  val call=parseFunction(raw) ?: return null
+  return when(call.first) {
+   "set_torch" -> android.Manifest.permission.CAMERA
+   "start_recording" -> android.Manifest.permission.RECORD_AUDIO
+   else -> null
+  }
+ }
+
+ fun executeFunctionReply(raw:String):LocalCommandResult? {
+  val call=parseFunction(raw) ?: return null
+  val (name,args)=call
+  return when(name) {
+   "set_torch" -> LocalCommandResult(torch.setEnabled(args.optBoolean("enabled",false)))
+   "start_recording" -> LocalCommandResult(recorder.start())
+   "stop_recording" -> LocalCommandResult(recorder.stop())
+   "create_reminder" -> {
+    val title=args.optString("title").ifBlank { "Aap ka reminder" }
+    val delay=args.optLong("delay_minutes",0L)
+    val at=if(delay>0) System.currentTimeMillis()+delay*60_000L else parseLocalDateTime(args.optString("scheduled_at_local"))
+    if(at==null) LocalCommandResult("Reminder ka waqt saaf nahi hua. Kitne minute baad ya kis tareekh aur baje?")
+    else { pending=PendingReminder(title,at); LocalCommandResult("Set karne se pehle confirm karein: "+title+", "+format(at)+". Kya ye waqt theek hai?") }
+   }
+   "list_reminders" -> LocalCommandResult(formatReminders())
+   "delete_reminder" -> {
+    val item=reminder.all().getOrNull(args.optInt("number",0)-1)
+    LocalCommandResult(if(item!=null && reminder.delete(item.id)) "Reminder delete kar diya: "+item.title+"." else "Is number ka reminder nahi mila.")
+   }
+   "list_recordings" -> LocalCommandResult("Saved recordings:\\n"+recorder.formattedList())
+   "recording_action" -> {
+    val n=args.optInt("number",0)
+    when(args.optString("action")) {
+     "play" -> LocalCommandResult(recorder.play(n))
+     "share" -> LocalCommandResult(recorder.share(n))
+     "delete" -> LocalCommandResult(recorder.delete(n))
+     "rename" -> LocalCommandResult(recorder.rename(n,args.optString("new_name")))
+     else -> LocalCommandResult("Recording action samajh nahi aaya.")
+    }
+   }
+   else -> null
+  }
+ }
+
+ private fun parseFunction(raw:String):Pair<String,org.json.JSONObject>? {
+  val prefix="__VEXORA_FUNCTION__"
+  if(!raw.startsWith(prefix)) return null
+  return runCatching {
+   val obj=org.json.JSONObject(raw.removePrefix(prefix))
+   obj.getString("name") to (obj.optJSONObject("args") ?: org.json.JSONObject())
+  }.getOrNull()
+ }
+
+ private fun parseLocalDateTime(value:String):Long? {
+  if(value.isBlank()) return null
+  return runCatching { java.time.LocalDateTime.parse(value).atZone(zone).toInstant().toEpochMilli() }
+   .recoverCatching { java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli() }.getOrNull()
  }
 
  fun execute(raw:String):LocalCommandResult? {
