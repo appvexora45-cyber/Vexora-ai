@@ -38,6 +38,7 @@ private enum class AppScreen { SPLASH, LOGIN, CHAT, SIDEBAR, VOICE, PLUGINS, MEM
 class MainActivity : FragmentActivity() {
     private val securityPlugin by lazy { SecurityPlugin(applicationContext) }
     private var secureCommandApproved = false
+    private var appUnlocked = false
     private var approvedFunctionReply: String? = null
     private lateinit var auth: SupabaseClient
     private val chats = mutableStateListOf<ChatSummary>()
@@ -108,8 +109,14 @@ class MainActivity : FragmentActivity() {
                     }
                     when (screen) {
                         AppScreen.SPLASH -> SplashScreen {
-                            if (session == null) screen = AppScreen.LOGIN
-                            else restoreSession()
+                            val continueIntoApp = {
+                                appUnlocked = true
+                                if (session == null) screen = AppScreen.LOGIN
+                                else restoreSession()
+                            }
+                            if (securityPlugin.isAppLockEnabled() && !appUnlocked) {
+                                authenticateSensitiveAction { continueIntoApp() }
+                            } else continueIntoApp()
                         }
                         AppScreen.LOGIN -> LoginScreen(
                             error = authError,
@@ -165,6 +172,14 @@ class MainActivity : FragmentActivity() {
             }
         }
         handleCallback(intent)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (securityPlugin.isAppLockEnabled() && screen != AppScreen.LOGIN) {
+            appUnlocked = false
+            screen = AppScreen.SPLASH
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -285,6 +300,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun logout() {
+        appUnlocked = false
         stopService(Intent(this, WakeWordService::class.java))
         stopService(Intent(this, FloatingOrbService::class.java))
         wakeWordEnabled = false
