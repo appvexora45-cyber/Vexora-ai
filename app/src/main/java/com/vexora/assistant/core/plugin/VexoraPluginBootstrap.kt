@@ -26,5 +26,6 @@ object VexoraPluginBootstrap {
         register(AssistantPresencePlugin(app))
         register(PersonaPlugin())
         register(CreativeMediaPlugin())
+        register(VisionPlugin(app))
     }
 }
