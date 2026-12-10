@@ -55,7 +55,8 @@ class LiveMediaActivity : FragmentActivity() {
         previewView = PreviewView(this).apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f) }
         root.addView(status)
         root.addView(previewView)
-        root.addView(Button(this).apply { text = "Start Gemini Live AI Voice"; setOnClickListener { startActivity(Intent(this@LiveMediaActivity, LiveVoiceActivity::class.java)) } })\n        root.addView(Button(this).apply { text = "Start / switch camera"; setOnClickListener {
+        root.addView(Button(this).apply { text = "Start Gemini Live AI Voice"; setOnClickListener { startActivity(Intent(this@LiveMediaActivity, LiveVoiceActivity::class.java)) } })
+        root.addView(Button(this).apply { text = "Start / switch camera"; setOnClickListener {
             frontCamera = !frontCamera
             if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) bindCamera()
             else cameraPermission.launch(Manifest.permission.CAMERA)
