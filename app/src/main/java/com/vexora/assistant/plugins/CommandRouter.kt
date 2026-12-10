@@ -1,6 +1,9 @@
 package com.vexora.assistant.plugins
 
 import android.content.Context
+import android.content.Intent
+import com.vexora.assistant.media.LiveMediaActivity
+import com.vexora.assistant.plugins.persona.PersonaPlugin
 import com.vexora.assistant.plugins.reminder.ReminderPlugin
 import com.vexora.assistant.plugins.recorder.RecorderPlugin
 import com.vexora.assistant.plugins.torch.TorchPlugin
@@ -30,6 +33,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
  private val smsPlugin = registry.find("phone.sms") as? SmsPlugin ?: SmsPlugin(app)
  private val appLauncher = registry.find("phone.app_launcher") as? AppLauncherPlugin ?: AppLauncherPlugin(app)
  private val accessibility = registry.find("phone.accessibility") as? AccessibilityAutomationPlugin ?: AccessibilityAutomationPlugin()
+ private val persona = registry.find("assistant.persona") as? PersonaPlugin
  private var pending:PendingReminder?=null
  private var incompleteTitle:String?=null
  private val actionRegistry = UniversalActionRegistry()
@@ -54,8 +58,19 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   actionRegistry.register("screen_type") { p -> actionOutcome("phone.accessibility") { accessibility.perform("type_text", p) } }
   actionRegistry.register("screen_back") { _ -> actionOutcome("phone.accessibility") { accessibility.perform("navigate_back", emptyMap()) } }
   actionRegistry.register("screen_scroll") { _ -> actionOutcome("phone.accessibility") { accessibility.perform("scroll_forward", emptyMap()) } }
+  actionRegistry.register("set_mood") { p -> personaOutcome("set_mood", p) }
+  actionRegistry.register("tell_joke") { _ -> personaOutcome("tell_joke", emptyMap()) }
+  actionRegistry.register("suggest_song") { _ -> personaOutcome("suggest_song", emptyMap()) }
+  actionRegistry.register("open_live_media") { _ ->
+   if (!registry.isEnabled("phone.assistant_presence")) ActionOutcome.Failure("Assistant Presence plugin disabled hai.")
+   else runCatching { app.startActivity(Intent(app, LiveMediaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); ActionOutcome.Success("Live media controls khol diye. Camera/screen sharing ke liye consent zaroori hai.") }.getOrElse { ActionOutcome.Failure("Live media screen open nahi hui.") }
+  }
  }
 
+ private fun personaOutcome(tool: String, args: Map<String, String>): ActionOutcome {
+  if (!registry.isEnabled("assistant.persona")) return ActionOutcome.Failure("Mood & Persona plugin disabled hai.")
+  return persona?.executeLocal(tool, args)?.let { ActionOutcome.Success(it) } ?: ActionOutcome.Failure("Persona command samajh nahi aayi.")
+ }
  private fun actionMessage(pluginId: String, action: () -> String): ActionOutcome {
   if (!registry.isEnabled(pluginId)) return ActionOutcome.Failure("Yeh plugin Plugins Hub mein disabled hai. Pehle enable karein.")
   return ActionOutcome.Success(action())
@@ -215,6 +230,10 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
     ParsedDeviceCommand.ScreenScroll -> ActionRequest("screen_scroll")
     ParsedDeviceCommand.WifiSettings -> ActionRequest("open_wifi_settings")
     ParsedDeviceCommand.SystemSettings -> ActionRequest("open_system_settings")
+    is ParsedDeviceCommand.SetMood -> ActionRequest("set_mood", mapOf("mood" to parsed.mood))
+    ParsedDeviceCommand.TellJoke -> ActionRequest("tell_joke")
+    ParsedDeviceCommand.SuggestSong -> ActionRequest("suggest_song")
+    ParsedDeviceCommand.OpenLiveMedia -> ActionRequest("open_live_media")
    } }
    val results = actionRegistry.executeSequence(requests)
    return LocalCommandResult(results.joinToString("\n") { result -> when (result) {
