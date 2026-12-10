@@ -41,7 +41,7 @@ fun ChatScreen(
     var input by remember { mutableStateOf("") }
     val suggestions=listOf("Explain something","Plan my day","Write a message","Explore ideas")
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    Column(Modifier.widthIn(max=900.dp).fillMaxSize().align(Alignment.TopCenter).padding(horizontal=16.dp)) {
+    Column(Modifier.widthIn(max=minOf(maxWidth, 900.dp)).fillMaxSize().align(Alignment.TopCenter).padding(horizontal=16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
             IconButton(onClick=onMenu){Icon(Icons.Default.Menu,"Open menu",tint=VexoraColors.TextPrimary)}
             Column(Modifier.weight(1f)){Text("VEXORA",color=VexoraColors.Cyan,fontWeight=FontWeight.Bold,fontSize=19.sp,letterSpacing=2.sp);Text(email,color=VexoraColors.TextSecondary,fontSize=9.sp);Text(if(connectivityMode=="ONLINE") "● ONLINE" else "● OFFLINE FALLBACK",color=if(connectivityMode=="ONLINE") VexoraColors.Cyan else VexoraColors.Blue,fontSize=9.sp,fontWeight=FontWeight.SemiBold)}
