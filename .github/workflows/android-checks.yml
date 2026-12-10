@@ -29,5 +29,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - name: Compile, run unit tests, and lint
-        run: gradle --no-daemon :core:plugin-api:testDebugUnitTest :app:testDebugUnitTest :plugins:security:testDebugUnitTest :plugins:phone_call:testDebugUnitTest :plugins:sms:testDebugUnitTest :plugins:app_launcher:testDebugUnitTest :plugins:accessibility:testDebugUnitTest :plugins:device-actions:lintDebug :plugins:phone_call:lintDebug :plugins:sms:lintDebug :plugins:app_launcher:lintDebug :plugins:accessibility:lintDebug :app:lintDebug :plugins:security:lintDebug
+      - name: Run all Android unit tests
+        run: gradle --no-daemon :core:plugin-api:testDebugUnitTest :app:testDebugUnitTest :plugins:torch:testDebugUnitTest :plugins:security:testDebugUnitTest :plugins:device-actions:testDebugUnitTest :plugins:phone_call:testDebugUnitTest :plugins:sms:testDebugUnitTest :plugins:app_launcher:testDebugUnitTest :plugins:accessibility:testDebugUnitTest
+      - name: Run Android lint
+        run: gradle --no-daemon :app:lintDebug :plugins:torch:lintDebug :plugins:security:lintDebug :plugins:device-actions:lintDebug :plugins:phone_call:lintDebug :plugins:sms:lintDebug :plugins:app_launcher:lintDebug :plugins:accessibility:lintDebug
+      - name: Assemble debug APK
+        run: gradle --no-daemon :app:assembleDebug
