@@ -32,7 +32,7 @@ test("command parser and dispatcher route explicit mood, joke and help commands"
   const persona = new MoodPersonaEngine();
   assert.deepEqual(parseCommand("set mood to calm"), { type: "set_mood", mood: "CALM" });
   assert.match(dispatchCommand(parseCommand("tell me a joke"), persona), /chai|Wi-Fi|Programmer/);
-  assert.match(dispatchCommand(parseCommand("help"), persona), /native Android/);
+  assert.match(dispatchCommand(parseCommand("help"), persona), /Native Android/);
 });
 
 test("sync merge uses latest update and preserves independent records", () => {
