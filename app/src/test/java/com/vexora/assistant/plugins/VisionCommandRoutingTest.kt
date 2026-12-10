@@ -12,10 +12,19 @@ class VisionCommandRoutingTest {
         assertEquals(ParsedDeviceCommand.ReadScreenText, CommandIntentParser.parse("yeh kya likha hai"))
         assertEquals(ParsedDeviceCommand.FindOnScreen("Continue"), CommandIntentParser.parse("find on screen Continue"))
     }
+    @Test fun routesVisionIntentsToPluginToolsAndMediaHandoffs() {
+        assertEquals("analyze_vision", VisionCommandRoutes.from(ParsedDeviceCommand.AnalyzeVision)?.toolName)
+        assertEquals(mapOf("query" to "Continue"), VisionCommandRoutes.from(ParsedDeviceCommand.FindOnScreen("Continue"))?.arguments)
+        assertEquals("vision_to_picture", VisionCommandRoutes.from(ParsedDeviceCommand.VisionToPicture("oil painting"))?.toolName)
+        assertEquals("vision_to_voice", VisionCommandRoutes.from(ParsedDeviceCommand.VisionToVoice)?.toolName)
+        assertEquals("vision_to_video", VisionCommandRoutes.from(ParsedDeviceCommand.VisionToVideo("slow pan"))?.toolName)
+    }
     @Test fun parsesSnapshotAndMediaHandoffCommands() {
         assertEquals(ParsedDeviceCommand.CaptureVisionSnapshot, CommandIntentParser.parse("capture vision snapshot"))
         assertEquals(ParsedDeviceCommand.VisionToPicture("cyberpunk style"), CommandIntentParser.parse("remix this as cyberpunk style"))
         assertEquals(ParsedDeviceCommand.VisionToVoice, CommandIntentParser.parse("narrate what you see"))
+        assertEquals(ParsedDeviceCommand.TapLastFoundVisionElement, CommandIntentParser.parse("ab is par click karo"))
+        assertEquals(ParsedDeviceCommand.CaptureVisionSnapshot, CommandIntentParser.parse("isay save kar lo"))
         assertEquals(ParsedDeviceCommand.VisionToVideo("slow cinematic pan"), CommandIntentParser.parse("make a video from this with slow cinematic pan"))
     }
 }
