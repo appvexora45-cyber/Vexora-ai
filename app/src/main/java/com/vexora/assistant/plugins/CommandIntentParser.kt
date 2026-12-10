@@ -18,7 +18,7 @@ sealed interface ParsedDeviceCommand {
 /** Deterministic parser for local device actions; AI tool calls use the same tool names. */
 object CommandIntentParser {
     fun parseSequence(raw: String): List<ParsedDeviceCommand>? {
-        val parts = raw.trim().split(Regex("(?i)\\\\s+(?:and then|then|phir|uske baad)\\\\s+"))
+        val parts = raw.trim().split(Regex("(?i)\\s+(?:and then|then|phir|uske baad)\\s+"))
         if (parts.isEmpty()) return null
         return parts.map { parse(it) ?: return null }
     }
@@ -31,13 +31,13 @@ object CommandIntentParser {
             .find(input)?.let { return ParsedDeviceCommand.CallContact(it.groupValues[1].trim()) }
         Regex("^(?:sms|text|message)\\s+(?:to\\s+)?([+0-9() .-]{3,32})\\s+(?:message\\s+)?(.+)$", RegexOption.IGNORE_CASE)
             .find(input)?.let { return ParsedDeviceCommand.ComposeSms(it.groupValues[1].trim(), it.groupValues[2].trim()) }
+        if (input.lowercase() in setOf("open wifi settings", "open wi-fi settings", "wifi settings kholo", "wi-fi settings kholo")) return ParsedDeviceCommand.WifiSettings
+        if (input.lowercase() in setOf("open settings", "settings kholo", "settings khol do")) return ParsedDeviceCommand.SystemSettings
         Regex("^open\\s+(.+)$", RegexOption.IGNORE_CASE).find(input)?.let {
             val target = it.groupValues[1].trim()
             if (target.isNotBlank() && !target.startsWith("recording ", true) && !target.startsWith("audio ", true))
                 return ParsedDeviceCommand.OpenApp(target)
         }
-        if (input.lowercase() in setOf("open wifi settings", "open wi-fi settings", "wifi settings kholo", "wi-fi settings kholo")) return ParsedDeviceCommand.WifiSettings
-        if (input.lowercase() in setOf("open settings", "settings kholo", "settings khol do")) return ParsedDeviceCommand.SystemSettings
         if (input.equals("screen read", true) || input.equals("read screen", true)) return ParsedDeviceCommand.ScreenRead
         Regex("^(?:screen\\s+tap|tap screen)\\s+(.+)$", RegexOption.IGNORE_CASE).find(input)?.let { return ParsedDeviceCommand.ScreenTap(it.groupValues[1].trim()) }
         Regex("^(?:screen\\s+type|type screen)\\s+(.+)$", RegexOption.IGNORE_CASE).find(input)?.let { return ParsedDeviceCommand.ScreenType(it.groupValues[1]) }
