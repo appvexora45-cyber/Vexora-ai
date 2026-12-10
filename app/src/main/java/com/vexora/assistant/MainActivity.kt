@@ -54,7 +54,7 @@ class MainActivity : FragmentActivity() {
     private val memoryPlugin by lazy { MemoryPlugin(applicationContext) }
     private val memoryEntries = mutableStateListOf<MemoryItem>()
     private var memoryQuery by mutableStateOf("")
-    private val commandRouter by lazy { CommandRouter(applicationContext) }
+    private val commandRouter by lazy { CommandRouter(applicationContext, (application as VexoraApplication).pluginRegistry) }
     private var pendingDeviceCommand: String? = null
     private var pendingFunctionReply: String? = null
     private val devicePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -373,7 +373,8 @@ class MainActivity : FragmentActivity() {
 
     private fun isSensitiveFunctionReply(raw: String): Boolean {
         return raw.contains("delete_reminder") ||
-            (raw.contains("recording_action") && raw.contains("delete"))
+            (raw.contains("recording_action") && raw.contains("delete")) ||
+            raw.contains("place_call") || raw.contains("send_sms") || raw.contains("call_contact")
     }
 
     private fun executeFunctionReply(raw: String) {
