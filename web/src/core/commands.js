@@ -4,7 +4,7 @@ export function parseCommand(input) {
   const mood = raw.match(/^(?:set\s+)?mood\s+(?:to\s+)?(jarvis|calm|empathetic|playful|entertainment)$/i);
   if (mood) return { type: "set_mood", mood: mood[1].toUpperCase() };
   if (/^(tell me a joke|joke|funny|mazak|mazaq)$/i.test(raw)) return { type: "joke" };
-  if (/^(suggest music|suggest a song|music suggestion|song suggestion)$/i.test(raw)) return { type: "music" };
+  if (/^(?:suggest|recommend)(?:\\s+me)?\\s+(?:some\\s+)?(?:music|songs?)(?:\\b.*)?$|^(music|song) suggestion$/i.test(raw)) return { type: "music" };
   if (/^(help|what can you do)$/i.test(raw)) return { type: "help" };
   return { type: "chat", text: raw };
 }
