@@ -12,6 +12,7 @@ import java.net.URL
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.TimeZone
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -101,10 +102,12 @@ class SupabaseClient(private val context: Context) {
         }
         val response = requestAbsolute(
             URL(SupabaseConfig.CHAT_FUNCTION),
-            JSONObject().put("messages", array).toString(),
+            JSONObject().put("messages", array).put("timezone", TimeZone.getDefault().id).toString(),
             session.accessToken,
             "POST"
         )
+        val functionCall = response.optJSONObject("function_call")
+        if (functionCall != null) return "__VEXORA_FUNCTION__" + functionCall.toString()
         return response.optString("reply").takeIf { it.isNotBlank() }
             ?: throw IllegalStateException(response.optString("error").ifBlank { "VEXORA jawab nahi de saka. Dobara koshish karein." })
     }
