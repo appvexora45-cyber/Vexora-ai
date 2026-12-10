@@ -36,23 +36,23 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
  private val zone=ZoneId.systemDefault()
 
  init {
-  actionRegistry.register("dial_phone") { p -> actionOutcome("phone.calls", phoneCalls.dial(p["number"].orEmpty())) }
-  actionRegistry.register("call_contact") { p -> actionOutcome("phone.calls", phoneCalls.callContact(p["name"].orEmpty())) }
-  actionRegistry.register("compose_sms") { p -> actionOutcome("phone.sms", smsPlugin.compose(p["number"].orEmpty(), p["message"].orEmpty())) }
-  actionRegistry.register("open_app") { p -> actionOutcome("phone.app_launcher", appLauncher.open(p["app"].orEmpty())) }
-  actionRegistry.register("list_apps") { _ -> actionOutcome("phone.app_launcher", appLauncher.list()) }
-  actionRegistry.register("open_wifi_settings") { _ -> actionOutcome("phone.app_launcher", appLauncher.openSettings(true)) }
-  actionRegistry.register("open_system_settings") { _ -> actionOutcome("phone.app_launcher", appLauncher.openSettings(false)) }
-  actionRegistry.register("screen_read") { _ -> actionOutcome("phone.accessibility", accessibility.perform("read_screen", emptyMap())) }
-  actionRegistry.register("screen_tap") { p -> actionOutcome("phone.accessibility", accessibility.perform("tap_text", p)) }
-  actionRegistry.register("screen_type") { p -> actionOutcome("phone.accessibility", accessibility.perform("type_text", p)) }
-  actionRegistry.register("screen_back") { _ -> actionOutcome("phone.accessibility", accessibility.perform("navigate_back", emptyMap())) }
-  actionRegistry.register("screen_scroll") { _ -> actionOutcome("phone.accessibility", accessibility.perform("scroll_forward", emptyMap())) }
+  actionRegistry.register("dial_phone") { p -> actionOutcome("phone.calls") { phoneCalls.dial(p["number"].orEmpty()) } }
+  actionRegistry.register("call_contact") { p -> actionOutcome("phone.calls") { phoneCalls.callContact(p["name"].orEmpty()) } }
+  actionRegistry.register("compose_sms") { p -> actionOutcome("phone.sms") { smsPlugin.compose(p["number"].orEmpty(), p["message"].orEmpty()) } }
+  actionRegistry.register("open_app") { p -> actionOutcome("phone.app_launcher") { appLauncher.open(p["app"].orEmpty()) } }
+  actionRegistry.register("list_apps") { _ -> actionOutcome("phone.app_launcher") { appLauncher.list() } }
+  actionRegistry.register("open_wifi_settings") { _ -> actionOutcome("phone.app_launcher") { appLauncher.openSettings(true) } }
+  actionRegistry.register("open_system_settings") { _ -> actionOutcome("phone.app_launcher") { appLauncher.openSettings(false) } }
+  actionRegistry.register("screen_read") { _ -> actionOutcome("phone.accessibility") { accessibility.perform("read_screen", emptyMap()) } }
+  actionRegistry.register("screen_tap") { p -> actionOutcome("phone.accessibility") { accessibility.perform("tap_text", p) } }
+  actionRegistry.register("screen_type") { p -> actionOutcome("phone.accessibility") { accessibility.perform("type_text", p) } }
+  actionRegistry.register("screen_back") { _ -> actionOutcome("phone.accessibility") { accessibility.perform("navigate_back", emptyMap()) } }
+  actionRegistry.register("screen_scroll") { _ -> actionOutcome("phone.accessibility") { accessibility.perform("scroll_forward", emptyMap()) } }
  }
 
- private fun actionOutcome(pluginId: String, result: PluginResult): ActionOutcome {
+ private fun actionOutcome(pluginId: String, action: () -> PluginResult): ActionOutcome {
   if (!registry.isEnabled(pluginId)) return ActionOutcome.Failure("Yeh plugin Plugins Hub mein disabled hai. Pehle enable karein.")
-  return when (result) {
+  return when (val result = action()) {
    is PluginResult.Success -> ActionOutcome.Success(result.message)
    is PluginResult.Failure -> ActionOutcome.Failure(result.message)
    is PluginResult.PermissionRequired -> ActionOutcome.Failure(result.message)
