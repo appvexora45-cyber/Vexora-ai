@@ -29,6 +29,8 @@ import java.io.File
 class VisionPlugin(private val context: Context) : VexoraPlugin {
     private val app = context.applicationContext
     private val memory by lazy { CommandMemoryBrain(app) }
+    @Volatile private var lastFoundText: String? = null
+    fun lastFoundElementText(): String? = lastFoundText
 
     override val id = "assistant.vision"
     override val name = "Live Vision"
@@ -66,8 +68,9 @@ class VisionPlugin(private val context: Context) : VexoraPlugin {
                         val query = arguments["query"].orEmpty().trim()
                         if (query.isBlank()) return@withContext PluginResult.Failure("EMPTY_QUERY", "Screen par dhoondhne ke liye text dein.")
                         val match = recognize(frame.bytes).firstOrNull { it.text.contains(query, ignoreCase = true) }
-                        if (match == null) PluginResult.Success("Latest frame mein '$query' nahi mila.", mapOf("found" to "false"))
+                        if (match == null) { lastFoundText = null; PluginResult.Success("Latest frame mein '$query' nahi mila.", mapOf("found" to "false")) }
                         else {
+                            lastFoundText = query
                             val bounds = match.boundingBox ?: Rect()
                             PluginResult.Success("Mila: ${match.text}. Agar is element par action chahiye to 'screen tap $query' kahein; security approval zaroori ho sakti hai.", mapOf(
                                 "found" to "true", "text" to match.text,
