@@ -91,9 +91,17 @@ class VisionPlugin(private val context: Context) : VexoraPlugin {
                     }
                     "analyze_vision" -> {
                         val ocr = extractText(frame.bytes)
+                        val mood = arguments["mood"].orEmpty().ifBlank { "JARVIS" }
+                        val tone = when (mood.uppercase()) {
+                            "CALM" -> "Use calm, reassuring language."
+                            "EMPATHETIC" -> "Use empathetic and supportive language."
+                            "PLAYFUL" -> "Use light playful wording without distracting from accuracy."
+                            "ENTERTAINMENT" -> "Use engaging, lively wording."
+                            else -> "Use precise JARVIS-style action clarity."
+                        }
                         val response = SupabaseClient(app).requestMedia(
                             JSONObject().put("action", "analyze_image")
-                                .put("prompt", "Describe visible objects, surroundings and relevant UI elements. Read important text, explain what is happening, and never infer hidden/private facts. If this is a screen, identify visible buttons or labels but do not click anything. Reply concisely in the user's language.")
+                                .put("prompt", "Describe visible objects, surroundings and relevant UI elements. Read important text, explain what is happening, and never infer hidden/private facts. If this is a screen, identify visible buttons or labels but do not click anything. Reply concisely in the user's language. " + tone)
                                 .put("image_base64", Base64.encodeToString(frame.bytes, Base64.NO_WRAP))
                                 .put("mime_type", "image/jpeg")
                         )
@@ -120,11 +128,12 @@ class VisionPlugin(private val context: Context) : VexoraPlugin {
                         PluginResult.Success("Latest vision frame se image variation generate karke save kar di.", mapOf("file_path" to output.absolutePath, "mime_type" to result.optString("mime_type", "image/png")))
                     }
                     "vision_to_voice" -> {
-                        val narration = buildNarration(frame.bytes, arguments["style"].orEmpty())
+                        val mood = arguments["mood"].orEmpty()
+                        val narration = visualDescription(frame.bytes, "Write a concise spoken narration of the visible scene and important text. Use a $mood tone.")
                         CreativeMediaPlugin(app).execute("generate_voice", mapOf("text" to narration), PluginExecutionContext(app))
                     }
                     "vision_to_video" -> {
-                        val scene = describeForMedia(frame.bytes)
+                        val scene = visualDescription(frame.bytes, "Describe the visible scene for a short cinematic video prompt. Include visible objects, setting, colors and readable text; do not invent unseen details.")
                         val prompt = listOf(scene, arguments["prompt"].orEmpty().trim()).filter { it.isNotBlank() }.joinToString(". ")
                         CreativeMediaPlugin(app).execute("generate_video", mapOf("prompt" to prompt), PluginExecutionContext(app))
                     }
@@ -141,6 +150,16 @@ class VisionPlugin(private val context: Context) : VexoraPlugin {
     ).textBlocks
 
     private fun extractText(bytes: ByteArray): String = recognize(bytes).joinToString("\n") { it.text }.trim()
+
+    private fun visualDescription(bytes: ByteArray, prompt: String): String {
+        val ocr = extractText(bytes)
+        val response = SupabaseClient(app).requestMedia(
+            JSONObject().put("action", "analyze_image").put("prompt", prompt)
+                .put("image_base64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+                .put("mime_type", "image/jpeg")
+        )
+        return response.optString("analysis").ifBlank { ocr }.ifBlank { "A user-shared visual scene." }
+    }
 
     private fun describeForMedia(bytes: ByteArray): String {
         val ocr = extractText(bytes)
