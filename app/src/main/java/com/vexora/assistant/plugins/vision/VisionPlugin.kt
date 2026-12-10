@@ -29,7 +29,7 @@ import org.json.JSONObject
 import java.io.File
 
 /** On-demand OCR, authenticated visual reasoning and explicit snapshot/media handoff. */
-class VisionPlugin(private val context: Context) : VexoraPlugin {
+class VisionPlugin(context: Context) : VexoraPlugin {
     private val app = context.applicationContext
     private val memoryPlugin by lazy { MemoryPlugin(app) }
     private val memory by lazy { CommandMemoryBrain(app, memoryPlugin) }
@@ -190,19 +190,5 @@ class VisionPlugin(private val context: Context) : VexoraPlugin {
         return response.optString("analysis").ifBlank { ocr }.ifBlank { "A user-shared visual scene." }
     }
 
-    private fun describeForMedia(bytes: ByteArray): String {
-        val ocr = extractText(bytes)
-        return if (ocr.isBlank()) "A visually rich scene based on the latest user-shared camera or screen frame."
-        else "The scene contains these visible words or labels: ${ocr.take(1200)}"
-    }
 
-    private fun buildNarration(bytes: ByteArray, style: String): String {
-        val text = extractText(bytes)
-        val prefix = when (style.lowercase()) {
-            "calm" -> "Calm, clear narration: "
-            "playful" -> "Friendly playful narration: "
-            else -> "VEXORA visual narration: "
-        }
-        return prefix + if (text.isBlank()) "A user-shared visual scene is ready for description. Please review the scene in Live Vision." else text.take(2500)
-    }
 }
