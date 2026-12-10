@@ -26,7 +26,12 @@ fun SettingsScreen(
     wakeWordEnabled: Boolean,
     floatingOrbEnabled: Boolean,
     onWakeWordChange: (Boolean) -> Unit,
-    onFloatingOrbChange: (Boolean) -> Unit
+    onFloatingOrbChange: (Boolean) -> Unit,
+    voiceOutputEnabled: Boolean,
+    voiceOutputMuted: Boolean,
+    onVoiceOutputEnabledChange: (Boolean) -> Unit,
+    onVoiceOutputMutedChange: (Boolean) -> Unit,
+    onVoiceOutputStop: () -> Unit
 ) {
     val context = LocalContext.current
     val security = remember { SecurityPlugin(context) }
