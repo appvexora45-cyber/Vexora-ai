@@ -110,7 +110,8 @@ class VisionPlugin(context: Context) : VexoraPlugin {
                     "capture_vision_snapshot" -> {
                         val file = VisionFrameStore.saveSnapshot(File(app.filesDir, "vision_snapshots"), source = frame.source)
                             ?: return@withContext PluginResult.Failure("SNAPSHOT_FAILED", "Snapshot save nahi ho saka.")
-                        PluginResult.Success("Visual snapshot private app storage mein save ho gaya.", mapOf("file_path" to file.absolutePath, "source" to frame.source))
+                        memory.recordVisionObservation("Snapshot saved: ${file.name} from ${frame.source}")
+                        PluginResult.Success("Visual snapshot private app storage mein save ho gaya aur local memory index mein add kar diya.", mapOf("file_path" to file.absolutePath, "source" to frame.source))
                     }
                     "remember_vision_observation" -> {
                         val note = arguments["note"].orEmpty().trim().ifBlank { extractText(frame.bytes).take(700) }
