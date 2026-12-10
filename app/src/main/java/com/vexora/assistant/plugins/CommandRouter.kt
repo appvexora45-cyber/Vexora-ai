@@ -92,6 +92,16 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
  fun executeFunctionReply(raw:String):LocalCommandResult? {
   val call=parseFunction(raw) ?: return null
   val (name,args)=call
+  val pluginId = when (name) {
+   "dial_phone", "place_call", "call_contact" -> "phone.calls"
+   "compose_sms", "send_sms" -> "phone.sms"
+   "open_app", "list_apps", "open_system_settings", "open_wifi_settings" -> "phone.app_launcher"
+   "read_screen", "tap_text", "type_text", "navigate_back", "scroll_forward" -> "phone.accessibility"
+   else -> null
+  }
+  if (pluginId != null && !registry.isEnabled(pluginId)) {
+   return LocalCommandResult("Yeh plugin Plugins Hub mein disabled hai. Pehle enable karein.")
+  }
   return when(name) {
    "set_torch" -> LocalCommandResult(torch.setEnabled(args.optBoolean("enabled",false)))
    "dial_phone" -> LocalCommandResult(pluginReply("phone.calls", phoneCalls.dial(args.optString("number"))))
