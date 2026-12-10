@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.Instant
 
 data class ChatSummary(val id:String,val title:String,val updatedAt:String)
 data class StoredMessage(val id:String,val chatId:String,val role:String,val content:String,val createdAt:String)
@@ -20,7 +21,7 @@ class ChatRepository {
         return ChatSummary(o.getString("id"),o.getString("title"),o.optString("updated_at"))
     }
     fun renameChat(session:AuthSession,id:String,title:String) {
-        request("/rest/v1/chats?id=eq.$id",JSONObject().put("title",title.trim()),session,"PATCH")
+        request("/rest/v1/chats?id=eq.$id",JSONObject().put("title",title.trim()).put("updated_at",Instant.now().toString()),session,"PATCH")
     }
     fun deleteChat(session:AuthSession,id:String) {
         request("/rest/v1/chats?id=eq.$id",null,session,"DELETE")
