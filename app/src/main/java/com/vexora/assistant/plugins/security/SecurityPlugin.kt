@@ -146,6 +146,10 @@ class SecurityPlugin(context: Context) {
         return true
     }
 
+    fun isAppLockEnabled(): Boolean = decrypt("app_lock") == "true"
+
+    fun setAppLockEnabled(enabled: Boolean): Boolean = encrypt("app_lock", enabled.toString())
+
     fun isDirectModeEnabled(): Boolean = decrypt("direct_mode") == "true"
 
     fun setDirectModeEnabled(enabled: Boolean): Boolean =
