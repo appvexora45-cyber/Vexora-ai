@@ -12,11 +12,12 @@ const windows = new Map<string, number[]>();
 const GEMINI = "https://generativelanguage.googleapis.com";
 
 async function verifiedUser(req: Request): Promise<string | null> {
-  const token = req.headers.get("authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = req.headers.get("authorization")?.split(" ").slice(1).join(" ").trim();
   const url = Deno.env.get("SUPABASE_URL");
   const key = req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY") ?? "";
   if (!token || !url || !key) return null;
-  const response = await fetch(url.replace(/\\/$/, "") + "/auth/v1/user", {
+  const baseUrl = url.endsWith("/") ? url.slice(0, -1) : url;
+  const response = await fetch(baseUrl + "/auth/v1/user", {
     headers: { Authorization: "Bearer " + token, apikey: key },
     signal: AbortSignal.timeout(10000),
   });
