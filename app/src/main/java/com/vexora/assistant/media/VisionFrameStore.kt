@@ -26,6 +26,7 @@ object VisionFrameStore {
     }
 
     @Synchronized fun clear() { latest = null; lastAcceptedAt = 0L }
+    @Synchronized fun clearSource(source: String) { if (latest?.source == source) clear() }
 
     @Synchronized fun setPaused(value: Boolean) {
         paused = value
