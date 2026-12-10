@@ -99,7 +99,8 @@ class MainActivity : FragmentActivity() {
         wakeWordEnabled = backgroundPrefs.getBoolean("wake_word_enabled", false)
         floatingOrbEnabled = backgroundPrefs.getBoolean("floating_orb_enabled", false)
         recordingActive = getSharedPreferences("vexora_recorder_state", MODE_PRIVATE).getBoolean("recording_active", false)
-        if (wakeWordEnabled && !recordingActive && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+        if (wakeWordEnabled && !backgroundPrefs.getBoolean("wake_word_paused", false) && !recordingActive &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             startWakeWordService()
         }
         if (floatingOrbEnabled && Settings.canDrawOverlays(this)) startFloatingOrbService()
