@@ -39,6 +39,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   actionRegistry.register("dial_phone") { p -> actionOutcome("phone.calls") { phoneCalls.dial(p["number"].orEmpty()) } }
   actionRegistry.register("call_contact") { p -> actionOutcome("phone.calls") { phoneCalls.callContact(p["name"].orEmpty()) } }
   actionRegistry.register("compose_sms") { p -> actionOutcome("phone.sms") { smsPlugin.compose(p["number"].orEmpty(), p["message"].orEmpty()) } }
+  actionRegistry.register("send_sms") { p -> actionOutcome("phone.sms") { smsPlugin.send(p["number"].orEmpty(), p["message"].orEmpty()) } }
   actionRegistry.register("open_app") { p -> actionOutcome("phone.app_launcher") { appLauncher.open(p["app"].orEmpty()) } }
   actionRegistry.register("list_apps") { _ -> actionOutcome("phone.app_launcher") { appLauncher.list() } }
   actionRegistry.register("open_wifi_settings") { _ -> actionOutcome("phone.app_launcher") { appLauncher.openSettings(true) } }
@@ -189,6 +190,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
     is ParsedDeviceCommand.Dial -> ActionRequest("dial_phone", mapOf("number" to parsed.number))
     is ParsedDeviceCommand.CallContact -> ActionRequest("call_contact", mapOf("name" to parsed.name))
     is ParsedDeviceCommand.ComposeSms -> ActionRequest("compose_sms", mapOf("number" to parsed.number, "message" to parsed.message))
+    is ParsedDeviceCommand.SendSms -> ActionRequest("send_sms", mapOf("number" to parsed.number, "message" to parsed.message))
     is ParsedDeviceCommand.OpenApp -> ActionRequest("open_app", mapOf("app" to parsed.target))
     ParsedDeviceCommand.ListApps -> ActionRequest("list_apps")
     ParsedDeviceCommand.ScreenRead -> ActionRequest("screen_read")
