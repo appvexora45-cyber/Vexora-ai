@@ -401,7 +401,7 @@ class MainActivity : FragmentActivity() {
     private fun isSensitiveFunctionReply(raw: String): Boolean {
         return raw.contains("delete_reminder") ||
             (raw.contains("recording_action") && raw.contains("delete")) ||
-            raw.contains("place_call") || raw.contains("send_sms") || raw.contains("call_contact") || raw.contains("read_screen") || raw.contains("tap_text") || raw.contains("type_text")
+            raw.contains("place_call") || raw.contains("send_sms") || raw.contains("call_contact") || raw.contains("read_screen") || raw.contains("tap_text") || raw.contains("type_text") || raw.contains("navigate_back") || raw.contains("scroll_forward")
     }
 
     private fun executeFunctionReply(raw: String, skipPermissionCheck: Boolean = false) {
