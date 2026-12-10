@@ -23,6 +23,7 @@ import com.vexora.assistant.core.voice.WakeWordService
 import com.vexora.assistant.core.overlay.FloatingOrbService
 import com.vexora.assistant.plugins.CommandRouter
 import com.vexora.assistant.plugins.memory.MemoryPlugin
+import com.vexora.assistant.plugins.memory.CommandMemoryBrain
 import com.vexora.assistant.plugins.memory.MemoryItem
 import com.vexora.assistant.plugins.memory.MemorySyncWorker
 import com.vexora.assistant.plugins.security.SecurityPlugin
@@ -52,6 +53,7 @@ class MainActivity : FragmentActivity() {
     private var chatBusy by mutableStateOf(false)
     private val chatRepository = ChatRepository()
     private val memoryPlugin by lazy { MemoryPlugin(applicationContext) }
+    private val commandMemoryBrain by lazy { CommandMemoryBrain(applicationContext, memoryPlugin) }
     private val memoryEntries = mutableStateListOf<MemoryItem>()
     private var memoryQuery by mutableStateOf("")
     private val commandRouter by lazy { CommandRouter(applicationContext, (application as VexoraApplication).pluginRegistry) }
@@ -554,6 +556,7 @@ class MainActivity : FragmentActivity() {
 
     private fun sendMessage(text: String) {
         if (chatBusy || text.isBlank()) return
+        commandMemoryBrain.recordCommand(text)
         if (!secureCommandApproved && isSensitiveCommand(text)) {
             authenticateSensitiveAction { secureCommandApproved = true; sendMessage(text); secureCommandApproved = false }
             return
@@ -621,7 +624,7 @@ class MainActivity : FragmentActivity() {
                 }
                 val geminiReply = withContext(Dispatchers.IO) {
                     val active = auth.validSession()
-                    val relevant = memoryPlugin.relevantContext(active, text)
+                    val relevant = memoryPlugin.relevantContext(active, text) + commandMemoryBrain.recentContext(5, text)
                     auth.askGemini(active, history.map { it.role to it.content }, relevant)
                 }
                 if (geminiReply.startsWith("__VEXORA_FUNCTION__")) {
