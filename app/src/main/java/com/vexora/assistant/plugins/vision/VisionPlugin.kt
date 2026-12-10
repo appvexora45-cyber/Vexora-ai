@@ -34,7 +34,11 @@ class VisionPlugin(private val context: Context) : VexoraPlugin {
     private val memoryPlugin by lazy { MemoryPlugin(app) }
     private val memory by lazy { CommandMemoryBrain(app, memoryPlugin) }
     @Volatile private var lastFoundText: String? = null
-    fun lastFoundElementText(): String? = lastFoundText
+    @Volatile private var lastFoundSource: String? = null
+    fun lastFoundElementText(): String? {
+        if (lastFoundSource != "screen") return null
+        return VisionFrameStore.latest()?.takeIf { it.source == "screen" }?.let { lastFoundText }
+    }
 
     override val id = "assistant.vision"
     override val name = "Live Vision"
@@ -72,11 +76,13 @@ class VisionPlugin(private val context: Context) : VexoraPlugin {
                         val query = arguments["query"].orEmpty().trim()
                         if (query.isBlank()) return@withContext PluginResult.Failure("EMPTY_QUERY", "Screen par dhoondhne ke liye text dein.")
                         val match = recognize(frame.bytes).textBlocks.firstOrNull { it.text.contains(query, ignoreCase = true) }
-                        if (match == null) { lastFoundText = null; PluginResult.Success("Latest frame mein '$query' nahi mila.", mapOf("found" to "false")) }
+                        if (match == null) { lastFoundText = null; lastFoundSource = null; PluginResult.Success("Latest frame mein '$query' nahi mila.", mapOf("found" to "false")) }
                         else {
                             lastFoundText = query
+                            lastFoundSource = frame.source
                             val bounds = match.boundingBox ?: Rect()
-                            PluginResult.Success("Mila: ${match.text}. Agar is element par action chahiye to 'screen tap $query' kahein; security approval zaroori ho sakti hai.", mapOf(
+                            val actionHint = if (frame.source == "screen") "Ab 'click this' kahein; biometric/security approval zaroori hogi." else "Camera frame par tap action available nahi; screen-share frame chahiye."
+                            PluginResult.Success("Mila: ${match.text}. $actionHint", mapOf(
                                 "found" to "true", "text" to match.text,
                                 "bounds" to "${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}"
                             ))
