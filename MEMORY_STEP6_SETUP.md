@@ -27,5 +27,5 @@ Apply `supabase/migrations/202612100002_memory_entries.sql` in Supabase Dashboar
 ## Limitations
 - Secret detection is a conservative local pattern filter, not a perfect classifier.
 - Date parsing supports a small set of common English/Roman Urdu phrases.
-- Sync is triggered on save/edit/delete and manually through Sync now; a periodic WorkManager job is not included.
+- Sync is attempted after save/edit/delete, can be started with Sync now, and is also retried by a WorkManager periodic job when network connectivity is available (15-minute interval).
 - No Android Gradle build/tests were run, and APK was not installed or launched.
