@@ -34,7 +34,7 @@ class ScreenShareService : Service() {
     @Volatile private var lastForwardedFrameAt = 0L
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { stopCapture(); stopSelf(); return START_NOT_STICKY }
+        if (intent?.action == ACTION_STOP) { stopCapture(); VisionFrameStore.clearSource("screen"); stopSelf(); return START_NOT_STICKY }
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
         val data: Intent? = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java) else @Suppress("DEPRECATION") intent?.getParcelableExtra(EXTRA_RESULT_DATA)
         if (resultCode != android.app.Activity.RESULT_OK || data == null) { stopSelf(); return START_NOT_STICKY }
@@ -109,7 +109,7 @@ class ScreenShareService : Service() {
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "VEXORA screen sharing", NotificationManager.IMPORTANCE_LOW))
     }
-    override fun onDestroy() { stopCapture(); frameScope.cancel(); super.onDestroy() }
+    override fun onDestroy() { stopCapture(); VisionFrameStore.clearSource("screen"); frameScope.cancel(); super.onDestroy() }
     override fun onBind(intent: Intent?): IBinder? = null
     companion object {
         const val ACTION_START = "com.vexora.assistant.media.START_SCREEN_SHARE"
