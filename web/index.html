@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="VEXORA AI — your assistant across phone, tablet and desktop.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <title>VEXORA AI</title>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="VEXORA home"><span class="brand-mark">V</span><span>VEXORA <small>UNIVERSAL AI</small></span></a>
+      <div class="top-actions"><span id="platform-label" class="platform-label">Checking device…</span><button id="install-button" class="quiet-button" hidden>Install</button></div>
+    </header>
+    <main class="layout">
+      <aside class="sidebar">
+        <div class="status-card"><span class="pulse"></span><div><strong>VEXORA is ready</strong><small id="connection-status">Local mode available</small></div></div>
+        <h2>Workspace</h2>
+        <button class="nav-item active" type="button">✦ Assistant</button>
+        <button class="nav-item" id="memory-toggle" type="button">▤ Memory & notes</button>
+        <section class="capability-card"><h2>Device capabilities</h2><ul id="capability-list"><li>Detecting browser features…</li></ul></section>
+        <p class="sidebar-note">Some device actions require native Android permissions and are not available in a browser.</p>
+      </aside>
+      <section class="main-panel" aria-label="VEXORA assistant">
+        <div class="welcome">
+          <p class="eyebrow">YOUR UNIVERSAL AI COMPANION</p>
+          <h1>How can I help<br><span>you today?</span></h1>
+          <p>Talk, type, explore ideas, and continue across your devices.</p>
+          <div class="quick-actions">
+            <button data-prompt="Tell me a joke" type="button">☻ Tell me a joke</button>
+            <button data-prompt="Suggest music for a calm mood" type="button">♫ Music suggestion</button>
+            <button data-prompt="Set mood to JARVIS" type="button">✧ JARVIS mode</button>
+          </div>
+        </div>
+        <div id="conversation" class="conversation" aria-live="polite" aria-label="Conversation"></div>
+        <form id="chat-form" class="composer">
+          <label class="sr-only" for="message-input">Message VEXORA</label>
+          <textarea id="message-input" rows="1" placeholder="Message VEXORA…" autocomplete="off"></textarea>
+          <div class="composer-actions">
+            <div><button id="voice-button" class="icon-button" type="button" aria-label="Start voice input" title="Voice input">🎙</button><button id="camera-button" class="icon-button" type="button" aria-label="Open camera" title="Camera">▣</button><button id="screen-button" class="icon-button" type="button" aria-label="Share screen" title="Share screen">▤</button></div>
+            <button class="send-button" type="submit">Send ↑</button>
+          </div>
+        </form>
+        <p class="disclaimer">VEXORA browser mode uses only capabilities your browser grants. Sensitive device actions stay in the native Android app.</p>
+      </section>
+      <aside id="memory-panel" class="memory-panel" hidden>
+        <div class="panel-heading"><h2>Memory & notes</h2><button id="close-memory" class="icon-button" type="button" aria-label="Close memory">×</button></div>
+        <form id="note-form"><label for="note-input">Save a note</label><textarea id="note-input" rows="3" maxlength="4000" placeholder="Write a note…"></textarea><button class="send-button" type="submit">Save note</button></form>
+        <ul id="notes-list" class="notes-list"></ul>
+        <p class="sidebar-note">Notes are stored on this device first. Cross-device sync needs a configured, authenticated sync provider.</p>
+      </aside>
+    </main>
+  </div>
+  <dialog id="media-dialog" class="media-dialog"><div class="panel-heading"><h2 id="media-title">Live media</h2><button id="close-media" class="icon-button" type="button" aria-label="Close media">×</button></div><video id="media-preview" autoplay playsinline muted></video><p id="media-help"></p></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
