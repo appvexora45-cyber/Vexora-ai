@@ -58,7 +58,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
    isTorchOn(s)||isTorchOff(s)->android.Manifest.permission.CAMERA
    isRecorderStart(s) && android.os.Build.VERSION.SDK_INT>=33 && app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED -> android.Manifest.permission.POST_NOTIFICATIONS
    isRecorderStart(s)->android.Manifest.permission.RECORD_AUDIO
-   CommandIntentParser.parse(text) is ParsedDeviceCommand.CallContact -> android.Manifest.permission.READ_CONTACTS
+   CommandIntentParser.parseSequence(text)?.any { it is ParsedDeviceCommand.CallContact } == true -> android.Manifest.permission.READ_CONTACTS
    else->null
   }
  }
