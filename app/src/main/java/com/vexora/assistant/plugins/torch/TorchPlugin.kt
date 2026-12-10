@@ -6,6 +6,7 @@ import com.vexora.assistant.core.plugin.VexoraPlugin
 class TorchPlugin(context: Context) : VexoraPlugin {
  override val id="torch"; override val displayName="Torch"
  private val camera=context.applicationContext.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+ fun hasFlash():Boolean = runCatching { camera.cameraIdList.any { camera.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE)==true } }.getOrDefault(false)
  fun setEnabled(enabled:Boolean):String {
   val id=camera.cameraIdList.firstOrNull { camera.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE)==true }
    ?: return "Is phone mein camera flash/torch available nahi hai."
