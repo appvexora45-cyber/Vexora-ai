@@ -16,6 +16,11 @@ class ScreenWorkflowEngineTest {
   assertTrue(ScreenActionSecurityPolicy.requiresAuthentication(listOf(ScreenWorkflowStep(ScreenStepKind.CLICK), ScreenWorkflowStep(ScreenStepKind.SUBMIT))))
   assertFalse(ScreenActionSecurityPolicy.requiresAuthentication(ScreenWorkflowStep(ScreenStepKind.SCROLL_TO)))
  }
+ @Test fun sensitiveScreenTargetsAndInputsRequireAuthentication() {
+  assertTrue(ScreenActionSecurityPolicy.requiresAuthentication(ScreenWorkflowStep(ScreenStepKind.CLICK, target="Send")))
+  assertTrue(ScreenActionSecurityPolicy.requiresAuthentication(ScreenWorkflowStep(ScreenStepKind.OPEN_APP, target="Settings")))
+  assertTrue(ScreenActionSecurityPolicy.requiresAuthentication(ScreenWorkflowStep(ScreenStepKind.ENTER_TEXT, value="enter password")))
+ }
  @Test fun failureStopsFollowingSteps() {
   var calls=0
   val engine=ScreenWorkflowEngine(ScreenStepRunner { calls++; if(calls==2) Result.failure(IllegalStateException("target missing")) else Result.success(Unit) }, retryCount=0, sleeper={})
