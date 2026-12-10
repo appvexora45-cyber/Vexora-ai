@@ -22,6 +22,11 @@ class CommandIntentParserTest {
             CommandIntentParser.parseSequence("call Ammi then open WhatsApp")
         )
     }
+    @Test fun parsesScreenAutomationCommands() {
+        assertEquals(ParsedDeviceCommand.ScreenTap("Continue"), CommandIntentParser.parse("screen tap Continue"))
+        assertEquals(ParsedDeviceCommand.ScreenBack, CommandIntentParser.parse("screen back"))
+        assertEquals(ParsedDeviceCommand.ScreenType("hello"), CommandIntentParser.parse("screen type hello"))
+    }
     @Test fun doesNotTreatRecordingAsAnApp() {
         assertNull(CommandIntentParser.parse("open recording 2"))
     }
