@@ -52,17 +52,17 @@ class VexoraAccessibilityService : AccessibilityService() {
 
     fun tapTarget(query: ScreenNodeQuery): Boolean {
         if (!query.isValid()) return false
-        var candidate = resolveNode(query) ?: return false
+        var candidate = resolveNode(query.copy(clickable = null, editable = null)) ?: return false
         repeat(8) {
-            val parent = try {
-                if (candidate.isClickable && candidate.isEnabled) {
-                    return try { candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK) } finally { candidate.recycle() }
-                }
-                candidate.parent
-            } catch (_: Exception) { null } finally {
-                // Parent is a separately owned node; the current candidate is always released.
-            }
-            candidate.recycle()
+            var parent: AccessibilityNodeInfo? = null
+            try {
+                if (candidate.isClickable && candidate.isEnabled &&
+                    candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                ) return true
+                parent = candidate.parent
+            } catch (_: Exception) {
+                parent = null
+            } finally { candidate.recycle() }
             candidate = parent ?: return false
         }
         candidate.recycle()
