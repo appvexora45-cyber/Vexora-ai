@@ -1,7 +1,7 @@
 # Step 10 — VEXORA Live Vision
 
 ## Delivered architecture
-- VisionFrameStore keeps only the newest consented JPEG in process memory. CameraX samples the active user-opened preview at about 1 FPS; MediaProjection samples a user-consented screen at about 1 FPS. Frames are throttled, capped at 5 MB, and cleared while security lock masking is active.
+- VisionFrameStore keeps only the newest consented JPEG in process memory. CameraX samples the active user-opened preview at about 1 FPS; MediaProjection samples a user-consented screen at about 1 FPS. Frames are throttled, capped at 5 MB, expire after 15 seconds, and are cleared while security lock masking is active.
 - GeminiLiveFrameBridge publishes accepted camera/screen frames to the local vision store and forwards them to Gemini Live only when a user-started live session is connected.
 - VisionPlugin adds Gemini scene/object/UI analysis, on-device ML Kit OCR, text search with approximate frame bounds, explicit private snapshot capture, privacy-filtered short-term memory, explicit long-term memory, reference-image remix, generated narration, and scene-description video handoff.
 - Gemini scene analysis and image remix use the authenticated Supabase media Edge Function; the Gemini API key remains server-side. The chat Edge Function exposes the matching vision tool declarations to the Command Brain.
@@ -19,7 +19,7 @@
 - make a video from this with slow cinematic pan
 
 ## Privacy and limits
-- Camera frames are sampled only while the user has opened the biometric-gated Live Media screen and granted camera permission; screen frames require Android MediaProjection consent.
+- Camera frames are sampled only while the user has opened the biometric-gated Live Media screen and granted camera permission; screen frames require Android MediaProjection consent. Backgrounding Live Media pauses the frame cache and requires reauthentication before resuming when app lock is enabled.
 - Frames are held in volatile memory and throttled; no background passive camera capture is introduced.
 - When the app security lock engages, the frame cache is cleared and new frames are masked until the app unlocks.
 - OCR uses ML Kit Latin text recognition. Other scripts, including Urdu script, may need an additional language-specific model. Gemini visual analysis can still describe the overall scene.
