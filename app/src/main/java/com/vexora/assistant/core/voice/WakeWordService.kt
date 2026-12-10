@@ -58,11 +58,12 @@ class WakeWordService : Service(), RecognitionListener {
                 updateNotification("Paused — tap Resume to listen again")
                 return START_STICKY
             }
-            ACTION_RESUME, null -> {
+            ACTION_RESUME -> {
                 paused = false
                 presencePrefs.edit().putBoolean("wake_word_enabled", true).putBoolean("wake_word_paused", false).apply()
                 startListening()
             }
+            null -> if (!paused) startListening()
         }
         return START_STICKY
     }
