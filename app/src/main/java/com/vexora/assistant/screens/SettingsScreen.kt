@@ -3,6 +3,16 @@ package com.vexora.assistant.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.fragment.app.FragmentActivity
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import com.vexora.assistant.plugins.security.SecurityPlugin
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -18,6 +28,9 @@ fun SettingsScreen(
     onWakeWordChange: (Boolean) -> Unit,
     onFloatingOrbChange: (Boolean) -> Unit
 ) {
+    val context = LocalContext.current
+    val security = remember { SecurityPlugin(context) }
+    var securityStatus by remember { mutableStateOf("Biometric check abhi nahi hua.") }
     ScreenFrame {
         ScreenHeader("Settings", "VEXORA background controls", onBack)
 
@@ -58,6 +71,46 @@ fun SettingsScreen(
                     )
                 }
                 Switch(checked = floatingOrbEnabled, onCheckedChange = onFloatingOrbChange)
+            }
+        }
+
+        SectionCard(Modifier.padding(bottom = 10.dp)) {
+            Column {
+                Text("SECURITY", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Fingerprint / Android BiometricPrompt. Android 11+ par phone PIN, pattern ya password backup bhi system handle karta hai. Android 8–10 par PIN fallback alag system screen se khulta hai.",
+                    color = VexoraColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(securityStatus, color = VexoraColors.TextSecondary, fontSize = 11.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        val activity = context as? FragmentActivity
+                        if (activity == null) securityStatus = "Biometric activity available nahi."
+                        else security.authenticate(activity, onResult = { ok ->
+                            securityStatus = if (ok) "Security check successful." else "Security check cancel ya fail hui."
+                        })
+                    }) { Text("TEST FINGERPRINT / PIN", color = VexoraColors.Cyan) }
+                    TextButton(onClick = {
+                        runCatching {
+                            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                                Intent(Settings.ACTION_BIOMETRIC_ENROLL)
+                            else Intent(Settings.ACTION_SECURITY_SETTINGS)
+                            context.startActivity(intent)
+                        }.onFailure { securityStatus = "Phone security settings nahi khul sakin." }
+                    }) { Text("MANAGE", color = VexoraColors.TextPrimary) }
+                }
+                Divider(color = VexoraColors.Border)
+                Spacer(Modifier.height(6.dp))
+                Text("Direct voice mode", color = VexoraColors.TextPrimary, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "OFF — speaker identity verification abhi install nahi. Sirf speech-to-text se awaaz ki pehchan sabit nahi hoti, is liye direct personal commands enable nahi kiye.",
+                    color = VexoraColors.TextSecondary,
+                    fontSize = 11.sp
+                )
             }
         }
 
