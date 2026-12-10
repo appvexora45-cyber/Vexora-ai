@@ -2,11 +2,9 @@ package com.vexora.assistant.plugins.memory
 
 import android.content.Context
 import com.vexora.assistant.AuthSession
-import com.vexora.assistant.core.plugin.VexoraPlugin
 
-class MemoryPlugin(context: Context) : VexoraPlugin {
-    override val id = "memory"
-    override val displayName = "Memory"
+/** App-level memory service. It will become a standalone phone plugin in a later step. */
+class MemoryPlugin(context: Context) {
     private val repository = MemoryRepository(MemoryDatabase.get(context).memoryDao())
 
     suspend fun remember(session: AuthSession, text: String, category: String = "explicit"): Boolean =
@@ -27,6 +25,12 @@ class MemoryPlugin(context: Context) : VexoraPlugin {
 
     private fun isImportantFact(text: String): Boolean {
         val s = text.lowercase()
-        return listOf("mera naam", "my name", "my job", "my work", "i am ", "i'm ", "mujhe pasand", "i like", "i prefer", "mera kaam", "i work", "main kaam", "pasand hai", "i study", "my profession", "میرا نام", "مجھے پسند", "میرا کام", "میری نوکری", "میرا پیشہ", "میں کام کرتا", "میں کام کرتی").any { s.contains(it) } || Regex("""\bmain\s+.+\s+hoon\b""").containsMatchIn(s)
+        return listOf(
+            "mera naam", "my name", "my job", "my work", "i am ", "i'm ",
+            "mujhe pasand", "i like", "i prefer", "mera kaam", "i work",
+            "main kaam", "pasand hai", "i study", "my profession", "میرا نام",
+            "مجھے پسند", "میرا کام", "میری نوکری", "میرا پیشہ",
+            "میں کام کرتا", "میں کام کرتی"
+        ).any { s.contains(it) } || Regex("""\bmain\s+.+\s+hoon\b""").containsMatchIn(s)
     }
 }
