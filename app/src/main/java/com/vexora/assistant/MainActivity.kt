@@ -22,6 +22,11 @@ import com.vexora.assistant.core.theme.VexoraTheme
 import com.vexora.assistant.core.voice.WakeWordService
 import com.vexora.assistant.core.overlay.FloatingOrbService
 import com.vexora.assistant.plugins.CommandRouter
+import com.vexora.assistant.plugins.memory.MemoryPlugin
+import com.vexora.assistant.plugins.memory.MemoryItem
+import com.vexora.assistant.plugins.memory.MemorySyncWorker
+import androidx.work.*
+import java.util.concurrent.TimeUnit
 import com.vexora.assistant.screens.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -41,6 +46,9 @@ class MainActivity : ComponentActivity() {
     private var authBusy by mutableStateOf(false)
     private var chatBusy by mutableStateOf(false)
     private val chatRepository = ChatRepository()
+    private val memoryPlugin by lazy { MemoryPlugin(applicationContext) }
+    private val memoryEntries = mutableStateListOf<MemoryItem>()
+    private var memoryQuery by mutableStateOf("")
     private val commandRouter by lazy { CommandRouter(applicationContext) }
     private var pendingDeviceCommand: String? = null
     private var pendingFunctionReply: String? = null
@@ -73,6 +81,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         auth = SupabaseClient(applicationContext)
+        scheduleMemorySync()
         wakeWordEnabled = backgroundPrefs.getBoolean("wake_word_enabled", false)
         floatingOrbEnabled = backgroundPrefs.getBoolean("floating_orb_enabled", false)
         recordingActive = getSharedPreferences("vexora_recorder_state", MODE_PRIVATE).getBoolean("recording_active", false)
@@ -112,7 +121,7 @@ class MainActivity : ComponentActivity() {
                             onMenu = { screen = AppScreen.SIDEBAR; loadChats() },
                             onVoice = { if (wakeWordEnabled) stopService(Intent(this, WakeWordService::class.java)); screen = AppScreen.VOICE },
                             onPlugins = { screen = AppScreen.PLUGINS },
-                            onMemory = { screen = AppScreen.MEMORY },
+                            onMemory = ::openMemory,
                             onSend = ::sendMessage,
                             onNewChat = { selectedChatId = null; messages.clear(); chatError = null },
                             recordingActive = recordingActive
@@ -130,7 +139,15 @@ class MainActivity : ComponentActivity() {
                         )
                         AppScreen.VOICE -> VoiceScreen(onClose = { screen = AppScreen.CHAT; if (wakeWordEnabled && !recordingActive) startWakeWordService() }, onCommand = { command -> screen = AppScreen.CHAT; if (wakeWordEnabled && !recordingActive) startWakeWordService(); sendMessage(command) })
                         AppScreen.PLUGINS -> PluginsHubScreen { screen = AppScreen.CHAT }
-                        AppScreen.MEMORY -> MemoryScreen { screen = AppScreen.CHAT }
+                        AppScreen.MEMORY -> MemoryScreen(
+                            entries = memoryEntries,
+                            onBack = { screen = AppScreen.CHAT },
+                            onSearch = { memoryQuery = it; loadMemory(it) },
+                            onEdit = ::editMemory,
+                            onDelete = ::deleteMemory,
+                            onDeleteAll = ::deleteAllMemories,
+                            onSync = ::syncMemories
+                        )
                         AppScreen.SETTINGS -> SettingsScreen(
                             onBack = { screen = AppScreen.SIDEBAR },
                             onLogout = ::logout,
@@ -359,8 +376,102 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun openMemory() {
+        memoryQuery = ""
+        screen = AppScreen.MEMORY
+        loadMemory()
+        syncMemories()
+    }
+
+    private fun loadMemory(query: String = memoryQuery) {
+        lifecycleScope.launch {
+            try {
+                val active = auth.currentSession() ?: return@launch
+                val result = withContext(Dispatchers.IO) {
+                    if (query.isBlank()) memoryPlugin.list(active) else memoryPlugin.search(active, query)
+                }
+                memoryEntries.clear()
+                memoryEntries.addAll(result)
+            } catch (e: Exception) { chatError = e.message }
+        }
+    }
+
+    private fun syncMemories() {
+        lifecycleScope.launch {
+            try {
+                val active = withContext(Dispatchers.IO) { auth.validSession() }
+                withContext(Dispatchers.IO) { memoryPlugin.sync(active) }
+                loadMemory()
+                chatError = null
+            } catch (e: Exception) { chatError = e.message ?: "Memory sync nahi ho saka." }
+        }
+    }
+
+    private fun editMemory(id: String, content: String) {
+        lifecycleScope.launch {
+            try {
+                val active = auth.currentSession() ?: return@launch
+                val saved = withContext(Dispatchers.IO) { memoryPlugin.edit(active, id, content) }
+                if (!saved) chatError = "Yeh memory save nahi hui. Password/PIN/bank details save nahi ki ja sakti."
+                loadMemory()
+            } catch (e: Exception) { chatError = e.message }
+        }
+    }
+
+    private fun deleteMemory(id: String) {
+        lifecycleScope.launch {
+            try {
+                val active = auth.currentSession() ?: return@launch
+                withContext(Dispatchers.IO) { memoryPlugin.delete(active, id) }
+                loadMemory()
+            } catch (e: Exception) { chatError = e.message }
+        }
+    }
+
+    private fun deleteAllMemories() {
+        lifecycleScope.launch {
+            try {
+                val active = auth.currentSession() ?: return@launch
+                withContext(Dispatchers.IO) { memoryPlugin.deleteAll(active) }
+                loadMemory()
+            } catch (e: Exception) { chatError = e.message }
+        }
+    }
+
+    private fun scheduleMemorySync() {
+        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        val request = PeriodicWorkRequestBuilder<MemorySyncWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(constraints).build()
+        WorkManager.getInstance(applicationContext).enqueueUniquePeriodicWork(
+            "vexora-memory-cloud-sync", ExistingPeriodicWorkPolicy.KEEP, request
+        )
+    }
+
+    private fun handleExplicitRemember(text: String): Boolean {
+        val match = Regex("""(?i)^\\s*(?:yaad\\s+rakho(?:\\s+ke)?|yaad\\s+rakhna(?:\\s+ke)?|remember(?:\\s+that)?)\\s+(.+)$""")
+            .find(text) ?: return false
+        val content = match.groupValues[1].trim()
+        if (content.isBlank()) return false
+        chatBusy = true
+        lifecycleScope.launch {
+            try {
+                val active = auth.currentSession() ?: throw IllegalStateException("Pehle login karein.")
+                val saved = withContext(Dispatchers.IO) { memoryPlugin.remember(active, content, "explicit") }
+                val reply = if (saved) "Theek hai, maine yeh baat date aur time ke saath memory mein save kar li hai."
+                    else "Yeh baat save nahi ki. Password, PIN, OTP aur bank details memory mein save nahi hotin."
+                val now = java.time.Instant.now().toString()
+                messages.add(StoredMessage("remember-user-$now", selectedChatId ?: "local-memory", "user", text, now))
+                messages.add(StoredMessage("remember-assistant-$now", selectedChatId ?: "local-memory", "assistant", reply, now))
+                loadMemory()
+            } catch (e: Exception) { chatError = e.message }
+            finally { chatBusy = false }
+        }
+        return true
+    }
+
     private fun sendMessage(text: String) {
         if (chatBusy || text.isBlank()) return
+        if (handleExplicitRemember(text)) return
         val requiredPermission = commandRouter.requiredPermission(text)
         if (requiredPermission != null && checkSelfPermission(requiredPermission) != PackageManager.PERMISSION_GRANTED) {
             pendingDeviceCommand = text
@@ -384,7 +495,9 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch {
                 try {
                     val id = withContext(Dispatchers.IO) {
-                        val active = auth.validSession()
+                        val active = auth.currentSession() ?: auth.validSession()
+                        memoryPlugin.captureConversation(active, text)
+                        memoryPlugin.captureConversation(active, localCommand.reply)
                         val chat = selectedChatId?.let { existing -> chats.firstOrNull { it.id == existing } }
                             ?: chatRepository.createChat(active, text.take(48))
                         chatRepository.addMessage(active, chat.id, "user", text)
@@ -409,6 +522,7 @@ class MainActivity : ComponentActivity() {
             try {
                 val chatId = withContext(Dispatchers.IO) {
                     val activeSession = auth.validSession()
+                    memoryPlugin.captureConversation(activeSession, text)
                     val chat = existingChatId?.let { id -> knownChats.firstOrNull { it.id == id } }
                         ?: chatRepository.createChat(activeSession, text.take(48))
                     chatRepository.addMessage(activeSession, chat.id, "user", text)
@@ -419,7 +533,9 @@ class MainActivity : ComponentActivity() {
                     chatRepository.listMessages(auth.validSession(), chatId)
                 }
                 val geminiReply = withContext(Dispatchers.IO) {
-                    auth.askGemini(auth.validSession(), history.map { it.role to it.content })
+                    val active = auth.validSession()
+                    val relevant = memoryPlugin.relevantContext(active, text)
+                    auth.askGemini(active, history.map { it.role to it.content }, relevant)
                 }
                 if (geminiReply.startsWith("__VEXORA_FUNCTION__")) {
                     val permission = commandRouter.requiredPermissionForFunction(geminiReply)
@@ -436,11 +552,15 @@ class MainActivity : ComponentActivity() {
                     if (geminiReply.contains("stop_recording")) { recordingActive = false; if (wakeWordEnabled) startWakeWordService() }
                     val reply = result?.reply ?: "Device command samajh nahi aaya. Dobara batayein."
                     withContext(Dispatchers.IO) {
-                        chatRepository.addMessage(auth.validSession(), chatId, "assistant", reply)
+                        val active = auth.validSession()
+                        memoryPlugin.captureConversation(active, reply)
+                        chatRepository.addMessage(active, chatId, "assistant", reply)
                     }
                 } else {
                     withContext(Dispatchers.IO) {
-                        chatRepository.addMessage(auth.validSession(), chatId, "assistant", geminiReply)
+                        val active = auth.validSession()
+                        memoryPlugin.captureConversation(active, geminiReply)
+                        chatRepository.addMessage(active, chatId, "assistant", geminiReply)
                     }
                 }
                 val refreshed = withContext(Dispatchers.IO) {
