@@ -2,7 +2,7 @@ name: VEXORA Android source checks
 
 on:
   push:
-    branches: [main, step-11-offline-brain]
+    branches: [main, step-11-offline-brain, step-12-screen-operator]
   pull_request:
     branches: [main]
   workflow_dispatch:
