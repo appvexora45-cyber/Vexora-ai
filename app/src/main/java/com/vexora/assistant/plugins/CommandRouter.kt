@@ -38,6 +38,9 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
  init {
   actionRegistry.register("torch_on") { _ -> actionMessage("phone.torch") { torch.setEnabled(true) } }
   actionRegistry.register("torch_off") { _ -> actionMessage("phone.torch") { torch.setEnabled(false) } }
+  actionRegistry.register("recording_start") { _ -> ActionOutcome.Success(recorder.start()) }
+  actionRegistry.register("recording_stop") { _ -> ActionOutcome.Success(recorder.stop()) }
+  actionRegistry.register("recording_list") { _ -> ActionOutcome.Success("Saved recordings:\\n" + recorder.formattedList()) }
   actionRegistry.register("dial_phone") { p -> actionOutcome("phone.calls") { phoneCalls.dial(p["number"].orEmpty()) } }
   actionRegistry.register("call_contact") { p -> actionOutcome("phone.calls") { phoneCalls.callContact(p["name"].orEmpty()) } }
   actionRegistry.register("compose_sms") { p -> actionOutcome("phone.sms") { smsPlugin.compose(p["number"].orEmpty(), p["message"].orEmpty()) } }
@@ -196,6 +199,9 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
    val requests = steps.map { parsed -> when (parsed) {
     ParsedDeviceCommand.TorchOn -> ActionRequest("torch_on")
     ParsedDeviceCommand.TorchOff -> ActionRequest("torch_off")
+    ParsedDeviceCommand.RecorderStart -> ActionRequest("recording_start")
+    ParsedDeviceCommand.RecorderStop -> ActionRequest("recording_stop")
+    ParsedDeviceCommand.RecorderList -> ActionRequest("recording_list")
     is ParsedDeviceCommand.Dial -> ActionRequest("dial_phone", mapOf("number" to parsed.number))
     is ParsedDeviceCommand.CallContact -> ActionRequest("call_contact", mapOf("name" to parsed.name))
     is ParsedDeviceCommand.ComposeSms -> ActionRequest("compose_sms", mapOf("number" to parsed.number, "message" to parsed.message))
