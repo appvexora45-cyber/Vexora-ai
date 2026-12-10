@@ -15,13 +15,23 @@ import android.os.Build
 import android.os.IBinder
 import android.util.DisplayMetrics
 import android.view.WindowManager
+import android.graphics.Bitmap
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /** Consent-gated MediaProjection session. No frames leave the device in this implementation. */
 class ScreenShareService : Service() {
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
+    private val frameScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var lastForwardedFrameAt = 0L
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { stopCapture(); stopSelf(); return START_NOT_STICKY }
@@ -43,7 +53,16 @@ class ScreenShareService : Service() {
             @Suppress("DEPRECATION")
             (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
             reader = ImageReader.newInstance(metrics.widthPixels.coerceAtLeast(1), metrics.heightPixels.coerceAtLeast(1), android.graphics.PixelFormat.RGBA_8888, 2).also { imageReader ->
-                imageReader.setOnImageAvailableListener({ source -> source.acquireLatestImage()?.close() }, android.os.Handler(mainLooper))
+                imageReader.setOnImageAvailableListener({ source ->
+                    val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (!GeminiLiveFrameBridge.isConnected() || now - lastForwardedFrameAt < 1000L) {
+                        frame.close()
+                    } else {
+                        lastForwardedFrameAt = now
+                        frameScope.launch { frame.use { forwardFrameToGemini(it) } }
+                    }
+                }, android.os.Handler(mainLooper))
             }
             projection?.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() { stopCapture(); stopSelf() }
@@ -51,6 +70,32 @@ class ScreenShareService : Service() {
             display = projection?.createVirtualDisplay("VEXORA-screen-share", metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader?.surface, null, null)
         }.onFailure { stopCapture(); stopSelf() }
         return START_NOT_STICKY
+    }
+
+    private suspend fun forwardFrameToGemini(image: android.media.Image) {
+        runCatching {
+            val width = image.width
+            val height = image.height
+            val plane = image.planes.first()
+            val source = plane.buffer
+            val pixelStride = plane.pixelStride
+            val rowStride = plane.rowStride
+            val packed = ByteArray(width * height * 4)
+            for (y in 0 until height) {
+                val rowStart = y * rowStride
+                for (x in 0 until width) {
+                    val sourceOffset = rowStart + x * pixelStride
+                    val targetOffset = (y * width + x) * 4
+                    for (channel in 0 until 4) packed[targetOffset + channel] = source.get(sourceOffset + channel)
+                }
+            }
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(packed))
+            val output = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 65, output)
+            bitmap.recycle()
+            GeminiLiveFrameBridge.sendJpegFrame(output.toByteArray())
+        }
     }
 
     private fun stopCapture() {
@@ -64,7 +109,7 @@ class ScreenShareService : Service() {
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "VEXORA screen sharing", NotificationManager.IMPORTANCE_LOW))
     }
-    override fun onDestroy() { stopCapture(); super.onDestroy() }
+    override fun onDestroy() { stopCapture(); frameScope.cancel(); super.onDestroy() }
     override fun onBind(intent: Intent?): IBinder? = null
     companion object {
         const val ACTION_START = "com.vexora.assistant.media.START_SCREEN_SHARE"
