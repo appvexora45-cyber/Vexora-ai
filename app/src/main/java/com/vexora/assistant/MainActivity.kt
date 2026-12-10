@@ -460,10 +460,6 @@ class MainActivity : ComponentActivity() {
                 val saved = withContext(Dispatchers.IO) { memoryPlugin.remember(active, content, "explicit") }
                 val reply = if (saved) "Theek hai, maine yeh baat date aur time ke saath memory mein save kar li hai."
                     else "Yeh baat save nahi ki. Password, PIN, OTP aur bank details memory mein save nahi hotin."
-                withContext(Dispatchers.IO) {
-                    memoryPlugin.captureConversation(active, text)
-                    memoryPlugin.captureConversation(active, reply)
-                }
                 val now = java.time.Instant.now().toString()
                 messages.add(StoredMessage("remember-user-$now", selectedChatId ?: "local-memory", "user", text, now))
                 messages.add(StoredMessage("remember-assistant-$now", selectedChatId ?: "local-memory", "assistant", reply, now))
@@ -502,7 +498,7 @@ class MainActivity : ComponentActivity() {
                     val id = withContext(Dispatchers.IO) {
                         val active = auth.currentSession() ?: auth.validSession()
                         memoryPlugin.captureConversation(active, text)
-                        memoryPlugin.captureConversation(active, localCommand.reply)
+                        memoryPlugin.captureConversation(active, localCommand.reply, isUserMessage = false)
                         val chat = selectedChatId?.let { existing -> chats.firstOrNull { it.id == existing } }
                             ?: chatRepository.createChat(active, text.take(48))
                         chatRepository.addMessage(active, chat.id, "user", text)
@@ -558,13 +554,13 @@ class MainActivity : ComponentActivity() {
                     val reply = result?.reply ?: "Device command samajh nahi aaya. Dobara batayein."
                     withContext(Dispatchers.IO) {
                         val active = auth.validSession()
-                        memoryPlugin.captureConversation(active, reply)
+                        memoryPlugin.captureConversation(active, reply, isUserMessage = false)
                         chatRepository.addMessage(active, chatId, "assistant", reply)
                     }
                 } else {
                     withContext(Dispatchers.IO) {
                         val active = auth.validSession()
-                        memoryPlugin.captureConversation(active, geminiReply)
+                        memoryPlugin.captureConversation(active, geminiReply, isUserMessage = false)
                         chatRepository.addMessage(active, chatId, "assistant", geminiReply)
                     }
                 }
