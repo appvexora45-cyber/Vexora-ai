@@ -1,0 +1,130 @@
+package com.vexora.assistant.plugins
+
+import android.content.Context
+import com.vexora.assistant.core.plugin.VexoraPlugin
+import com.vexora.assistant.plugins.reminder.ReminderPlugin
+import com.vexora.assistant.plugins.recorder.RecorderPlugin
+import com.vexora.assistant.plugins.torch.TorchPlugin
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+data class LocalCommandResult(val reply:String)
+private data class PendingReminder(val title:String,val at:Long,val updateId:Long?=null)
+
+class CommandRouter(context:Context) {
+ private val app=context.applicationContext
+ val torch=TorchPlugin(app)
+ val reminder=ReminderPlugin(app)
+ val recorder=RecorderPlugin(app)
+ private val plugins:List<VexoraPlugin> = listOf(torch,reminder,recorder)
+ private var pending:PendingReminder?=null
+ private var incompleteTitle:String?=null
+ private val zone=ZoneId.systemDefault()
+ private val display=DateTimeFormatter.ofPattern("EEEE, dd MMMM 'ko' hh:mm a",Locale.getDefault())
+
+ fun requiredPermission(text:String):String? {
+  val s=norm(text)
+  return when {
+   isTorchOn(s)||isTorchOff(s)->android.Manifest.permission.CAMERA
+   isRecorderStart(s)->android.Manifest.permission.RECORD_AUDIO
+   isReminderCreate(s)&&android.os.Build.VERSION.SDK_INT>=33->android.Manifest.permission.POST_NOTIFICATIONS
+   else->null
+  }
+ }
+
+ fun execute(raw:String):LocalCommandResult? {
+  val s=norm(raw)
+  if(isTorchOn(s)) return LocalCommandResult(torch.setEnabled(true))
+  if(isTorchOff(s)) return LocalCommandResult(torch.setEnabled(false))
+  if(isRecorderStart(s)) return LocalCommandResult(recorder.start())
+  if(isRecorderStop(s)) return LocalCommandResult(recorder.stop())
+  if(isRecorderList(s)) return LocalCommandResult("Saved recordings:\n"+recorder.formattedList())
+  Regex("^(?:play|open|chalao|sunao)\\s+(?:recording|audio)\\s+(\\d+)$").find(s)?.let { return LocalCommandResult(recorder.play(it.groupValues[1].toInt())) }
+  Regex("^(?:share|bhejo)\\s+(?:recording)\\s+(\\d+)$").find(s)?.let { return LocalCommandResult(recorder.share(it.groupValues[1].toInt())) }
+  Regex("^(?:delete|remove|hatao)\\s+(?:recording)\\s+(\\d+)$").find(s)?.let { return LocalCommandResult(recorder.delete(it.groupValues[1].toInt())) }
+  Regex("^(?:rename|naam badlo)\\s+(?:recording)\\s+(\\d+)\\s+(?:to|ka naam|)\\s*(.+)$").find(s)?.let { return LocalCommandResult(recorder.rename(it.groupValues[1].toInt(),it.groupValues[2])) }
+
+  if(s in listOf("yes","haan","han","ji haan","confirm","theek hai","set kar do","kar do","جی ہاں","ہاں")) {
+   val p=pending ?: return null
+   pending=null
+   val saved=if(p.updateId==null) reminder.add(p.title,p.at) else reminder.update(p.updateId,p.title,p.at)
+   return LocalCommandResult(if(saved==null) "Reminder nahi mila." else "Reminder save ho gaya: ${saved.title}, ${format(saved.triggerAt)}.")
+  }
+  if(s in listOf("no","nahi","nahin","cancel","rehne do","نہیں")) {
+   if(pending!=null||incompleteTitle!=null){pending=null;incompleteTitle=null;return LocalCommandResult("Theek hai, reminder cancel kar diya.")}
+  }
+
+  if(isReminderList(s)) return LocalCommandResult(formatReminders())
+  Regex("^(?:reminder|reminders)\\s+(?:delete|remove)\\s+(\\d+)$").find(s)?.let { m ->
+   val item=reminder.all().getOrNull(m.groupValues[1].toInt()-1) ?: return LocalCommandResult("Is number ka reminder nahi mila.")
+   return LocalCommandResult(if(reminder.delete(item.id)) "Reminder delete kar diya: ${item.title}." else "Reminder delete nahi ho saka.")
+  }
+  Regex("^(?:reminder|reminders)\\s+(?:edit|change)\\s+(\\d+)\\s+(.+)$").find(s)?.let { m ->
+   val item=reminder.all().getOrNull(m.groupValues[1].toInt()-1) ?: return LocalCommandResult("Is number ka reminder nahi mila.")
+   val parsed=parseTime(m.groupValues[2]) ?: return LocalCommandResult("Naya waqt saaf nahi hua. Misal: reminder edit 1 10 minute baad.")
+   pending=PendingReminder(item.title,parsed,item.id)
+   return LocalCommandResult("Reminder update karne se pehle confirm karein: ${item.title}, ${format(parsed)}. Kya set kar doon?")
+  }
+
+  if(isReminderCreate(s)) {
+   val parsed=parseTime(s)
+   if(parsed==null){incompleteTitle=extractTitle(s);return LocalCommandResult("Reminder ka waqt saaf nahi hua. Kitne minute baad ya kis tareekh aur baje yaad dilana hai?")}
+   val title=extractTitle(s).ifBlank { "Aap ka reminder" }
+   pending=PendingReminder(title,parsed)
+   return LocalCommandResult("Set karne se pehle confirm karein: ${title}, ${format(parsed)}. Kya ye waqt theek hai?")
+  }
+  if(incompleteTitle!=null) {
+   val parsed=parseTime(s)
+   if(parsed==null)return LocalCommandResult("Waqt abhi saaf nahi hua. Misal: 10 minute baad ya kal subah 8 baje.")
+   val title=incompleteTitle ?: "Aap ka reminder"; incompleteTitle=null
+   pending=PendingReminder(title,parsed)
+   return LocalCommandResult("Confirm karein: ${title}, ${format(parsed)}. Kya reminder set kar doon?")
+  }
+  return null
+ }
+
+ private fun formatReminders():String {
+  val items=reminder.all()
+  if(items.isEmpty())return "Aap ke koi active reminders nahi hain."
+  return "Aap ke reminders:\n"+items.mapIndexed { i,r -> "${i+1}. ${r.title} — ${format(r.triggerAt)}" }.joinToString("\n")+
+   "\nDelete ke liye: reminder delete 1. Edit ke liye: reminder edit 1 10 minute baad."
+ }
+ private fun format(at:Long)=Instant.ofEpochMilli(at).atZone(zone).format(display)
+ private fun isTorchOn(s:String)=s in listOf("torch on","turn torch on","flashlight on","torch chalao","torch jalao","torch on karo","ٹارچ آن","ٹارچ چلا دو","فلیش آن")
+ private fun isTorchOff(s:String)=s in listOf("torch off","torch band","torch band karo","turn torch off","flashlight off","torch bujhao","ٹارچ بند","ٹارچ بند کرو","فلیش بند")
+ private fun isRecorderStart(s:String)=s.contains("recording shuru")||s.contains("recording start")||s.contains("start recording")||s.contains("record karo")||s.contains("ریکارڈنگ شروع")
+ private fun isRecorderStop(s:String)=s.contains("recording band")||s.contains("recording stop")||s.contains("stop recording")||s.contains("recording rok")||s.contains("ریکارڈنگ بند")
+ private fun isRecorderList(s:String)=s in listOf("recordings","recording list","list recordings","meri recordings","recordings dikhao","ریکارڈنگز")
+ private fun isReminderList(s:String)=s in listOf("reminders","reminder list","list reminders","mere reminders","reminders dikhao","یاد دہانیاں")
+ private fun isReminderCreate(s:String)=listOf("remind me","reminder","yaad dilana","yaad dila dena","yaad karwana","yaad rakhna","یاد دلانا","یاد دہانی").any { s.contains(it) }
+ private fun norm(input:String):String {
+  val digits=mapOf('۰' to '0','۱' to '1','۲' to '2','۳' to '3','۴' to '4','۵' to '5','۶' to '6','۷' to '7','۸' to '8','۹' to '9')
+  return input.lowercase(Locale.ROOT).map { digits[it] ?: it }.joinToString("").replace("،"," ").replace(Regex("[!?.,]")," ").replace(Regex("\\s+")," ").trim()
+ }
+ private fun parseTime(s:String):Long? {
+  val now=LocalDateTime.now(zone)
+  Regex("(\\d+)\\s*(?:minutes?|mins?|min|minute|منٹ)").find(s)?.let { return now.plusMinutes(it.groupValues[1].toLong()).atZone(zone).toInstant().toEpochMilli() }
+  Regex("(\\d+)\\s*(?:hours?|hrs?|hr|ghantay|ghanta|گھنٹے|گھنٹہ)").find(s)?.let { return now.plusHours(it.groupValues[1].toLong()).atZone(zone).toInstant().toEpochMilli() }
+  val tomorrow=s.contains("tomorrow")||s.contains("kal")||s.contains("کل")
+  val hourMatch=Regex("(\\d{1,2})\\s*(?:baje|بجے|am|pm)").find(s) ?: return null
+  var hour=hourMatch.groupValues[1].toIntOrNull() ?: return null
+  if(hour !in 1..12)return null
+  if(s.contains("pm")||s.contains("shaam")||s.contains("raat")||s.contains("شام")||s.contains("رات")) { if(hour<12)hour+=12 }
+  else if((s.contains("am")||s.contains("subah")||s.contains("morning")||s.contains("صبح"))&&hour==12)hour=0
+  val date=if(tomorrow)now.toLocalDate().plusDays(1) else now.toLocalDate()
+  var target=LocalDateTime.of(date,LocalTime.of(hour,0))
+  if(!tomorrow && !target.isAfter(now)) target=target.plusDays(1)
+  return target.atZone(zone).toInstant().toEpochMilli()
+ }
+ private fun extractTitle(s:String):String {
+  return s.replace(Regex("(remind me|reminder|yaad dilana|yaad dila dena|yaad karwana|yaad rakhna|یاد دلانا|یاد دہانی)")," ")
+   .replace(Regex("\\d+\\s*(minutes?|mins?|min|minute|منٹ|hours?|hrs?|hr|ghantay|ghanta|گھنٹے|گھنٹہ)")," ")
+   .replace(Regex("(tomorrow|kal|کل|subah|morning|shaam|evening|raat|night|am|pm|baje|بجے|صبح|شام|رات)")," ")
+   .replace(Regex("\\d{1,2}")," ").replace(Regex("\\s+")," ").trim().ifBlank { "Aap ka reminder" }
+ }
+}
