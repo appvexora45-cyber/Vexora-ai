@@ -383,6 +383,21 @@ class MainActivity : FragmentActivity() {
     }
 
 
+    private fun functionApprovalDescription(raw: String): String {
+        val call = runCatching { org.json.JSONObject(raw.removePrefix("__VEXORA_FUNCTION__")) }.getOrNull()
+        val name = call?.optString("name").orEmpty()
+        val args = call?.optJSONObject("args") ?: org.json.JSONObject()
+        return when (name) {
+            "place_call" -> "Call ${args.optString("number").take(32)}? Fingerprint/PIN se approve karein."
+            "call_contact" -> "Contact ${args.optString("name").take(32)} ko call karna hai?"
+            "send_sms" -> "SMS to ${args.optString("number").take(24)}: ${args.optString("message").take(48)}"
+            "read_screen" -> "Current app screen ka visible text read karna hai?"
+            "tap_text" -> "Screen par '${args.optString("text").take(40)}' tap karna hai?"
+            "type_text" -> "Focused field mein '${args.optString("text").take(40)}' enter karna hai?"
+            else -> "Sensitive action approve karne ke liye fingerprint ya phone PIN use karein."
+        }
+    }
+
     private fun isSensitiveFunctionReply(raw: String): Boolean {
         return raw.contains("delete_reminder") ||
             (raw.contains("recording_action") && raw.contains("delete")) ||
@@ -391,10 +406,15 @@ class MainActivity : FragmentActivity() {
 
     private fun executeFunctionReply(raw: String, skipPermissionCheck: Boolean = false) {
         if (isSensitiveFunctionReply(raw) && approvedFunctionReply != raw) {
-            authenticateSensitiveAction {
-                approvedFunctionReply = raw
-                executeFunctionReply(raw)
-                approvedFunctionReply = null
+            securityPlugin.authenticate(
+                this,
+                title = "VEXORA: Approve sensitive action",
+                subtitle = functionApprovalDescription(raw)
+            ) { authenticated ->
+                if (authenticated) {
+                    approvedFunctionReply = raw
+                    executeFunctionReply(raw)
+                } else chatError = "Security verification nahi hui. Action cancel kar diya."
             }
             return
         }
@@ -407,6 +427,7 @@ class MainActivity : FragmentActivity() {
         }
         if (raw.contains("start_recording") && wakeWordEnabled) stopService(Intent(this, WakeWordService::class.java))
         val result = commandRouter.executeFunctionReply(raw)
+        if (approvedFunctionReply == raw) approvedFunctionReply = null
         if (raw.contains("start_recording")) recordingActive = true
         if (raw.contains("stop_recording")) { recordingActive = false; if (wakeWordEnabled) startWakeWordService() }
         val chatId = selectedChatId
