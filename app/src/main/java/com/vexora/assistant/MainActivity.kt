@@ -661,6 +661,10 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handleVoiceCommand(command: String) {
+        if (commandRouter.isCancelScreenAutomationCommand(command)) {
+            chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi screen automation active nahi hai."
+            return
+        }
         // Until speaker verification is installed, never treat speech-to-text as identity.
         // Require the phone owner to approve voice-originated commands with biometrics/PIN.
         authenticateSensitiveAction {
@@ -679,7 +683,7 @@ class MainActivity : FragmentActivity() {
             parsedCommands.any { it is com.vexora.assistant.plugins.ParsedDeviceCommand.Dial || it is com.vexora.assistant.plugins.ParsedDeviceCommand.CallContact }
         val sendIntent = value.startsWith("send sms ") || value.startsWith("send message ") || value.startsWith("send text ") ||
             parsedCommands.any { it is com.vexora.assistant.plugins.ParsedDeviceCommand.SendSms }
-        return deleteIntent || securityIntent || phoneIntent || sendIntent
+        return deleteIntent || securityIntent || phoneIntent || sendIntent || commandRouter.requiresScreenAuthentication(text)
     }
 
     private fun requestLiveMediaAccess() {
@@ -704,7 +708,12 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun sendMessage(text: String) {
-        if (chatBusy || text.isBlank()) return
+        if (text.isBlank()) return
+        if (commandRouter.isCancelScreenAutomationCommand(text)) {
+            chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi screen automation active nahi hai."
+            return
+        }
+        if (chatBusy) return
         commandMemoryBrain.recordCommand(text)
         if (listOf("i prefer", "i like", "mujhe pasand", "meri preference", "مجھے پسند").any { text.contains(it, true) }) commandMemoryBrain.recordPreference(text)
         if (!secureCommandApproved && isSensitiveCommand(text)) {
@@ -845,13 +854,14 @@ class MainActivity : FragmentActivity() {
         }
     }
     private fun executeVisionMessage(text: String) {
+        val authenticatedForWorkflow = secureCommandApproved
         chatBusy = true
         chatError = null
         val existingChatId = selectedChatId
         val knownChats = chats.toList()
         lifecycleScope.launch {
             try {
-                val reply = withContext(Dispatchers.IO) { commandRouter.executeVision(text) }
+                val reply = withContext(Dispatchers.IO) { commandRouter.executeVision(text, authenticatedForWorkflow) }
                 if ((application as VexoraApplication).connectivityMonitor.mode.value == com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK) {
                     val now = java.time.Instant.now().toString()
                     val localChat = selectedChatId ?: "offline-vision"
