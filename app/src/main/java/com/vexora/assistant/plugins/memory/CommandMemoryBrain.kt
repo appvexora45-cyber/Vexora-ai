@@ -38,6 +38,13 @@ class ShortTermMemory(context: Context, private val maxEntries: Int = 30) {
 class CommandMemoryBrain(context: Context, private val longTerm: MemoryPlugin? = null) {
     val shortTerm = ShortTermMemory(context)
     fun recordCommand(text: String) = shortTerm.record(text)
+    fun recordVisionObservation(note: String) {
+        val clean = note.trim().take(900)
+        if (clean.isNotBlank() && !MemorySafetyFilter.isSensitive(clean)) shortTerm.record("Visual observation: $clean")
+    }
+    fun recentVisionContext(limit: Int = 5): List<String> = shortTerm.recent(30)
+        .filter { it.text.startsWith("Visual observation:", ignoreCase = true) }
+        .take(limit.coerceIn(1, 10)).map { "[${it.timestamp}] ${it.text}" }
     fun recentContext(limit: Int = 8, excludeText: String? = null): List<String> = shortTerm.recent(limit).filterNot { it.text.equals(excludeText?.trim(), true) }.map { "[${it.timestamp}] ${it.text}" }
     suspend fun rememberExplicitly(session: com.vexora.assistant.AuthSession, note: String): Boolean =
         longTerm?.remember(session, note, "explicit") ?: false
