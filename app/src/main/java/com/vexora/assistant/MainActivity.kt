@@ -153,8 +153,8 @@ class MainActivity : ComponentActivity() {
                             onLogout = ::logout,
                             wakeWordEnabled = wakeWordEnabled,
                             floatingOrbEnabled = floatingOrbEnabled,
-                            onWakeWordChange = ::setWakeWordEnabled,
-                            onFloatingOrbChange = ::setFloatingOrbEnabled
+                            onWakeWordChange = ::updateWakeWordEnabled,
+                            onFloatingOrbChange = ::updateFloatingOrbEnabled
                         )
                     }
                 }
@@ -224,7 +224,7 @@ class MainActivity : ComponentActivity() {
             .onFailure { authError = it.message ?: "Browser login shuru nahi ho saka." }
     }
 
-    private fun setWakeWordEnabled(enabled: Boolean) {
+    private fun updateWakeWordEnabled(enabled: Boolean) {
         if (!enabled) {
             stopService(Intent(this, WakeWordService::class.java))
             wakeWordEnabled = false
@@ -245,7 +245,7 @@ class MainActivity : ComponentActivity() {
         backgroundPrefs.edit().putBoolean("wake_word_enabled", true).apply()
     }
 
-    private fun setFloatingOrbEnabled(enabled: Boolean) {
+    private fun updateFloatingOrbEnabled(enabled: Boolean) {
         if (!enabled) {
             stopService(Intent(this, FloatingOrbService::class.java))
             floatingOrbEnabled = false
