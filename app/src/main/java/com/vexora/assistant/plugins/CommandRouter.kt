@@ -33,7 +33,7 @@ class CommandRouter(context:Context) {
   return when {
    isTorchOn(s)||isTorchOff(s)->android.Manifest.permission.CAMERA
    isRecorderStart(s)->android.Manifest.permission.RECORD_AUDIO
-   isReminderCreate(s)&&android.os.Build.VERSION.SDK_INT>=33->android.Manifest.permission.POST_NOTIFICATIONS
+   isReminderCreate(s) && !isReminderList(s) && android.os.Build.VERSION.SDK_INT>=33->android.Manifest.permission.POST_NOTIFICATIONS
    else->null
   }
  }
@@ -63,6 +63,16 @@ class CommandRouter(context:Context) {
     else { pending=PendingReminder(title,at); LocalCommandResult("Set karne se pehle confirm karein: "+title+", "+format(at)+". Kya ye waqt theek hai?") }
    }
    "list_reminders" -> LocalCommandResult(formatReminders())
+   "edit_reminder" -> {
+    val item=reminder.all().getOrNull(args.optInt("number",0)-1)
+    if(item==null) LocalCommandResult("Is number ka reminder nahi mila.")
+    else {
+     val delay=args.optLong("delay_minutes",0L)
+     val at=if(delay>0) System.currentTimeMillis()+delay*60_000L else parseLocalDateTime(args.optString("scheduled_at_local"))
+     if(at==null) LocalCommandResult("Naya waqt saaf nahi hua. Kis waqt update karna hai?")
+     else { pending=PendingReminder(args.optString("title").ifBlank { item.title },at,item.id); LocalCommandResult("Update se pehle confirm karein: "+item.title+", "+format(at)+". Kya update kar doon?") }
+    }
+   }
    "delete_reminder" -> {
     val item=reminder.all().getOrNull(args.optInt("number",0)-1)
     LocalCommandResult(if(item!=null && reminder.delete(item.id)) "Reminder delete kar diya: "+item.title+"." else "Is number ka reminder nahi mila.")
@@ -155,8 +165,8 @@ class CommandRouter(context:Context) {
    "\nDelete ke liye: reminder delete 1. Edit ke liye: reminder edit 1 10 minute baad."
  }
  private fun format(at:Long)=Instant.ofEpochMilli(at).atZone(zone).format(display)
- private fun isTorchOn(s:String)=s in listOf("torch on","turn torch on","flashlight on","torch chalao","torch jalao","torch on karo","ٹارچ آن","ٹارچ چلا دو","فلیش آن")
- private fun isTorchOff(s:String)=s in listOf("torch off","torch band","torch band karo","turn torch off","flashlight off","torch bujhao","ٹارچ بند","ٹارچ بند کرو","فلیش بند")
+ private fun isTorchOn(s:String)=s in listOf("torch on","turn torch on","flashlight on","torch chalao","torch jalao","torch on karo","torch on kar do","ٹارچ آن","ٹارچ آن کر دو","ٹارچ چلا دو","فلیش آن")
+ private fun isTorchOff(s:String)=s in listOf("torch off","torch band","torch band karo","torch band kar do","turn torch off","flashlight off","torch bujhao","ٹارچ بند","ٹارچ بند کرو","فلیش بند")
  private fun isRecorderStart(s:String)=s.contains("recording shuru")||s.contains("recording start")||s.contains("start recording")||s.contains("record karo")||s.contains("ریکارڈنگ شروع")
  private fun isRecorderStop(s:String)=s.contains("recording band")||s.contains("recording stop")||s.contains("stop recording")||s.contains("recording rok")||s.contains("ریکارڈنگ بند")
  private fun isRecorderList(s:String)=s in listOf("recordings","recording list","list recordings","meri recordings","recordings dikhao","ریکارڈنگز")
@@ -184,7 +194,7 @@ class CommandRouter(context:Context) {
  private fun extractTitle(s:String):String {
   return s.replace(Regex("(remind me|reminder|yaad dilana|yaad dila dena|yaad karwana|yaad rakhna|یاد دلانا|یاد دہانی)")," ")
    .replace(Regex("\\d+\\s*(minutes?|mins?|min|minute|منٹ|hours?|hrs?|hr|ghantay|ghanta|گھنٹے|گھنٹہ)")," ")
-   .replace(Regex("(tomorrow|kal|کل|subah|morning|shaam|evening|raat|night|am|pm|baje|بجے|صبح|شام|رات)")," ")
+   .replace(Regex("(tomorrow|kal|کل|subah|morning|shaam|evening|raat|night|am|pm|baje|بجے|صبح|شام|رات|baad)")," ")
    .replace(Regex("\\d{1,2}")," ").replace(Regex("\\s+")," ").trim().ifBlank { "Aap ka reminder" }
  }
 }
