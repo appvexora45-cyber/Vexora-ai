@@ -1,5 +1,14 @@
 package com.vexora.assistant.screens
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -10,27 +19,82 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.vexora.assistant.core.theme.*
+import java.util.Locale
 
 @Composable
-fun VoiceScreen(onClose:()->Unit) {
-    var muted by remember { mutableStateOf(false) }
-    var phase by remember { mutableStateOf("Listening") }
+fun VoiceScreen(onClose:()->Unit,onCommand:(String)->Unit) {
+    val context=LocalContext.current
+    var listening by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Ready") }
+    var transcript by remember { mutableStateOf("") }
+    var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    val latestCommand by rememberUpdatedState(onCommand)
+
+    fun beginListening() {
+        if(!SpeechRecognizer.isRecognitionAvailable(context)) { status="Speech recognition is not available on this phone."; return }
+        runCatching {
+            recognizer?.destroy()
+            recognizer=SpeechRecognizer.createSpeechRecognizer(context).also { speech ->
+                speech.setRecognitionListener(object:RecognitionListener {
+                    override fun onReadyForSpeech(params:Bundle?){status="Listening…";listening=true}
+                    override fun onBeginningOfSpeech(){status="I’m listening…"}
+                    override fun onRmsChanged(rmsdB:Float){}
+                    override fun onBufferReceived(buffer:ByteArray?){}
+                    override fun onEndOfSpeech(){status="Processing…"}
+                    override fun onError(error:Int){listening=false;status="Could not hear clearly. Tap microphone and try again."}
+                    override fun onResults(results:Bundle?) {
+                        listening=false
+                        val phrase=results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                        if(phrase.isBlank()) status="No speech detected. Try again."
+                        else { transcript=phrase; status="Command received"; latestCommand(phrase) }
+                    }
+                    override fun onPartialResults(partialResults:Bundle?){}
+                    override fun onEvent(eventType:Int,params:Bundle?){}
+                })
+            }
+            val request=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE,Locale.getDefault().toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3)
+            }
+            recognizer?.startListening(request)
+            listening=true
+            status="Starting microphone…"
+        }.onFailure { listening=false;status="Microphone start nahi ho saka. Permission aur speech service check karein." }
+    }
+    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if(granted) beginListening() else status="Microphone permission allow nahi ki gayi."
+    }
+    DisposableEffect(Unit) { onDispose { runCatching { recognizer?.cancel();recognizer?.destroy() };recognizer=null } }
+
     Box(Modifier.fillMaxSize().padding(24.dp)) {
         IconButton(onClick=onClose,modifier=Modifier.align(Alignment.TopEnd)){Icon(Icons.Default.Close,"Close voice",tint=VexoraColors.TextPrimary)}
         Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally) {
             Text("VEXORA VOICE",color=VexoraColors.Cyan,letterSpacing=2.sp)
-            Spacer(Modifier.height(48.dp));GlowOrb(size=190.dp)
-            Spacer(Modifier.height(34.dp))
-            Text(phase,color=VexoraColors.TextPrimary,style=MaterialTheme.typography.headlineMedium)
-            Text("Voice interface preview • no microphone access",color=VexoraColors.TextSecondary,fontSize=12.sp)
+            Spacer(Modifier.height(44.dp));GlowOrb(size=180.dp)
             Spacer(Modifier.height(30.dp))
-            Row(horizontalArrangement=Arrangement.spacedBy(18.dp),verticalAlignment=Alignment.CenterVertically) {
-                FilledTonalIconButton(onClick={muted=!muted},modifier=Modifier.size(58.dp),shape=CircleShape){Icon(if(muted)Icons.Default.MicOff else Icons.Default.Mic,if(muted)"Unmute" else "Mute")}
-                FilledTonalButton(onClick={phase=when(phase){"Listening"->"Thinking";"Thinking"->"Speaking";else->"Listening"}},shape=CircleShape){Text("Change demo state")}
-            }
+            Text(status,color=VexoraColors.TextPrimary,style=MaterialTheme.typography.headlineSmall)
+            if(transcript.isNotBlank()) Text("“$transcript”",color=VexoraColors.TextSecondary,style=MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(12.dp))
+            Text("Commands voice se sun kar chat command system ko bheje jayenge.",color=VexoraColors.TextSecondary,fontSize=12.sp)
+            Spacer(Modifier.height(26.dp))
+            FilledTonalIconButton(
+                onClick={
+                    if(listening){runCatching{recognizer?.cancel()};listening=false;status="Stopped"}
+                    else if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) beginListening()
+                    else permission.launch(Manifest.permission.RECORD_AUDIO)
+                },
+                modifier=Modifier.size(68.dp),shape=CircleShape
+            ){Icon(if(listening)Icons.Default.MicOff else Icons.Default.Mic,if(listening)"Stop listening" else "Start listening",tint=VexoraColors.Cyan)}
+            Spacer(Modifier.height(8.dp))
+            Text(if(listening)"Tap to stop" else "Tap to speak",color=VexoraColors.TextSecondary,fontSize=12.sp)
         }
     }
 }
