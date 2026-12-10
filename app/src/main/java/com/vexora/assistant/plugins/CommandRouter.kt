@@ -289,32 +289,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
 
  fun execute(raw:String):LocalCommandResult? {
   val s=norm(raw)
-  CommandIntentParser.parseSequence(raw)?.let { steps ->
-   val requests = steps.map { parsed -> when (parsed) {
-    ParsedDeviceCommand.TorchOn -> ActionRequest("torch_on")
-    ParsedDeviceCommand.TorchOff -> ActionRequest("torch_off")
-    ParsedDeviceCommand.RecorderStart -> ActionRequest("recording_start")
-    ParsedDeviceCommand.RecorderStop -> ActionRequest("recording_stop")
-    ParsedDeviceCommand.RecorderList -> ActionRequest("recording_list")
-    is ParsedDeviceCommand.Dial -> ActionRequest("dial_phone", mapOf("number" to parsed.number))
-    is ParsedDeviceCommand.CallContact -> ActionRequest("call_contact", mapOf("name" to parsed.name))
-    is ParsedDeviceCommand.ComposeSms -> ActionRequest("compose_sms", mapOf("number" to parsed.number, "message" to parsed.message))
-    is ParsedDeviceCommand.SendSms -> ActionRequest("send_sms", mapOf("number" to parsed.number, "message" to parsed.message))
-    is ParsedDeviceCommand.OpenApp -> ActionRequest("open_app", mapOf("app" to parsed.target))
-    ParsedDeviceCommand.ListApps -> ActionRequest("list_apps")
-    ParsedDeviceCommand.ScreenRead -> ActionRequest("screen_read")
-    is ParsedDeviceCommand.ScreenTap -> ActionRequest("screen_tap", mapOf("text" to parsed.text))
-    is ParsedDeviceCommand.ScreenType -> ActionRequest("screen_type", mapOf("text" to parsed.text))
-    ParsedDeviceCommand.ScreenBack -> ActionRequest("screen_back")
-    ParsedDeviceCommand.ScreenScroll -> ActionRequest("screen_scroll")
-    ParsedDeviceCommand.WifiSettings -> ActionRequest("open_wifi_settings")
-    ParsedDeviceCommand.SystemSettings -> ActionRequest("open_system_settings")
-    is ParsedDeviceCommand.SetMood -> ActionRequest("set_mood", mapOf("mood" to parsed.mood))
-    ParsedDeviceCommand.TellJoke -> ActionRequest("tell_joke")
-    ParsedDeviceCommand.SuggestSong -> ActionRequest("suggest_song")
-    ParsedDeviceCommand.OpenLiveMedia -> ActionRequest("open_live_media")
-    else -> ActionRequest("vision_async_only")
-   } }
+  OfflineCommandBrain.plan(raw)?.let { requests ->
    val results = actionRegistry.executeSequence(requests)
    return LocalCommandResult(results.joinToString("\n") { result -> when (result) {
     is ActionOutcome.Success -> result.message
