@@ -2,7 +2,7 @@ package com.vexora.assistant.media
 
 /**
  * Process-local bridge for consented camera/screen JPEG frames to the active
- * Gemini Live session. No frames are retained by this bridge.
+ * Gemini Live session and the volatile on-demand vision cache.
  */
 object GeminiLiveFrameBridge {
     @Volatile private var sender: (suspend (ByteArray) -> Unit)? = null
@@ -15,9 +15,10 @@ object GeminiLiveFrameBridge {
         sender = null
     }
 
-    suspend fun sendJpegFrame(bytes: ByteArray): Boolean {
+    suspend fun sendJpegFrame(bytes: ByteArray, source: String = "camera"): Boolean {
+        if (bytes.isEmpty() || VisionFrameStore.isPaused()) return false
+        VisionFrameStore.publish(bytes, source)
         val activeSender = sender ?: return false
-        if (bytes.isEmpty()) return false
         activeSender(bytes)
         return true
     }
