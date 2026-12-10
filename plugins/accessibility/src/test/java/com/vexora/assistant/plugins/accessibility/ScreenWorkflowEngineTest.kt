@@ -34,4 +34,20 @@ class ScreenWorkflowEngineTest {
   val result=engine.execute(listOf(ScreenWorkflowStep(ScreenStepKind.BACK), ScreenWorkflowStep(ScreenStepKind.BACK)))
   assertTrue(result.cancelled); assertEquals(1,calls)
  }
+
+    @Test fun cancelDuringWaitStopsWithinOnePollingSlice() {
+        lateinit var engine: ScreenWorkflowEngine
+        var runnerCalls = 0
+        engine = ScreenWorkflowEngine(
+            ScreenStepRunner { runnerCalls++; Result.success(Unit) },
+            sleeper = { engine.cancel() }
+        )
+        val result = engine.execute(listOf(
+            ScreenWorkflowStep(ScreenStepKind.WAIT, waitMillis = 5_000L),
+            ScreenWorkflowStep(ScreenStepKind.BACK)
+        ))
+        assertTrue(result.cancelled)
+        assertEquals(0, runnerCalls)
+        assertEquals(ScreenStepStatus.State.CANCELLED, result.statuses.last().state)
+    }
 }
