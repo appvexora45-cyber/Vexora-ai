@@ -198,7 +198,8 @@ class MainActivity : FragmentActivity() {
         setIntent(intent)
         if (intent.getBooleanExtra("vexora_widget_voice", false)) {
             pendingWidgetVoice = true
-            if (screen == AppScreen.CHAT && session != null) { pendingWidgetVoice = false; screen = AppScreen.VOICE }
+            if (screen == AppScreen.CHAT && session != null && (!securityPlugin.isAppLockEnabled() || appUnlocked)) { pendingWidgetVoice = false; screen = AppScreen.VOICE }
+            else if (securityPlugin.isAppLockEnabled() && !appUnlocked) screen = AppScreen.SPLASH
         }
         handleCallback(intent)
     }
