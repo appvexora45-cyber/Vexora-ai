@@ -1,0 +1,34 @@
+name: VEXORA Cross-Platform Web checks
+
+on:
+  push:
+    branches: [main, step-12-screen-operator, step-13-universal-client]
+    paths:
+      - "web/**"
+      - ".github/workflows/cross-platform.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "web/**"
+      - ".github/workflows/cross-platform.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check JavaScript syntax
+        run: npm --prefix web run check
+      - name: Run web core tests
+        run: npm --prefix web test
