@@ -303,6 +303,8 @@ class LiveMediaActivity : FragmentActivity() {
         if (!isFinishing && !lifecycleAuthInProgress && securityPlugin.isAppLockEnabled()) {
             VisionFrameStore.setPaused(true)
             pausedByLifecycle = true
+        } else if (!securityPlugin.isAppLockEnabled()) {
+            VisionFrameStore.clearSource("camera")
         }
     }
 
@@ -330,6 +332,7 @@ class LiveMediaActivity : FragmentActivity() {
         cameraProvider = null
         imageCapture = null
         imageAnalysis = null
+        VisionFrameStore.clearSource("camera")
         cameraExecutor.shutdownNow()
         super.onDestroy()
     }
