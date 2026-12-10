@@ -18,7 +18,7 @@ function toast(message) {
   el.classList.add("show");
   setTimeout(() => el.classList.remove("show"), 2600);
 }
-function addMessage(role, text) {
+async function addMessage(role, text, persist = true) {
   const node = document.createElement("div");
   node.className = `message ${role}`;
   const label = document.createElement("small");
@@ -28,6 +28,7 @@ function addMessage(role, text) {
   node.append(label, body);
   $("conversation").append(node);
   node.scrollIntoView({ block: "nearest" });
+  if (persist) await memory.saveMessage(role, text);
 }
 function speak(text) {
   if (!capabilities.speechOutput) return;
@@ -58,7 +59,8 @@ async function handleMessage(raw) {
   const command = parseCommand(raw);
   const reply = dispatchCommand(command, persona);
   if (!reply) return;
-  addMessage("assistant", reply);
+  await addMessage("assistant", reply);
+  await memory.savePreference("mood", persona.mood);
   speak(reply);
 }
 $("chat-form").addEventListener("submit", async event => {
@@ -66,13 +68,13 @@ $("chat-form").addEventListener("submit", async event => {
   const input = $("message-input");
   const value = input.value.trim();
   if (!value) return;
-  addMessage("user", value);
+  await addMessage("user", value);
   input.value = "";
   await handleMessage(value);
 });
 document.querySelectorAll("[data-prompt]").forEach(button => button.addEventListener("click", async () => {
   const value = button.dataset.prompt;
-  addMessage("user", value);
+  await addMessage("user", value);
   await handleMessage(value);
 }));
 $("memory-toggle").addEventListener("click", async () => {
@@ -156,5 +158,12 @@ window.addEventListener("keydown", event => {
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   navigator.serviceWorker.register("./sw.js").catch(error => console.warn("PWA offline shell unavailable:", error));
 }
-renderCapabilities();
-renderNotes();
+async function bootstrap() {
+  const preferences = await memory.preferences();
+  if (preferences.mood) persona.setMood(preferences.mood);
+  const history = await memory.messages();
+  for (const message of history) await addMessage(message.role, message.content, false);
+  renderCapabilities();
+  await renderNotes();
+}
+bootstrap();
