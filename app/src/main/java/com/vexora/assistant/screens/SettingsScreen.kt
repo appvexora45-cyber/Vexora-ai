@@ -77,6 +77,23 @@ fun SettingsScreen(
 
         SectionCard(Modifier.padding(bottom = 10.dp)) {
             Column {
+                Text("BACKGROUND & BATTERY", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Vivo aur kuch Android phones background services ko battery bachane ke liye rok sakte hain. Wake word ke liye VEXORA ko Auto-start allow karein, Battery usage ko Unrestricted/No restrictions par set karein, aur Background power consumption allow karein. Settings ke naam phone model ke mutabiq badal sakte hain.",
+                    color = VexoraColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = {
+                    runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                        .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+                }) { Text("OPEN BATTERY SETTINGS", color = VexoraColors.Cyan) }
+            }
+        }
+
+        SectionCard(Modifier.padding(bottom = 10.dp)) {
+            Column {
                 Text("ACCESSIBILITY AUTOMATION", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(6.dp))
                 Text(
