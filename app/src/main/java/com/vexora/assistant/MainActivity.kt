@@ -718,6 +718,10 @@ class MainActivity : FragmentActivity() {
             val localChat = selectedChatId ?: "local-device"
             messages.add(StoredMessage("local-user-$localNow", localChat, "user", text, localNow))
             messages.add(StoredMessage("local-assistant-$localNow", localChat, "assistant", localCommand.reply, localNow))
+            if (text.contains("mood", true) || text.contains("mujhe mood", true)) {
+                val persona = (application as VexoraApplication).pluginRegistry.find("assistant.persona") as? com.vexora.assistant.plugins.persona.PersonaPlugin
+                persona?.let { commandMemoryBrain.recordMood(it.currentMoodName()) }
+            }
             if (startsRecording) recordingActive = true
             if (stopsRecording) { recordingActive = false; if (wakeWordEnabled) startWakeWordService() }
             if ((application as VexoraApplication).connectivityMonitor.mode.value == com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK) {
