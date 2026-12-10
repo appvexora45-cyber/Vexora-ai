@@ -101,6 +101,13 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
    "send_sms" -> LocalCommandResult(pluginReply("phone.sms", smsPlugin.send(args.optString("number"), args.optString("message"))))
    "open_app" -> LocalCommandResult(pluginReply("phone.app_launcher", appLauncher.open(args.optString("app"))))
    "list_apps" -> LocalCommandResult(pluginReply("phone.app_launcher", appLauncher.list()))
+   "open_system_settings" -> LocalCommandResult(pluginReply("phone.app_launcher", appLauncher.openSettings(false)))
+   "open_wifi_settings" -> LocalCommandResult(pluginReply("phone.app_launcher", appLauncher.openSettings(true)))
+   "read_screen" -> LocalCommandResult(pluginReply("phone.accessibility", accessibility.perform("read_screen", emptyMap())))
+   "tap_text" -> LocalCommandResult(pluginReply("phone.accessibility", accessibility.perform("tap_text", mapOf("text" to args.optString("text")))))
+   "type_text" -> LocalCommandResult(pluginReply("phone.accessibility", accessibility.perform("type_text", mapOf("text" to args.optString("text")))))
+   "navigate_back" -> LocalCommandResult(pluginReply("phone.accessibility", accessibility.perform("navigate_back", emptyMap())))
+   "scroll_forward" -> LocalCommandResult(pluginReply("phone.accessibility", accessibility.perform("scroll_forward", emptyMap())))
    "start_recording" -> LocalCommandResult(recorder.start())
    "stop_recording" -> LocalCommandResult(recorder.stop())
    "create_reminder" -> {
