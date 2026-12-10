@@ -1,4 +1,2 @@
-pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
 rootProject.name = "VEXORA"
-include(":app", ":core:plugin-api", ":plugins:torch")
+include(":app", ":core:plugin-api", ":plugins:torch", ":plugins:security")
