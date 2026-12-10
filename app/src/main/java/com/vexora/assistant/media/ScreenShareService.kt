@@ -25,7 +25,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-/** Consent-gated MediaProjection session. Frames are forwarded only to an active, user-started Gemini Live session. */
+/** Consent-gated MediaProjection session. Frames feed local Live Vision and active Gemini Live. */
 class ScreenShareService : Service() {
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
@@ -56,7 +56,7 @@ class ScreenShareService : Service() {
                 imageReader.setOnImageAvailableListener({ source ->
                     val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
                     val now = android.os.SystemClock.elapsedRealtime()
-                    if (now - lastForwardedFrameAt < 1000L) {
+                    if (VisionFrameStore.isPaused() || now - lastForwardedFrameAt < 1000L) {
                         frame.close()
                     } else {
                         lastForwardedFrameAt = now
