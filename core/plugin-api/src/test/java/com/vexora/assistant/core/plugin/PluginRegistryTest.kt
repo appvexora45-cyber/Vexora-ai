@@ -41,6 +41,16 @@ class PluginRegistryTest {
         registry.register(FakePlugin("test.fake"))
     }
 
+    @Test fun enabledStateIsSharedAndCanBeToggled() {
+        val registry = PluginRegistry()
+        registry.register(FakePlugin("test.fake"))
+        assertTrue(registry.isEnabled("test.fake"))
+        assertTrue(registry.setEnabledState("test.fake", false))
+        assertFalse(registry.isEnabled("test.fake"))
+        assertTrue(registry.setEnabledState("test.fake", true))
+        assertTrue(registry.isEnabled("test.fake"))
+    }
+
     @Test fun pluginToolsAreDiscoverable() {
         val registry = PluginRegistry()
         registry.register(FakePlugin("test.fake"))
