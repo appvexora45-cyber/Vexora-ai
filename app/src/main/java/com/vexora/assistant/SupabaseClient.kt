@@ -3,66 +3,202 @@ package com.vexora.assistant
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import org.json.JSONArray
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
-data class AuthSession(val accessToken: String, val refreshToken: String, val email: String?)
+data class AuthSession(
+    val accessToken: String,
+    val refreshToken: String,
+    val email: String?,
+    val userId: String,
+    val expiresAt: Long
+)
 
 class SupabaseClient(private val context: Context) {
-    private val prefs = context.getSharedPreferences("vexora_session", Context.MODE_PRIVATE)
-    fun currentSession(): AuthSession? {
-        val access = prefs.getString("access_token", null) ?: return null
-        return AuthSession(access, prefs.getString("refresh_token", "") ?: "", prefs.getString("email", null))
+    private val prefs = context.getSharedPreferences("vexora_secure_session", Context.MODE_PRIVATE)
+    private val secureStore = SecureTokenStore()
+    private val base = SupabaseConfig.URL.trimEnd('/')
+
+    fun currentSession(): AuthSession? = runCatching {
+        val raw = secureStore.decrypt(prefs.getString("session_blob", null) ?: return null)
+        val j = JSONObject(raw)
+        AuthSession(j.getString("access"), j.getString("refresh"), j.optString("email").ifBlank { null },
+            j.getString("user_id"), j.getLong("expires_at"))
+    }.getOrNull()
+
+    fun signIn(email: String, password: String): AuthSession {
+        val result = requestJson("/auth/v1/token?grant_type=password",
+            JSONObject().put("email", email.trim()).put("password", password), method = "POST")
+        return parseAndSave(result)
     }
-    fun saveOAuthCallback(uri: Uri): Boolean {
-        val values = (uri.fragment ?: return false).split("&").mapNotNull {
-            val p = it.split("=", limit = 2); if (p.size == 2) p[0] to Uri.decode(p[1]) else null
-        }.toMap()
-        val access = values["access_token"] ?: return false
-        saveSession(AuthSession(access, values["refresh_token"] ?: "", values["email"]))
-        return true
+
+    fun signUp(email: String, password: String): AuthSession {
+        val result = requestJson("/auth/v1/signup",
+            JSONObject().put("email", email.trim()).put("password", password), method = "POST")
+        if (!result.has("access_token")) throw IllegalStateException("Email confirmation required ho sakti hai. Inbox check karein, phir login karein.")
+        return parseAndSave(result)
     }
-    fun signIn(email: String, password: String) = authRequest("/auth/v1/token?grant_type=password", JSONObject().put("email", email).put("password", password))
-    fun signUp(email: String, password: String) = authRequest("/auth/v1/signup", JSONObject().put("email", email).put("password", password))
-    private fun authRequest(path: String, body: JSONObject): AuthSession {
-        val result = request(URL(SupabaseConfig.URL + path), body.toString())
-        val access = result.optString("access_token")
-        if (access.isBlank()) throw IllegalStateException(result.optString("msg").ifBlank { result.optString("message").ifBlank { "No session returned. Check email confirmation settings." } })
-        return AuthSession(access, result.optString("refresh_token"), result.optJSONObject("user")?.optString("email")).also(::saveSession)
-    }
+
     fun startOAuth(provider: String) {
-        val uri = Uri.parse(SupabaseConfig.URL + "/auth/v1/authorize").buildUpon()
-            .appendQueryParameter("provider", provider).appendQueryParameter("redirect_to", SupabaseConfig.REDIRECT_URI).build()
+        val verifier = randomUrlToken(64)
+        val challenge = Base64.encodeToString(
+            MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()),
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
+        prefs.edit().putString("oauth_verifier", secureStore.encrypt(verifier)).apply()
+        val uri = Uri.parse("$base/auth/v1/authorize").buildUpon()
+            .appendQueryParameter("provider", provider)
+            .appendQueryParameter("redirect_to", SupabaseConfig.REDIRECT_URI)
+            .appendQueryParameter("code_challenge", challenge)
+            .appendQueryParameter("code_challenge_method", "s256")
+            .build()
         context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
-    fun sendChat(session: AuthSession, messages: List<Pair<String, String>>): String {
-        val array = JSONArray()
-        messages.forEach { (role, content) -> array.put(JSONObject().put("role", role).put("content", content)) }
-        val body = JSONObject().put("agent_id", "main_assistant").put("response_language", "Urdu").put("messages", array)
-        val result = request(URL(SupabaseConfig.CHAT_FUNCTION), body.toString(), session.accessToken)
-        return result.optString("reply").takeIf { it.isNotBlank() } ?: throw IllegalStateException(result.optString("error", "AI response unavailable"))
+
+    fun handleOAuthCallback(uri: Uri): AuthSession {
+        val code = uri.getQueryParameter("code") ?: throw IllegalStateException("Login callback code nahi mila. Dobara login karein.")
+        val verifierBlob = prefs.getString("oauth_verifier", null) ?: throw IllegalStateException("Login verification expire ho gayi. Dobara login karein.")
+        val verifier = secureStore.decrypt(verifierBlob)
+        val result = requestJson("/auth/v1/token?grant_type=pkce",
+            JSONObject().put("auth_code", code).put("code_verifier", verifier), method = "POST")
+        prefs.edit().remove("oauth_verifier").apply()
+        return parseAndSave(result)
     }
-    fun signOut() { prefs.edit().clear().apply() }
-    private fun saveSession(s: AuthSession) {
-        prefs.edit().putString("access_token", s.accessToken).putString("refresh_token", s.refreshToken).putString("email", s.email).apply()
+
+    @Synchronized
+    fun validSession(): AuthSession {
+        var session = currentSession() ?: throw IllegalStateException("Pehle VEXORA mein login karein.")
+        if (session.expiresAt > System.currentTimeMillis() / 1000 + 90) return session
+        val refreshed = requestJson("/auth/v1/token?grant_type=refresh_token",
+            JSONObject().put("refresh_token", session.refreshToken), method = "POST")
+        session = parseAndSave(refreshed)
+        return session
     }
-    private fun request(url: URL, body: String, bearer: String? = null): JSONObject {
-        val c = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"; connectTimeout = 15000; readTimeout = 50000; doOutput = true
+
+    fun signOut() {
+        val session = currentSession()
+        if (session != null) runCatching {
+            requestJson("/auth/v1/logout", JSONObject(), method = "POST", bearer = session.accessToken)
+        }
+        prefs.edit().clear().apply()
+    }
+
+    fun askGemini(session: AuthSession, messages: List<Pair<String, String>>): String {
+        val array = org.json.JSONArray()
+        messages.takeLast(30).forEach { (role, content) ->
+            array.put(JSONObject().put("role", role).put("content", content))
+        }
+        val response = requestAbsolute(
+            URL(SupabaseConfig.CHAT_FUNCTION),
+            JSONObject().put("messages", array).toString(),
+            session.accessToken,
+            "POST"
+        )
+        return response.optString("reply").takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException(response.optString("error").ifBlank { "VEXORA jawab nahi de saka. Dobara koshish karein." })
+    }
+
+    private fun parseAndSave(result: JSONObject): AuthSession {
+        val access = result.optString("access_token")
+        val refresh = result.optString("refresh_token")
+        val user = result.optJSONObject("user") ?: JSONObject()
+        val id = user.optString("id")
+        if (access.isBlank() || refresh.isBlank() || id.isBlank()) {
+            throw IllegalStateException(result.optString("msg").ifBlank {
+                result.optString("message").ifBlank { "Supabase session nahi mili. Email confirmation settings check karein." }
+            })
+        }
+        val session = AuthSession(access, refresh, user.optString("email").ifBlank { null }, id,
+            System.currentTimeMillis() / 1000 + result.optLong("expires_in", 3600))
+        val saved = JSONObject().put("access", session.accessToken).put("refresh", session.refreshToken)
+            .put("email", session.email ?: "").put("user_id", session.userId).put("expires_at", session.expiresAt)
+        prefs.edit().putString("session_blob", secureStore.encrypt(saved.toString())).apply()
+        return session
+    }
+
+    private fun requestJson(path: String, body: JSONObject, method: String, bearer: String? = null): JSONObject =
+        requestAbsolute(URL(base + path), body.toString(), bearer, method)
+
+    private fun requestAbsolute(url: URL, body: String, bearer: String?, method: String): JSONObject {
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 12000
+            readTimeout = 50000
+            doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
             if (bearer != null) setRequestProperty("Authorization", "Bearer $bearer")
         }
-        return try {
-            c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val code = c.responseCode
-            val stream = if (code in 200..299) c.inputStream else c.errorStream
+        try {
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            val json = if (text.isBlank()) JSONObject() else JSONObject(text)
-            if (code !in 200..299) throw IllegalStateException(json.optString("msg").ifBlank { json.optString("message").ifBlank { json.optString("error_description").ifBlank { "Request failed ($code)" } } })
-            json
-        } finally { c.disconnect() }
+            val json = runCatching { JSONObject(text) }.getOrElse { JSONObject() }
+            if (code !in 200..299) throw IllegalStateException(mapAuthError(code, json))
+            return json
+        } catch (e: java.net.UnknownHostException) {
+            throw IllegalStateException("Internet band hai. Connection check karke dobara koshish karein.")
+        } catch (e: java.net.SocketTimeoutException) {
+            throw IllegalStateException("Server ka jawab der se aa raha hai. Dobara koshish karein.")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun mapAuthError(code: Int, json: JSONObject): String {
+        val raw = json.optString("msg").ifBlank { json.optString("message").ifBlank { json.optString("error_description") } }
+        return when {
+            code == 400 && (raw.contains("credentials", true) || raw.contains("password", true)) -> "Email ya password ghalat hai."
+            code == 429 -> "Bohat zyada koshishen ho gayi hain. Kuch dair baad dobara try karein."
+            code == 401 -> "Login session expire ho gaya. Dobara sign in karein."
+            code >= 500 -> "Supabase server filhaal jawab nahi de raha."
+            raw.isNotBlank() -> raw
+            else -> "Request poori nahi hui (error $code). Dobara koshish karein."
+        }
+    }
+
+    private fun randomUrlToken(size: Int): String {
+        val bytes = ByteArray(size)
+        SecureRandom().nextBytes(bytes)
+        return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+    }
+}
+
+private class SecureTokenStore {
+    private val alias = "VEXORA_AUTH_AES_KEY"
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(alias, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+    fun encrypt(value: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
+    }
+    fun decrypt(value: String): String {
+        val all = Base64.decode(value, Base64.NO_WRAP)
+        val iv = all.copyOfRange(0, 12)
+        val encrypted = all.copyOfRange(12, all.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(encrypted), Charsets.UTF_8)
     }
 }
