@@ -68,33 +68,11 @@ class FloatingOrbService : Service() {
             x = dp(18)
             y = dp(180)
         }
-        bubble.setOnLongClickListener {
-            val menu = PopupMenu(this, bubble)
-            menu.menu.add("Open voice assistant")
-            val paused = getSharedPreferences("vexora_background_controls", MODE_PRIVATE).getBoolean("wake_word_paused", false)
-            menu.menu.add(if (paused) "Resume wake word" else "Pause wake word")
-            menu.menu.add("Camera / screen controls")
-            menu.menu.add("Stop background listening")
-            menu.menu.add("Dismiss floating orb")
-            menu.setOnMenuItemClickListener { item ->
-                when (item.title.toString()) {
-                    "Open voice assistant" -> openVoiceAssistant()
-                    "Resume wake word" -> startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_RESUME))
-                    "Pause wake word" -> startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_PAUSE))
-                    "Camera / screen controls" -> startActivity(Intent(this, LiveMediaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    "Stop background listening" -> startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP))
-                    "Dismiss floating orb" -> { removeOrb(); stopSelf() }
-                }
-                true
-            }
-            menu.show()
-            true
-        }
         bubble.setOnClickListener { openVoiceAssistant() }
         bubble.setOnTouchListener { view, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    view.tag = floatArrayOf(event.rawX, event.rawY, layout.x.toFloat(), layout.y.toFloat())
+                    view.tag = floatArrayOf(event.rawX, event.rawY, layout.x.toFloat(), layout.y.toFloat(), event.eventTime.toFloat())
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -113,7 +91,8 @@ class FloatingOrbService : Service() {
                             .edit().putBoolean("floating_orb_enabled", false).apply()
                         removeOrb()
                         stopSelf()
-                    } else if (!moved) view.performClick()
+                    } else if (!moved && start != null && event.eventTime - start[4].toLong() >= 600L) showOrbMenu(view)
+                    else if (!moved) view.performClick()
                     true
                 }
                 else -> true
@@ -144,6 +123,28 @@ class FloatingOrbService : Service() {
             setStroke(3, 0xFFB8F8FF.toInt())
         }
         view.contentDescription = "VEXORA $mode. Tap to talk; drag to move; drag to bottom to dismiss."
+    }
+
+    private fun showOrbMenu(anchor: TextView) {
+        val menu = PopupMenu(this, anchor)
+        menu.menu.add("Open voice assistant")
+        val paused = getSharedPreferences("vexora_background_controls", MODE_PRIVATE).getBoolean("wake_word_paused", false)
+        menu.menu.add(if (paused) "Resume wake word" else "Pause wake word")
+        menu.menu.add("Camera / screen controls")
+        menu.menu.add("Stop background listening")
+        menu.menu.add("Dismiss floating orb")
+        menu.setOnMenuItemClickListener { item ->
+            when (item.title.toString()) {
+                "Open voice assistant" -> openVoiceAssistant()
+                "Resume wake word" -> startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_RESUME))
+                "Pause wake word" -> startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_PAUSE))
+                "Camera / screen controls" -> startActivity(Intent(this, LiveMediaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Stop background listening" -> startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP))
+                "Dismiss floating orb" -> { removeOrb(); stopSelf() }
+            }
+            true
+        }
+        menu.show()
     }
 
     private fun openVoiceAssistant() {
