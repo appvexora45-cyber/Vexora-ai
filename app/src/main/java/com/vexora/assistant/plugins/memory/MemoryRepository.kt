@@ -26,7 +26,8 @@ class MemoryRepository(private val dao: MemoryDao) {
         val patterns = listOf(
             Regex("""\b(password|passcode|pass phrase|secret key|api key)\b"""),
             Regex("""\b(pin|otp|one time password|cvv|cvc)\b"""),
-            Regex("""\b(bank account|account number|iban|routing number|credit card|debit card)\b"""),
+            Regex("""\b(bank details|bank ki details|bank ki maloomat|bank account|account details|account number|bank info|iban|routing number|credit card|debit card|financial details)\b"""),
+            Regex("""(پاس ورڈ|پن کوڈ|بینک اکاؤنٹ|اکاؤنٹ نمبر|کارڈ نمبر|او ٹی پی)"""),
             Regex("""\b\d{12,19}\b"""),
             Regex("""\b\d{4,6}\s*(?:pin|otp)\b"""),
             Regex("""(?:password|passcode|pin|otp)\s*[:=]\s*\S+""")
@@ -126,7 +127,7 @@ class MemoryRepository(private val dao: MemoryDao) {
     private fun resolveDateRange(query: String): Pair<Long, Long>? {
         val q = query.lowercase(Locale.ROOT)
         val today = LocalDate.now()
-        val explicitDate = Regex("""\\b(\\d{4}-\\d{2}-\\d{2})\\b""").find(q)?.groupValues?.get(1)
+        val explicitDate = Regex("""\b(\d{4}-\d{2}-\d{2})\b""").find(q)?.groupValues?.get(1)
             ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val date = explicitDate ?: when {
             q.contains("yesterday") || q.contains("kal") -> today.minusDays(1)
