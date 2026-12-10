@@ -80,6 +80,12 @@ class CommandMemoryBrain(context: Context, private val longTerm: MemoryPlugin? =
     val shortTerm = ShortTermMemory(context)
     fun recordCommand(text: String) = shortTerm.record(text, category = "command")
     fun recordPreference(text: String) = shortTerm.record(text, category = "preference")
+    fun rememberLocally(note: String): Boolean {
+        val clean = note.trim()
+        if (clean.isBlank() || clean.length > 2000 || MemorySafetyFilter.isSensitive(clean)) return false
+        shortTerm.record(clean, category = "explicit")
+        return true
+    }
     fun recordMood(mood: String) = shortTerm.record("Mood: $mood", category = "mood")
     fun recordVisionObservation(note: String) {
         val clean = VisionObservationMemoryPolicy.sanitize(note) ?: return
