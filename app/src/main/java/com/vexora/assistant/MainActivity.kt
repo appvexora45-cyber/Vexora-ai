@@ -718,13 +718,13 @@ class MainActivity : FragmentActivity() {
             val localChat = selectedChatId ?: "local-device"
             messages.add(StoredMessage("local-user-$localNow", localChat, "user", text, localNow))
             messages.add(StoredMessage("local-assistant-$localNow", localChat, "assistant", localCommand.reply, localNow))
+            if (startsRecording) recordingActive = true
+            if (stopsRecording) { recordingActive = false; if (wakeWordEnabled) startWakeWordService() }
             if ((application as VexoraApplication).connectivityMonitor.mode.value == com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK) {
                 dualTts.speak(localCommand.reply)
                 chatError = "Offline Fallback: local device action complete; cloud history sync baad mein hoga."
                 return
             }
-            if (startsRecording) recordingActive = true
-            if (stopsRecording) { recordingActive = false; if (wakeWordEnabled) startWakeWordService() }
             chatBusy = true
             chatError = null
             lifecycleScope.launch {
@@ -754,9 +754,10 @@ class MainActivity : FragmentActivity() {
             val localMatches = commandMemoryBrain.recallLocal(text, 5)
             val localPersona = (application as VexoraApplication).pluginRegistry.find("assistant.persona") as? com.vexora.assistant.plugins.persona.PersonaPlugin
             val reply = when {
-                localMatches.isNotEmpty() && listOf("remember", "recall", "yaad", "memory", "pasand", "preference", "mood").any { text.contains(it, true) } ->
+                localMatches.isNotEmpty() && listOf("remember", "recall", "yaad", "memory", "pasand", "preference", "mood", "what did i say").any { text.contains(it, true) } ->
                     "Phone ki local memory se yeh mila:\n" + localMatches.joinToString("\n")
-                localPersona != null -> localPersona.offlineReply(text).also { commandMemoryBrain.recordMood(localPersona.currentMoodName()) }
+                localPersona != null && listOf("sad", "upset", "pareshan", "udaas", "lonely", "calm", "relax", "sukoon", "tension", "joke", "funny", "music", "song", "اداس", "پریشان").any { text.contains(it, true) } ->
+                    localPersona.offlineReply(text).also { commandMemoryBrain.recordMood(localPersona.currentMoodName()) }
                 else -> OfflineFeaturePolicy.unavailable("Cloud AI chat")
             }
             val now = java.time.Instant.now().toString()
