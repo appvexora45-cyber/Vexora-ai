@@ -8,7 +8,7 @@ This slice adds an independent browser/PWA client under `web/`. It does not repl
 - PWA manifest and service worker that cache the application shell for offline reopening.
 - Runtime capability detection for iOS/iPadOS Safari, Android browsers, and desktop browsers.
 - Explicit browser limitation reporting: native Android Accessibility automation is never advertised as available in Web/iOS.
-- Browser-local notes using IndexedDB with a localStorage fallback.
+- Browser-local notes, conversation history, and mood/language/voice preferences using IndexedDB with a localStorage fallback.
 - A pluggable memory sync contract with last-update merge behavior; no remote sync provider or credentials are configured yet.
 - Browser persona/mood starter engine and safe command parser/dispatcher.
 - Web Speech API output and optional SpeechRecognition input.
