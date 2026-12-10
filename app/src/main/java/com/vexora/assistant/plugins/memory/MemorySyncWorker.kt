@@ -13,6 +13,7 @@ class MemorySyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
     } catch (_: java.net.UnknownHostException) {
         Result.retry()
     } catch (e: Exception) {
-        if (e.message?.contains("Internet", true) == true) Result.retry() else Result.failure()
+        if (e is java.net.SocketTimeoutException || e.message?.contains("Internet", true) == true) Result.retry()
+        else Result.failure()
     }
 }
