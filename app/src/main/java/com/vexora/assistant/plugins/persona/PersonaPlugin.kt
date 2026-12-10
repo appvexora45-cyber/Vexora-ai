@@ -1,6 +1,8 @@
 package com.vexora.assistant.plugins.persona
 
 import com.vexora.assistant.core.plugin.*
+import android.content.Intent
+import android.net.Uri
 
 /** Local persona controls; generation tools are not exposed without a configured provider. */
 class PersonaPlugin : VexoraPlugin {
@@ -15,6 +17,7 @@ class PersonaPlugin : VexoraPlugin {
         PluginTool("set_mood", "Assistant mood set karein.", listOf(PluginToolInput("mood", "JARVIS, CALM, EMPATHETIC, PLAYFUL, ENTERTAINMENT", required = true))),
         PluginTool("tell_joke", "Ek halka phulka joke sunayein."),
         PluginTool("suggest_song", "Mood ke mutabiq music suggestion dein."),
+        PluginTool("play_or_suggest_song", "Music search ko installed browser ya music app mein kholein.", listOf(PluginToolInput("query", "Song ya artist ka naam", required = true))),
         PluginTool("persona_status", "Current mood check karein.")
     )
     override suspend fun execute(toolName: String, arguments: Map<String, String>, context: PluginExecutionContext): PluginResult =
@@ -26,6 +29,13 @@ class PersonaPlugin : VexoraPlugin {
             }
             "tell_joke" -> PluginResult.Success(engine.joke())
             "suggest_song" -> PluginResult.Success(engine.songSuggestion())
+            "play_or_suggest_song" -> {
+                val query = arguments["query"].orEmpty().trim().ifBlank { engine.songSuggestion() }
+                runCatching {
+                    context.appContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    PluginResult.Success("Music search khol di: $query")
+                }.getOrElse { PluginResult.Failure("MUSIC_INTENT_FAILED", "Music search open nahi ho saki.") }
+            }
             "persona_status" -> PluginResult.Success("Current VEXORA mood: ${engine.mood}.", mapOf("mood" to engine.mood.name))
             else -> PluginResult.Failure("UNKNOWN_TOOL", "Persona tool nahi mila: $toolName")
         }
