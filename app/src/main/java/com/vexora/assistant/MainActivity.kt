@@ -8,7 +8,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +25,7 @@ import com.vexora.assistant.plugins.CommandRouter
 import com.vexora.assistant.plugins.memory.MemoryPlugin
 import com.vexora.assistant.plugins.memory.MemoryItem
 import com.vexora.assistant.plugins.memory.MemorySyncWorker
+import com.vexora.assistant.plugins.security.SecurityPlugin
 import androidx.work.*
 import java.util.concurrent.TimeUnit
 import com.vexora.assistant.screens.*
@@ -34,7 +35,9 @@ import kotlinx.coroutines.withContext
 
 private enum class AppScreen { SPLASH, LOGIN, CHAT, SIDEBAR, VOICE, PLUGINS, MEMORY, SETTINGS }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+    private val securityPlugin by lazy { SecurityPlugin(applicationContext) }
+    private var secureCommandApproved = false
     private lateinit var auth: SupabaseClient
     private val chats = mutableStateListOf<ChatSummary>()
     private val messages = mutableStateListOf<StoredMessage>()
@@ -270,6 +273,7 @@ class MainActivity : ComponentActivity() {
     @Deprecated("Deprecated by Android; retained for the system overlay permission result.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (securityPlugin.onActivityResult(requestCode, resultCode)) return
         if (requestCode == ORB_PERMISSION_REQUEST && pendingOrbPermission) {
             if (Settings.canDrawOverlays(this)) startFloatingOrbService()
             else {
@@ -332,6 +336,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun deleteChat(id: String) {
+        if (!secureCommandApproved) {
+            authenticateSensitiveAction { secureCommandApproved = true; deleteChat(id); secureCommandApproved = false }
+            return
+        }
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) { chatRepository.deleteChat(auth.validSession(), id) }
@@ -420,6 +428,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun deleteMemory(id: String) {
+        if (!secureCommandApproved) {
+            authenticateSensitiveAction { secureCommandApproved = true; deleteMemory(id); secureCommandApproved = false }
+            return
+        }
         lifecycleScope.launch {
             try {
                 val active = auth.currentSession() ?: return@launch
@@ -430,6 +442,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun deleteAllMemories() {
+        if (!secureCommandApproved) {
+            authenticateSensitiveAction { secureCommandApproved = true; deleteAllMemories(); secureCommandApproved = false }
+            return
+        }
         lifecycleScope.launch {
             try {
                 val active = auth.currentSession() ?: return@launch
@@ -470,8 +486,30 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
+    private fun isSensitiveCommand(text: String): Boolean {
+        val value = text.lowercase(java.util.Locale.ROOT)
+        val deleteIntent = listOf("delete", "remove", "erase", "hatao", "mita do", "ختم", "حذف").any { value.contains(it) }
+        val securityIntent = listOf("password", "passcode", "pin", "security setting", "security settings", "payment", "pay ", "transfer money", "paise bhejo", "پیسے", "پاس ورڈ").any { value.contains(it) }
+        return deleteIntent || securityIntent
+    }
+
+    private fun authenticateSensitiveAction(action: () -> Unit) {
+        securityPlugin.authenticate(
+            this,
+            title = "VEXORA: Fingerprint / Phone PIN",
+            subtitle = "Sensitive action se pehle apni identity confirm karein."
+        ) { authenticated ->
+            if (authenticated) action()
+            else chatError = "Security verification nahi hui. Action cancel kar diya."
+        }
+    }
+
     private fun sendMessage(text: String) {
         if (chatBusy || text.isBlank()) return
+        if (!secureCommandApproved && isSensitiveCommand(text)) {
+            authenticateSensitiveAction { secureCommandApproved = true; sendMessage(text); secureCommandApproved = false }
+            return
+        }
         if (handleExplicitRemember(text)) return
         val requiredPermission = commandRouter.requiredPermission(text)
         if (requiredPermission != null && checkSelfPermission(requiredPermission) != PackageManager.PERMISSION_GRANTED) {
