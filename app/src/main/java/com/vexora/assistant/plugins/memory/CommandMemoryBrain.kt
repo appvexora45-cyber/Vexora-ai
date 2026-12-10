@@ -4,6 +4,8 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import com.vexora.assistant.plugins.accessibility.ScreenWorkflowParser
+import com.vexora.assistant.plugins.accessibility.ScreenActionSecurityPolicy
 
 data class RecentCommand(val text: String, val timestamp: Long, val category: String = "command")
 
@@ -83,6 +85,16 @@ class CommandMemoryBrain(context: Context, private val longTerm: MemoryPlugin? =
     val shortTerm = ShortTermMemory(context)
     fun recordCommand(text: String) = shortTerm.record(text, category = "command")
     fun recordPreference(text: String) = shortTerm.record(text, category = "preference")
+    fun recordWorkflow(text: String): Boolean {
+        val clean = text.trim().take(1200)
+        val steps = ScreenWorkflowParser.parse(clean) ?: return false
+        if (MemorySafetyFilter.isSensitive(clean) || ScreenActionSecurityPolicy.requiresAuthentication(steps)) return false
+        shortTerm.record("Screen workflow routine: $clean", category = "workflow")
+        return true
+    }
+    fun latestWorkflow(): String? = shortTerm.recent(100)
+        .firstOrNull { it.category == "workflow" }
+        ?.text?.removePrefix("Screen workflow routine: ")
     fun rememberLocally(note: String): Boolean {
         val clean = note.trim()
         if (clean.isBlank() || clean.length > 2000 || MemorySafetyFilter.isSensitive(clean)) return false
