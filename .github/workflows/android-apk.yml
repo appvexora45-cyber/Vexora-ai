@@ -2,13 +2,18 @@ name: VEXORA Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/android-apk.yml"
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build debug APK
+    name: Test and build debug APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -24,6 +29,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
+
+      - name: Run unit tests and Android lint
+        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug
 
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug
