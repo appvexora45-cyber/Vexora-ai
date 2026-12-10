@@ -65,7 +65,7 @@ fun SettingsScreen(
         listOf(
             "Account" to "Supabase account and session",
             "Voice and language" to "Urdu • Roman Urdu • English",
-            "Memory" to "Timestamped memory controls — next step",
+            "Memory" to "Offline-first saved memories — open from Chat screen",
             "Plugins" to "Plugin Hub — later step",
             "Fingerprint lock" to "Device security — later step",
             "Theme" to "Dark • VEXORA",
