@@ -40,7 +40,8 @@ fun ChatScreen(
 ) {
     var input by remember { mutableStateOf("") }
     val suggestions=listOf("Explain something","Plan my day","Write a message","Explore ideas")
-    Column(Modifier.fillMaxSize().padding(horizontal=16.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    Column(Modifier.widthIn(max=900.dp).fillMaxSize().align(Alignment.TopCenter).padding(horizontal=16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
             IconButton(onClick=onMenu){Icon(Icons.Default.Menu,"Open menu",tint=VexoraColors.TextPrimary)}
             Column(Modifier.weight(1f)){Text("VEXORA",color=VexoraColors.Cyan,fontWeight=FontWeight.Bold,fontSize=19.sp,letterSpacing=2.sp);Text(email,color=VexoraColors.TextSecondary,fontSize=9.sp);Text(if(connectivityMode=="ONLINE") "● ONLINE" else "● OFFLINE FALLBACK",color=if(connectivityMode=="ONLINE") VexoraColors.Cyan else VexoraColors.Blue,fontSize=9.sp,fontWeight=FontWeight.SemiBold)}
@@ -62,7 +63,7 @@ fun ChatScreen(
                 items(messages,key={it.id}) { message ->
                     val user=message.role=="user"
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=if(user)Arrangement.End else Arrangement.Start) {
-                        Column(Modifier.widthIn(max=320.dp).background(if(user)VexoraColors.UserBubble else VexoraColors.Surface,RoundedCornerShape(17.dp)).padding(14.dp)) {
+                        Column(Modifier.widthIn(max=520.dp).background(if(user)VexoraColors.UserBubble else VexoraColors.Surface,RoundedCornerShape(17.dp)).padding(14.dp)) {
                             Text(if(user)"YOU" else "VEXORA",color=VexoraColors.Cyan,fontSize=9.sp,fontWeight=FontWeight.Bold)
                             Spacer(Modifier.height(5.dp));Text(message.content,color=VexoraColors.TextPrimary,style=MaterialTheme.typography.bodyMedium)
                         }
@@ -79,5 +80,6 @@ fun ChatScreen(
             if(busy) IconButton(onClick=onStopAutomation){Icon(Icons.Default.Stop,"Stop automation",tint=VexoraColors.Error)}
             IconButton(enabled=input.isNotBlank()&&!busy,onClick={val text=input.trim();input="";onSend(text)}){Icon(Icons.Default.Send,"Send",tint=VexoraColors.Cyan)}
         }
+    }
     }
 }
