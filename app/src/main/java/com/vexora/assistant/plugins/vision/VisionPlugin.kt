@@ -76,7 +76,7 @@ class VisionPlugin(context: Context) : VexoraPlugin {
                 val summary = if (localText.isBlank()) {
                     "Offline Vision: frame mil gaya, lekin readable text nahi mila. Cloud scene understanding offline available nahi."
                 } else {
-                    "Offline Vision OCR (${frame.source}):\\n" + localText.take(3500) + "\\n\\nCloud scene understanding offline available nahi."
+                    "Offline Vision OCR (${frame.source}):\n" + localText.take(3500) + "\n\nCloud scene understanding offline available nahi."
                 }
                 if (localText.isNotBlank()) memory.recordVisionObservation("Offline OCR: " + localText.take(700))
                 return@withContext PluginResult.Success(summary, mapOf("source" to frame.source, "ocr_text" to localText.take(3500), "mode" to "OFFLINE_FALLBACK"))
