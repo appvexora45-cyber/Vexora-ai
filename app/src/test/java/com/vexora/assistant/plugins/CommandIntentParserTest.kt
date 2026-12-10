@@ -27,6 +27,10 @@ class CommandIntentParserTest {
         assertEquals(ParsedDeviceCommand.ScreenBack, CommandIntentParser.parse("screen back"))
         assertEquals(ParsedDeviceCommand.ScreenType("hello"), CommandIntentParser.parse("screen type hello"))
     }
+    @Test fun parsesSettingsIntents() {
+        assertEquals(ParsedDeviceCommand.WifiSettings, CommandIntentParser.parse("open wifi settings"))
+        assertEquals(ParsedDeviceCommand.SystemSettings, CommandIntentParser.parse("open settings"))
+    }
     @Test fun doesNotTreatRecordingAsAnApp() {
         assertNull(CommandIntentParser.parse("open recording 2"))
     }
