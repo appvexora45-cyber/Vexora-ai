@@ -141,7 +141,7 @@ class MainActivity : FragmentActivity() {
                             onRenameChat = ::renameChat,
                             onDeleteChat = ::deleteChat
                         )
-                        AppScreen.VOICE -> VoiceScreen(onClose = { screen = AppScreen.CHAT; if (wakeWordEnabled && !recordingActive) startWakeWordService() }, onCommand = { command -> screen = AppScreen.CHAT; if (wakeWordEnabled && !recordingActive) startWakeWordService(); sendMessage(command) })
+                        AppScreen.VOICE -> VoiceScreen(onClose = { screen = AppScreen.CHAT; if (wakeWordEnabled && !recordingActive) startWakeWordService() }, onCommand = { command -> screen = AppScreen.CHAT; if (wakeWordEnabled && !recordingActive) startWakeWordService(); handleVoiceCommand(command) })
                         AppScreen.PLUGINS -> PluginsHubScreen { screen = AppScreen.CHAT }
                         AppScreen.MEMORY -> MemoryScreen(
                             entries = memoryEntries,
@@ -498,6 +498,16 @@ class MainActivity : FragmentActivity() {
             finally { chatBusy = false }
         }
         return true
+    }
+
+    private fun handleVoiceCommand(command: String) {
+        // Until speaker verification is installed, never treat speech-to-text as identity.
+        // Require the phone owner to approve voice-originated commands with biometrics/PIN.
+        authenticateSensitiveAction {
+            secureCommandApproved = true
+            sendMessage(command)
+            secureCommandApproved = false
+        }
     }
 
     private fun isSensitiveCommand(text: String): Boolean {
