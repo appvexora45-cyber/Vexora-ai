@@ -34,16 +34,21 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
  private val zone=ZoneId.systemDefault()
 
  init {
-  actionRegistry.register("dial_phone") { p -> outcome(pluginReply("phone.calls", phoneCalls.dial(p["number"].orEmpty()))) }
-  actionRegistry.register("call_contact") { p -> outcome(pluginReply("phone.calls", phoneCalls.callContact(p["name"].orEmpty()))) }
-  actionRegistry.register("compose_sms") { p -> outcome(pluginReply("phone.sms", smsPlugin.compose(p["number"].orEmpty(), p["message"].orEmpty()))) }
-  actionRegistry.register("open_app") { p -> outcome(pluginReply("phone.app_launcher", appLauncher.open(p["app"].orEmpty()))) }
-  actionRegistry.register("list_apps") { _ -> outcome(pluginReply("phone.app_launcher", appLauncher.list())) }
+  actionRegistry.register("dial_phone") { p -> actionOutcome("phone.calls", phoneCalls.dial(p["number"].orEmpty())) }
+  actionRegistry.register("call_contact") { p -> actionOutcome("phone.calls", phoneCalls.callContact(p["name"].orEmpty())) }
+  actionRegistry.register("compose_sms") { p -> actionOutcome("phone.sms", smsPlugin.compose(p["number"].orEmpty(), p["message"].orEmpty())) }
+  actionRegistry.register("open_app") { p -> actionOutcome("phone.app_launcher", appLauncher.open(p["app"].orEmpty())) }
+  actionRegistry.register("list_apps") { _ -> actionOutcome("phone.app_launcher", appLauncher.list()) }
  }
 
- private fun outcome(message: String): ActionOutcome =
-  if (message.startsWith("Yeh plugin Plugins Hub mein disabled")) ActionOutcome.Failure(message)
-  else ActionOutcome.Success(message)
+ private fun actionOutcome(pluginId: String, result: PluginResult): ActionOutcome {
+  if (!registry.isEnabled(pluginId)) return ActionOutcome.Failure("Yeh plugin Plugins Hub mein disabled hai. Pehle enable karein.")
+  return when (result) {
+   is PluginResult.Success -> ActionOutcome.Success(result.message)
+   is PluginResult.Failure -> ActionOutcome.Failure(result.message)
+   is PluginResult.PermissionRequired -> ActionOutcome.Failure(result.message)
+  }
+ }
  private val display=DateTimeFormatter.ofPattern("EEEE, dd MMMM 'ko' hh:mm a",Locale.getDefault())
 
  fun requiredPermission(text:String):String? {
@@ -153,14 +158,6 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
 
  fun execute(raw:String):LocalCommandResult? {
   val s=norm(raw)
-  when (val parsed = CommandIntentParser.parse(raw)) {
-   is ParsedDeviceCommand.Dial -> return LocalCommandResult(pluginReply("phone.calls", phoneCalls.dial(parsed.number)))
-   is ParsedDeviceCommand.CallContact -> return LocalCommandResult(pluginReply("phone.calls", phoneCalls.callContact(parsed.name)))
-   is ParsedDeviceCommand.ComposeSms -> return LocalCommandResult(pluginReply("phone.sms", smsPlugin.compose(parsed.number, parsed.message)))
-   is ParsedDeviceCommand.OpenApp -> return LocalCommandResult(pluginReply("phone.app_launcher", appLauncher.open(parsed.target)))
-   ParsedDeviceCommand.ListApps -> return LocalCommandResult(pluginReply("phone.app_launcher", appLauncher.list()))
-   null -> Unit
-  }
   CommandIntentParser.parseSequence(raw)?.let { steps ->
    val requests = steps.map { parsed -> when (parsed) {
     is ParsedDeviceCommand.Dial -> ActionRequest("dial_phone", mapOf("number" to parsed.number))
