@@ -42,6 +42,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
    isTorchOn(s)||isTorchOff(s)->android.Manifest.permission.CAMERA
    isRecorderStart(s) && android.os.Build.VERSION.SDK_INT>=33 && app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED -> android.Manifest.permission.POST_NOTIFICATIONS
    isRecorderStart(s)->android.Manifest.permission.RECORD_AUDIO
+   CommandIntentParser.parse(text) is ParsedDeviceCommand.CallContact -> android.Manifest.permission.READ_CONTACTS
    else->null
   }
  }
@@ -141,19 +142,14 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
 
  fun execute(raw:String):LocalCommandResult? {
   val s=norm(raw)
-  Regex("^(?:call|dial|phone|call karo|number milao)\\s+([+0-9() .-]{3,32})$").find(raw.trim())?.let {
-   return LocalCommandResult(pluginReply("phone.calls", phoneCalls.dial(it.groupValues[1])))
+  when (val parsed = CommandIntentParser.parse(raw)) {
+   is ParsedDeviceCommand.Dial -> return LocalCommandResult(pluginReply("phone.calls", phoneCalls.dial(parsed.number)))
+   is ParsedDeviceCommand.CallContact -> return LocalCommandResult(pluginReply("phone.calls", phoneCalls.callContact(parsed.name)))
+   is ParsedDeviceCommand.ComposeSms -> return LocalCommandResult(pluginReply("phone.sms", smsPlugin.compose(parsed.number, parsed.message)))
+   is ParsedDeviceCommand.OpenApp -> return LocalCommandResult(pluginReply("phone.app_launcher", appLauncher.open(parsed.target)))
+   ParsedDeviceCommand.ListApps -> return LocalCommandResult(pluginReply("phone.app_launcher", appLauncher.list()))
+   null -> Unit
   }
-  Regex("^(?:sms|text|message)\\s+(?:to\\s+)?([+0-9() .-]{3,32})\\s+(?:message\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(raw.trim())?.let {
-   return LocalCommandResult(pluginReply("phone.sms", smsPlugin.compose(it.groupValues[1], it.groupValues[2])))
-  }
-  Regex("^open\\s+(.+)$", RegexOption.IGNORE_CASE).find(raw.trim())?.let {
-   val target=it.groupValues[1].trim()
-   if(target.isNotBlank() && !target.startsWith("recording ",true) && !target.startsWith("audio ",true))
-    return LocalCommandResult(pluginReply("phone.app_launcher", appLauncher.open(target)))
-  }
-  if(s in listOf("installed apps","list apps","apps dikhao","meri apps dikhao","show apps"))
-   return LocalCommandResult(pluginReply("phone.app_launcher", appLauncher.list()))
   if(isTorchOn(s)) return LocalCommandResult(torch.setEnabled(true))
   if(isTorchOff(s)) return LocalCommandResult(torch.setEnabled(false))
   if(isRecorderStart(s)) return LocalCommandResult(recorder.start())
