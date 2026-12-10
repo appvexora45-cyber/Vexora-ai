@@ -33,7 +33,8 @@ class AppLauncherPlugin(context: Context) : VexoraPlugin {
         if (target.isBlank()) return PluginResult.Failure("APP_REQUIRED", "App ka naam batayein.")
         val pm = app.packageManager
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val matches = pm.queryIntentActivities(launcher, PackageManager.MATCH_ALL)
+        val matches = runCatching { pm.queryIntentActivities(launcher, PackageManager.MATCH_ALL) }
+            .getOrElse { return PluginResult.Failure("APP_QUERY_FAILED", "Android app list access nahi de raha.") }
         val candidates = matches.map { LaunchableApp(it.activityInfo.packageName, it.loadLabel(pm).toString()) }
         val selected = AppLaunchMatcher.find(candidates, target)
             ?: return PluginResult.Failure("APP_NOT_FOUND_OR_HIDDEN", "App installed nahi, launchable nahi, ya Android ne package visibility se hide ki hai: $target")
@@ -57,7 +58,8 @@ class AppLauncherPlugin(context: Context) : VexoraPlugin {
     fun list(): PluginResult {
         val pm = app.packageManager
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val names = pm.queryIntentActivities(launcher, PackageManager.MATCH_ALL).map { it.loadLabel(pm).toString() }.distinct().sorted()
+        val names = runCatching { pm.queryIntentActivities(launcher, PackageManager.MATCH_ALL).map { it.loadLabel(pm).toString() }.distinct().sorted() }
+            .getOrElse { return PluginResult.Failure("APP_QUERY_FAILED", "Installed apps ki list nahi mil saki.") }
         return PluginResult.Success("Launchable apps: " + names.joinToString(", "), mapOf("apps" to names.joinToString("|")))
     }
 }
