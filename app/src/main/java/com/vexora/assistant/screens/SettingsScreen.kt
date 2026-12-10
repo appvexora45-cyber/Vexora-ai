@@ -137,8 +137,8 @@ fun SettingsScreen(
             "Account" to "Supabase account and session",
             "Voice and language" to "Urdu • Roman Urdu • English",
             "Memory" to "Offline-first saved memories — open from Chat screen",
-            "Plugins" to "Plugin Hub — later step",
-            "Fingerprint lock" to "Device security — later step",
+            "Plugins" to "Plugin Hub — registered phone plugins",
+            "Fingerprint lock" to "Android biometric / phone PIN app protection",
             "Theme" to "Dark • VEXORA",
             "About" to "VEXORA Assistant"
         ).forEach { (label, description) ->
