@@ -325,6 +325,13 @@ class MainActivity : ComponentActivity() {
 
 
     private fun executeFunctionReply(raw: String) {
+        val permission = commandRouter.requiredPermissionForFunction(raw)
+        if (permission != null && checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+            pendingFunctionReply = raw
+            chatError = "Device action ke liye permission maangi ja rahi hai."
+            devicePermissionLauncher.launch(permission)
+            return
+        }
         if (raw.contains("start_recording") && wakeWordEnabled) stopService(Intent(this, WakeWordService::class.java))
         val result = commandRouter.executeFunctionReply(raw)
         if (raw.contains("start_recording")) recordingActive = true
