@@ -16,6 +16,12 @@ class CommandIntentParserTest {
     @Test fun parsesAppName() {
         assertEquals(ParsedDeviceCommand.OpenApp("WhatsApp"), CommandIntentParser.parse("open WhatsApp"))
     }
+    @Test fun parsesOrderedMultiStepCommands() {
+        assertEquals(
+            listOf(ParsedDeviceCommand.CallContact("Ammi"), ParsedDeviceCommand.OpenApp("WhatsApp")),
+            CommandIntentParser.parseSequence("call Ammi then open WhatsApp")
+        )
+    }
     @Test fun doesNotTreatRecordingAsAnApp() {
         assertNull(CommandIntentParser.parse("open recording 2"))
     }
