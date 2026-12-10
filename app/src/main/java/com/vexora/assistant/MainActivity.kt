@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import com.vexora.assistant.core.theme.VexoraColors
 import com.vexora.assistant.core.theme.VexoraTheme
 import com.vexora.assistant.core.voice.WakeWordService
+import com.vexora.assistant.core.voice.DualTtsEngine
 import com.vexora.assistant.core.overlay.FloatingOrbService
 import com.vexora.assistant.plugins.CommandRouter
 import com.vexora.assistant.plugins.memory.MemoryPlugin
@@ -54,6 +55,7 @@ class MainActivity : FragmentActivity() {
     private var authBusy by mutableStateOf(false)
     private var chatBusy by mutableStateOf(false)
     private val chatRepository = ChatRepository()
+    private val dualTts by lazy { DualTtsEngine(applicationContext) }
     private val memoryPlugin by lazy { MemoryPlugin(applicationContext) }
     private val commandMemoryBrain by lazy { CommandMemoryBrain(applicationContext, memoryPlugin) }
     private val memoryEntries = mutableStateListOf<MemoryItem>()
@@ -681,6 +683,7 @@ class MainActivity : FragmentActivity() {
                     selectedChatId = id
                     val refreshed = withContext(Dispatchers.IO) { chatRepository.listMessages(auth.validSession(), id) }
                     messages.clear(); messages.addAll(refreshed)
+                    dualTts.speak(localCommand.reply)
                     loadChats()
                 } catch (e: Exception) {
                     chatError = "Device command chal gaya, lekin internet na hone ki wajah se chat history sync nahi hui."
@@ -742,6 +745,7 @@ class MainActivity : FragmentActivity() {
                 }
                 messages.clear()
                 messages.addAll(refreshed)
+                refreshed.lastOrNull { it.role == "assistant" }?.content?.let(dualTts::speak)
                 chatError = null
                 loadChats()
             } catch (e: Exception) {
@@ -760,5 +764,10 @@ class MainActivity : FragmentActivity() {
             }
         }
     }
+    override fun onDestroy() {
+        dualTts.close()
+        super.onDestroy()
+    }
+
     companion object { private const val ORB_PERMISSION_REQUEST = 7082 }
 }
