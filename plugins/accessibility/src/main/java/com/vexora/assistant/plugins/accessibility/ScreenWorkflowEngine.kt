@@ -32,7 +32,6 @@ class ScreenWorkflowEngine(
     private val cancelled = AtomicBoolean(false)
     fun cancel() { cancelled.set(true) }
     fun execute(steps: List<ScreenWorkflowStep>, authenticated: Boolean = false, onStatus: (ScreenStepStatus) -> Unit = {}): ScreenWorkflowResult {
-        cancelled.set(false)
         if (steps.isEmpty() || steps.size > maxSteps) {
             val invalid = ScreenStepStatus(0, ScreenWorkflowStep(ScreenStepKind.WAIT), ScreenStepStatus.State.FAILED, "Workflow empty hai ya $maxSteps steps se zyada hai.")
             onStatus(invalid); return ScreenWorkflowResult(listOf(invalid), false, false)
