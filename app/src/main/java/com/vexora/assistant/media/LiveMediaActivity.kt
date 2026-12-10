@@ -188,6 +188,10 @@ class LiveMediaActivity : FragmentActivity() {
     }
 
     private fun captureFrame() {
+        if (VisionFrameStore.isPaused()) {
+            status.text = "Vision is paused. Resume Vision Analysis before capturing a frame."
+            return
+        }
         val capture = imageCapture
         if (capture == null) {
             status.text = "Start camera first."
