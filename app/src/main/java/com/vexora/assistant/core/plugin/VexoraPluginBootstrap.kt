@@ -6,6 +6,7 @@ import com.vexora.assistant.plugins.security.SecurityPlugin
 import com.vexora.assistant.plugins.phonecall.PhoneCallPlugin
 import com.vexora.assistant.plugins.sms.SmsPlugin
 import com.vexora.assistant.plugins.applauncher.AppLauncherPlugin
+import com.vexora.assistant.plugins.accessibility.AccessibilityAutomationPlugin
 
 object VexoraPluginBootstrap {
     fun create(context: Context): PluginRegistry = PluginRegistry().apply {
@@ -15,5 +16,6 @@ object VexoraPluginBootstrap {
         register(PhoneCallPlugin(app))
         register(SmsPlugin(app))
         register(AppLauncherPlugin(app))
+        register(AccessibilityAutomationPlugin())
     }
 }
