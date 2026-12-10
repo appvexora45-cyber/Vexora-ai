@@ -692,6 +692,7 @@ class MainActivity : FragmentActivity() {
     private fun sendMessage(text: String) {
         if (chatBusy || text.isBlank()) return
         commandMemoryBrain.recordCommand(text)
+        if (listOf("i prefer", "i like", "mujhe pasand", "meri preference", "مجھے پسند").any { text.contains(it, true) }) commandMemoryBrain.recordPreference(text)
         if (!secureCommandApproved && isSensitiveCommand(text)) {
             authenticateSensitiveAction { secureCommandApproved = true; sendMessage(text); secureCommandApproved = false }
             return
@@ -755,7 +756,7 @@ class MainActivity : FragmentActivity() {
             val reply = when {
                 localMatches.isNotEmpty() && listOf("remember", "recall", "yaad", "memory", "pasand", "preference", "mood").any { text.contains(it, true) } ->
                     "Phone ki local memory se yeh mila:\n" + localMatches.joinToString("\n")
-                localPersona != null -> localPersona.offlineReply(text)
+                localPersona != null -> localPersona.offlineReply(text).also { commandMemoryBrain.recordMood(localPersona.currentMoodName()) }
                 else -> OfflineFeaturePolicy.unavailable("Cloud AI chat")
             }
             val now = java.time.Instant.now().toString()
