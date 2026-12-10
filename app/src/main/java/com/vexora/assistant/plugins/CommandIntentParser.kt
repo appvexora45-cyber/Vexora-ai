@@ -63,7 +63,7 @@ object CommandIntentParser {
         if (input.lowercase() in setOf("read screen text", "read_screen_text", "read this text", "what does this say", "yeh kya likha hai", "is mein kya likha hai", "screen ka text parho")) return ParsedDeviceCommand.ReadScreenText
         Regex("^(?:find on screen|find_on_screen|screen par dhoondo)\\s+(.+)$", RegexOption.IGNORE_CASE).find(input)?.let { return ParsedDeviceCommand.FindOnScreen(it.groupValues[1].trim()) }
         if (input.lowercase() in setOf("capture vision snapshot", "capture_vision_snapshot", "save this visual", "save this snapshot", "isay snapshot mein save karo", "isay save kar lo", "isko save karo")) return ParsedDeviceCommand.CaptureVisionSnapshot
-        Regex("^(?:remember this visual|remember visual note|remember_vision_observation|visual yaad rakho)\\s*(.*)$", RegexOption.IGNORE_CASE).find(input)?.let { return ParsedDeviceCommand.RememberVisionObservation(it.groupValues[1].trim()) }
+        Regex("^(?:remember this visual(?: note)?|remember visual note|remember_vision_observation|visual yaad rakho)\\s*[:,-]?\\s*(.*)$", RegexOption.IGNORE_CASE).find(input)?.let { return ParsedDeviceCommand.RememberVisionObservation(it.groupValues[1].trim()) }
         Regex("^(?:remix this as|vision_to_picture)\\s+(.+)$", RegexOption.IGNORE_CASE).find(input)?.let { return ParsedDeviceCommand.VisionToPicture(it.groupValues[1].trim()) }
         if (input.lowercase() in setOf("narrate what you see", "voice what you see", "vision_to_voice", "is scene ki narration banao")) return ParsedDeviceCommand.VisionToVoice
         if (input.lowercase() in setOf("click this", "tap this", "tap it", "ab is par click karo", "is par click karo", "ab isay click karo")) return ParsedDeviceCommand.TapLastFoundVisionElement
