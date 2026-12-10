@@ -6,6 +6,13 @@ import org.json.JSONObject
 
 data class RecentCommand(val text: String, val timestamp: Long)
 
+object VisionObservationMemoryPolicy {
+    fun sanitize(note: String): String? {
+        val clean = note.trim().take(900)
+        return clean.takeIf { it.isNotBlank() && !MemorySafetyFilter.isSensitive(it) }
+    }
+}
+
 object MemorySafetyFilter {
     fun isSensitive(value: String): Boolean {
         val s = value.lowercase()
@@ -39,8 +46,8 @@ class CommandMemoryBrain(context: Context, private val longTerm: MemoryPlugin? =
     val shortTerm = ShortTermMemory(context)
     fun recordCommand(text: String) = shortTerm.record(text)
     fun recordVisionObservation(note: String) {
-        val clean = note.trim().take(900)
-        if (clean.isNotBlank() && !MemorySafetyFilter.isSensitive(clean)) shortTerm.record("Visual observation: $clean")
+        val clean = VisionObservationMemoryPolicy.sanitize(note) ?: return
+        shortTerm.record("Visual observation: $clean")
     }
     fun recentVisionContext(limit: Int = 5): List<String> = shortTerm.recent(30)
         .filter { it.text.startsWith("Visual observation:", ignoreCase = true) }
