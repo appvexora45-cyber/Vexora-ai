@@ -6,6 +6,7 @@ import android.util.Base64
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.vexora.assistant.SupabaseClient
 import com.vexora.assistant.core.plugin.PluginCategory
