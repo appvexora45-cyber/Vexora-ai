@@ -12,6 +12,8 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.TextView
 import android.widget.PopupMenu
+import android.widget.Toast
+import com.vexora.assistant.plugins.accessibility.ScreenWorkflowControl
 import com.vexora.assistant.media.LiveMediaActivity
 import com.vexora.assistant.MainActivity
 import com.vexora.assistant.core.voice.WakeWordService
@@ -131,6 +133,7 @@ class FloatingOrbService : Service() {
         val paused = getSharedPreferences("vexora_background_controls", MODE_PRIVATE).getBoolean("wake_word_paused", false)
         menu.menu.add(if (paused) "Resume wake word" else "Pause wake word")
         menu.menu.add("Camera / screen controls")
+        menu.menu.add("Stop screen automation")
         menu.menu.add("Stop background listening")
         menu.menu.add("Dismiss floating orb")
         menu.setOnMenuItemClickListener { item ->
@@ -139,6 +142,10 @@ class FloatingOrbService : Service() {
                 "Resume wake word" -> startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_RESUME))
                 "Pause wake word" -> startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_PAUSE))
                 "Camera / screen controls" -> startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(MainActivity.EXTRA_OPEN_LIVE_MEDIA, true))
+                "Stop screen automation" -> {
+                    val stopped = ScreenWorkflowControl.cancelCurrent()
+                    Toast.makeText(this, if (stopped) "Screen automation stopping" else "No screen automation is running", Toast.LENGTH_SHORT).show()
+                }
                 "Stop background listening" -> startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP))
                 "Dismiss floating orb" -> { removeOrb(); stopSelf() }
             }
