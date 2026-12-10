@@ -1,6 +1,12 @@
 package com.vexora.assistant
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -13,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import com.vexora.assistant.core.theme.VexoraColors
 import com.vexora.assistant.core.theme.VexoraTheme
+import com.vexora.assistant.core.voice.WakeWordService
+import com.vexora.assistant.core.overlay.FloatingOrbService
 import com.vexora.assistant.screens.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -32,10 +40,27 @@ class MainActivity : ComponentActivity() {
     private var authBusy by mutableStateOf(false)
     private var chatBusy by mutableStateOf(false)
     private val chatRepository = ChatRepository()
+    private val backgroundPrefs by lazy { getSharedPreferences("vexora_background_controls", MODE_PRIVATE) }
+    private var wakeWordEnabled by mutableStateOf(false)
+    private var floatingOrbEnabled by mutableStateOf(false)
+    private var pendingOrbPermission = false
+
+    private val wakePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants[Manifest.permission.RECORD_AUDIO] == true) startWakeWordService()
+        else wakeWordEnabled = false
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         auth = SupabaseClient(applicationContext)
+        wakeWordEnabled = backgroundPrefs.getBoolean("wake_word_enabled", false)
+        floatingOrbEnabled = backgroundPrefs.getBoolean("floating_orb_enabled", false)
+        if (wakeWordEnabled && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startWakeWordService()
+        }
+        if (floatingOrbEnabled && Settings.canDrawOverlays(this)) startFloatingOrbService()
         session = auth.currentSession()
         setContent {
             VexoraTheme {
@@ -88,7 +113,11 @@ class MainActivity : ComponentActivity() {
                         AppScreen.MEMORY -> MemoryScreen { screen = AppScreen.CHAT }
                         AppScreen.SETTINGS -> SettingsScreen(
                             onBack = { screen = AppScreen.SIDEBAR },
-                            onLogout = ::logout
+                            onLogout = ::logout,
+                            wakeWordEnabled = wakeWordEnabled,
+                            floatingOrbEnabled = floatingOrbEnabled,
+                            onWakeWordChange = ::setWakeWordEnabled,
+                            onFloatingOrbChange = ::setFloatingOrbEnabled
                         )
                     }
                 }
@@ -158,7 +187,67 @@ class MainActivity : ComponentActivity() {
             .onFailure { authError = it.message ?: "Browser login shuru nahi ho saka." }
     }
 
+    private fun setWakeWordEnabled(enabled: Boolean) {
+        if (!enabled) {
+            stopService(Intent(this, WakeWordService::class.java))
+            wakeWordEnabled = false
+            backgroundPrefs.edit().putBoolean("wake_word_enabled", false).apply()
+            return
+        }
+        val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        val missing = permissions.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) wakePermissionLauncher.launch(missing.toTypedArray())
+        else startWakeWordService()
+    }
+
+    private fun startWakeWordService() {
+        val service = Intent(this, WakeWordService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
+        wakeWordEnabled = true
+        backgroundPrefs.edit().putBoolean("wake_word_enabled", true).apply()
+    }
+
+    private fun setFloatingOrbEnabled(enabled: Boolean) {
+        if (!enabled) {
+            stopService(Intent(this, FloatingOrbService::class.java))
+            floatingOrbEnabled = false
+            backgroundPrefs.edit().putBoolean("floating_orb_enabled", false).apply()
+            return
+        }
+        if (Settings.canDrawOverlays(this)) startFloatingOrbService()
+        else {
+            pendingOrbPermission = true
+            val permissionIntent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            startActivityForResult(permissionIntent, ORB_PERMISSION_REQUEST)
+        }
+    }
+
+    private fun startFloatingOrbService() {
+        startService(Intent(this, FloatingOrbService::class.java))
+        floatingOrbEnabled = true
+        pendingOrbPermission = false
+        backgroundPrefs.edit().putBoolean("floating_orb_enabled", true).apply()
+    }
+
+    @Deprecated("Deprecated by Android; retained for the system overlay permission result.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == ORB_PERMISSION_REQUEST && pendingOrbPermission) {
+            if (Settings.canDrawOverlays(this)) startFloatingOrbService()
+            else {
+                pendingOrbPermission = false
+                floatingOrbEnabled = false
+            }
+        }
+    }
+
     private fun logout() {
+        stopService(Intent(this, WakeWordService::class.java))
+        stopService(Intent(this, FloatingOrbService::class.java))
+        wakeWordEnabled = false
+        floatingOrbEnabled = false
+        backgroundPrefs.edit().clear().apply()
         lifecycleScope.launch {
             withContext(Dispatchers.IO) { auth.signOut() }
             session = null
@@ -261,4 +350,5 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    companion object { private const val ORB_PERMISSION_REQUEST = 7082 }
 }
