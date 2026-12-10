@@ -92,7 +92,8 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   }
   if (!registry.isEnabled("assistant.vision")) return "Live Vision plugin Plugins Hub mein disabled hai. Pehle enable karein."
   val route = VisionCommandRoutes.from(parsed) ?: return "Vision command samajh nahi aayi."
-  val result = registry.executeSafely("assistant.vision", route.toolName, route.arguments, PluginExecutionContext(app))
+  val visionArguments = route.arguments + ("mood" to (persona?.currentMoodName() ?: "JARVIS"))
+  val result = registry.executeSafely("assistant.vision", route.toolName, visionArguments, PluginExecutionContext(app))
   return when (result) {
    is PluginResult.Success -> result.message
    is PluginResult.Failure -> result.message
