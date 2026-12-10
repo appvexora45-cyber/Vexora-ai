@@ -26,7 +26,7 @@ jobs:
           gradle-version: "8.10.2"
 
       - name: Run unit tests and Android lint
-        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug
+        run: gradle --no-daemon :app:testDebugUnitTest :plugins:security:testDebugUnitTest :app:lintDebug :plugins:security:lintDebug
 
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug
