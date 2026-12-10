@@ -59,7 +59,11 @@ class AssistantPresencePlugin(context: Context) : VexoraPlugin {
                 PluginResult.Success("Background listening band kar di.")
             }
             "toggle_floating_orb" -> setOrb(arguments["enabled"].equals("true", true))
-             "open_live_media" -> runCatching {\n                app.startActivity(Intent(app, LiveMediaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))\n                PluginResult.Success(\"Live media controls khol diye. Camera aur screen sharing har session mein user consent maangte hain.\")\n            }.getOrElse { PluginResult.Failure(\"LIVE_MEDIA_START_FAILED\", it.message ?: \"Live media screen nahi khul saki.\") }\n            \"presence_status\" -> PluginResult.Success(
+            "open_live_media" -> runCatching {
+                app.startActivity(Intent(app, LiveMediaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                PluginResult.Success("Live media controls khol diye. Camera aur screen sharing har session mein user consent maangte hain.")
+            }.getOrElse { PluginResult.Failure("LIVE_MEDIA_START_FAILED", it.message ?: "Live media screen nahi khul saki.") }
+            "presence_status" -> PluginResult.Success(
                 "Wake word: ${if (prefs.getBoolean(KEY_WAKE, false)) "enabled" else "off"}; Floating orb: ${if (prefs.getBoolean(KEY_ORB, false)) "enabled" else "off"}."
             )
             else -> PluginResult.Failure("UNKNOWN_TOOL", "Assistant Presence tool nahi mila: $toolName")
