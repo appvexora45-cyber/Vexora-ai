@@ -2,7 +2,7 @@ package com.vexora.assistant.plugins
 
 import android.content.Context
 import android.content.Intent
-import com.vexora.assistant.media.LiveMediaActivity
+import com.vexora.assistant.MainActivity
 import com.vexora.assistant.plugins.persona.PersonaPlugin
 import com.vexora.assistant.plugins.reminder.ReminderPlugin
 import com.vexora.assistant.plugins.recorder.RecorderPlugin
@@ -63,7 +63,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   actionRegistry.register("suggest_song") { _ -> personaOutcome("suggest_song", emptyMap()) }
   actionRegistry.register("open_live_media") { _ ->
    if (!registry.isEnabled("phone.assistant_presence")) ActionOutcome.Failure("Assistant Presence plugin disabled hai.")
-   else runCatching { app.startActivity(Intent(app, LiveMediaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); ActionOutcome.Success("Live media controls khol diye. Camera/screen sharing ke liye consent zaroori hai.") }.getOrElse { ActionOutcome.Failure("Live media screen open nahi hui.") }
+   else runCatching { app.startActivity(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_LIVE_MEDIA, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)); ActionOutcome.Success("Live media access request bhej di. Fingerprint ya phone PIN approval ke baad controls khulenge.") }.getOrElse { ActionOutcome.Failure("Live media screen open nahi hui.") }
   }
  }
 
