@@ -218,35 +218,47 @@ class MainActivity : ComponentActivity() {
         if (chatBusy || text.isBlank()) return
         chatBusy = true
         chatError = null
+        val existingChatId = selectedChatId
         lifecycleScope.launch {
             try {
-                val answer = withContext(Dispatchers.IO) {
+                val chatId = withContext(Dispatchers.IO) {
                     val activeSession = auth.validSession()
-                    val chat = selectedChatId?.let { id ->
-                        chats.firstOrNull { it.id == id }
-                    } ?: chatRepository.createChat(activeSession, text.take(48))
-                    selectedChatId = chat.id
+                    val chat = existingChatId?.let { id -> chats.firstOrNull { it.id == id } }
+                        ?: chatRepository.createChat(activeSession, text.take(48))
                     chatRepository.addMessage(activeSession, chat.id, "user", text)
-                    val history = chatRepository.listMessages(activeSession, chat.id)
-                    val response = auth.askGemini(activeSession, history.map { it.role to it.content })
-                    chatRepository.addMessage(activeSession, chat.id, "assistant", response)
-                    response
+                    chat.id
+                }
+                selectedChatId = chatId
+                val history = withContext(Dispatchers.IO) {
+                    chatRepository.listMessages(auth.validSession(), chatId)
+                }
+                val response = withContext(Dispatchers.IO) {
+                    val activeSession = auth.validSession()
+                    val reply = auth.askGemini(activeSession, history.map { it.role to it.content })
+                    chatRepository.addMessage(activeSession, chatId, "assistant", reply)
+                    reply
                 }
                 val refreshed = withContext(Dispatchers.IO) {
-                    chatRepository.listMessages(auth.validSession(), selectedChatId!!)
+                    chatRepository.listMessages(auth.validSession(), chatId)
                 }
-                messages.clear(); messages.addAll(refreshed)
+                messages.clear()
+                messages.addAll(refreshed)
                 chatError = null
                 loadChats()
             } catch (e: Exception) {
                 chatError = e.message ?: "Message send nahi hua. Dobara koshish karein."
                 selectedChatId?.let { id ->
-                    runCatching {
-                        val refreshed = withContext(Dispatchers.IO) { chatRepository.listMessages(auth.validSession(), id) }
-                        messages.clear(); messages.addAll(refreshed)
-                    }
+                    try {
+                        val refreshed = withContext(Dispatchers.IO) {
+                            chatRepository.listMessages(auth.validSession(), id)
+                        }
+                        messages.clear()
+                        messages.addAll(refreshed)
+                    } catch (_: Exception) { /* Keep the original readable error. */ }
                 }
-            } finally { chatBusy = false }
+            } finally {
+                chatBusy = false
+            }
         }
     }
 }
