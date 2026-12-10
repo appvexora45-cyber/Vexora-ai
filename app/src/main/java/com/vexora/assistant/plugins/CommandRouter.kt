@@ -31,7 +31,7 @@ class CommandRouter(context:Context) {
   val s=norm(text)
   if(pending!=null && s in listOf("yes","haan","han","ji haan","confirm","theek hai","set kar do","kar do","جی ہاں","ہاں") && android.os.Build.VERSION.SDK_INT>=33) return android.Manifest.permission.POST_NOTIFICATIONS
   return when {
-   (isTorchOn(s)||isTorchOff(s)) && torch.hasFlash()->android.Manifest.permission.CAMERA
+   isTorchOn(s)||isTorchOff(s)->android.Manifest.permission.CAMERA
    isRecorderStart(s) && android.os.Build.VERSION.SDK_INT>=33 && app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED -> android.Manifest.permission.POST_NOTIFICATIONS
    isRecorderStart(s)->android.Manifest.permission.RECORD_AUDIO
    else->null
@@ -42,7 +42,7 @@ class CommandRouter(context:Context) {
  fun requiredPermissionForFunction(raw:String):String? {
   val call=parseFunction(raw) ?: return null
   return when(call.first) {
-   "set_torch" -> android.Manifest.permission.CAMERA.takeIf { torch.hasFlash() && app.checkSelfPermission(it)!=android.content.pm.PackageManager.PERMISSION_GRANTED }
+   "set_torch" -> android.Manifest.permission.CAMERA.takeIf { app.checkSelfPermission(it)!=android.content.pm.PackageManager.PERMISSION_GRANTED }
    "start_recording" -> when {
     android.os.Build.VERSION.SDK_INT>=33 && app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED -> android.Manifest.permission.POST_NOTIFICATIONS
     app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED -> android.Manifest.permission.RECORD_AUDIO
