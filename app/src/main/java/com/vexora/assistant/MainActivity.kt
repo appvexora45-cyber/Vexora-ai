@@ -626,6 +626,17 @@ class MainActivity : FragmentActivity() {
             .find(text) ?: return false
         val content = match.groupValues[1].trim()
         if (content.isBlank()) return false
+        if ((application as VexoraApplication).connectivityMonitor.mode.value == com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK) {
+            val saved = commandMemoryBrain.rememberLocally(content)
+            val reply = if (saved) "Theek hai, yeh baat phone ki local memory mein save ho gayi."
+                else "Yeh baat save nahi ki. Password, PIN, OTP aur bank details memory mein save nahi hotin."
+            val now = java.time.Instant.now().toString()
+            val localChat = selectedChatId ?: "offline-memory"
+            messages.add(StoredMessage("offline-remember-user-$now", localChat, "user", text, now))
+            messages.add(StoredMessage("offline-remember-assistant-$now", localChat, "assistant", reply, now))
+            dualTts.speakOffline(reply)
+            return true
+        }
         chatBusy = true
         lifecycleScope.launch {
             try {
