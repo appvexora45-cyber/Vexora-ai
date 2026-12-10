@@ -38,6 +38,7 @@ private enum class AppScreen { SPLASH, LOGIN, CHAT, SIDEBAR, VOICE, PLUGINS, MEM
 class MainActivity : FragmentActivity() {
     private val securityPlugin by lazy { SecurityPlugin(applicationContext) }
     private var secureCommandApproved = false
+    private var approvedFunctionReply: String? = null
     private lateinit var auth: SupabaseClient
     private val chats = mutableStateListOf<ChatSummary>()
     private val messages = mutableStateListOf<StoredMessage>()
@@ -350,7 +351,20 @@ class MainActivity : FragmentActivity() {
     }
 
 
+    private fun isSensitiveFunctionReply(raw: String): Boolean {
+        return raw.contains("delete_reminder") ||
+            (raw.contains("recording_action") && Regex("\\"action\\"\\s*:\\s*\\"delete\\"").containsMatchIn(raw))
+    }
+
     private fun executeFunctionReply(raw: String) {
+        if (isSensitiveFunctionReply(raw) && approvedFunctionReply != raw) {
+            authenticateSensitiveAction {
+                approvedFunctionReply = raw
+                executeFunctionReply(raw)
+                approvedFunctionReply = null
+            }
+            return
+        }
         val permission = commandRouter.requiredPermissionForFunction(raw)
         if (permission != null && checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
             pendingFunctionReply = raw
