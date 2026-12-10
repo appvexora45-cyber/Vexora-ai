@@ -5,9 +5,11 @@ import org.junit.Test
 
 class VisionCommandRoutingTest {
     @Test fun parsesVisionAnalysisCommands() {
-        assertEquals(ParsedDeviceCommand.AnalyzeVision, CommandIntentParser.parse("analyze vision"))
-        assertEquals(ParsedDeviceCommand.AnalyzeVision, CommandIntentParser.parse("analyze_vision"))
-        assertEquals(ParsedDeviceCommand.AnalyzeVision, CommandIntentParser.parse("what do you see"))
+        assertEquals(ParsedDeviceCommand.AnalyzeVision(), CommandIntentParser.parse("analyze vision"))
+        assertEquals(ParsedDeviceCommand.AnalyzeVision(), CommandIntentParser.parse("analyze_vision"))
+        assertEquals(ParsedDeviceCommand.AnalyzeVision(), CommandIntentParser.parse("what do you see"))
+        assertEquals(ParsedDeviceCommand.AnalyzeVision("camera"), CommandIntentParser.parse("camera analyze karo"))
+        assertEquals(ParsedDeviceCommand.AnalyzeVision("screen"), CommandIntentParser.parse("screen analyze karo"))
     }
     @Test fun parsesOcrAndFindCommands() {
         assertEquals(ParsedDeviceCommand.ReadScreenText, CommandIntentParser.parse("yeh kya likha hai"))
@@ -22,7 +24,8 @@ class VisionCommandRoutingTest {
         )
     }
     @Test fun routesVisionIntentsToPluginToolsAndMediaHandoffs() {
-        assertEquals("analyze_vision", VisionCommandRoutes.from(ParsedDeviceCommand.AnalyzeVision)?.toolName)
+        assertEquals("analyze_vision", VisionCommandRoutes.from(ParsedDeviceCommand.AnalyzeVision())?.toolName)
+        assertEquals(mapOf("source" to "camera"), VisionCommandRoutes.from(ParsedDeviceCommand.AnalyzeVision("camera"))?.arguments)
         assertEquals(mapOf("query" to "Continue"), VisionCommandRoutes.from(ParsedDeviceCommand.FindOnScreen("Continue"))?.arguments)
         assertEquals("vision_to_picture", VisionCommandRoutes.from(ParsedDeviceCommand.VisionToPicture("oil painting"))?.toolName)
         assertEquals("vision_to_voice", VisionCommandRoutes.from(ParsedDeviceCommand.VisionToVoice)?.toolName)
