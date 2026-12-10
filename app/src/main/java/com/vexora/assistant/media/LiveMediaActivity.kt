@@ -2,6 +2,9 @@ package com.vexora.assistant.media
 
 import android.Manifest
 import android.app.Activity
+import android.graphics.ImageFormat
+import android.graphics.Rect
+import android.graphics.YuvImage
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,6 +13,8 @@ import android.media.ImageReader
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.util.Size
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -17,6 +22,8 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -24,6 +31,8 @@ import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import java.io.File
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
@@ -34,6 +43,9 @@ class LiveMediaActivity : FragmentActivity() {
     private lateinit var previewView: PreviewView
     private lateinit var status: TextView
     private var imageCapture: ImageCapture? = null
+    private var imageAnalysis: ImageAnalysis? = null
+    private val cameraExecutor = Executors.newSingleThreadExecutor()
+    private val cameraFrameThrottle = VisionFrameThrottle(1000L)
     private var frontCamera = false
     private var cameraProvider: ProcessCameraProvider? = null
     private var liveVoiceJob: Job? = null
@@ -171,20 +183,68 @@ class LiveMediaActivity : FragmentActivity() {
                 preview.setSurfaceProvider(previewView.surfaceProvider)
                 val capture = ImageCapture.Builder()
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    .setJpegQuality(70)
                     .build()
                 imageCapture = capture
+                val analysis = ImageAnalysis.Builder()
+                    .setTargetResolution(Size(640, 480))
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                analysis.setAnalyzer(cameraExecutor) { proxy ->
+                    if (VisionFrameStore.isPaused() || !cameraFrameThrottle.shouldAccept(SystemClock.elapsedRealtime())) {
+                        proxy.close()
+                    } else {
+                        val jpeg = runCatching { imageProxyToJpeg(proxy) }.getOrNull()
+                        proxy.close()
+                        if (jpeg != null) {
+                            lifecycleScope.launch {
+                                runCatching { GeminiLiveFrameBridge.sendJpegFrame(jpeg, source = "camera") }
+                            }
+                        }
+                    }
+                }
+                imageAnalysis = analysis
                 val selector = if (frontCamera) {
                     CameraSelector.DEFAULT_FRONT_CAMERA
                 } else {
                     CameraSelector.DEFAULT_BACK_CAMERA
                 }
                 provider.unbindAll()
-                provider.bindToLifecycle(this, selector, preview, capture)
-                status.text = if (frontCamera) "Front camera active." else "Back camera active."
+                provider.bindToLifecycle(this, selector, preview, capture, analysis)
+                status.text = if (frontCamera) "Front camera active. Live Vision samples frames at about 1 FPS." else "Back camera active. Live Vision samples frames at about 1 FPS."
             }.onFailure {
                 status.text = "Camera unavailable: ${it.message}"
             }
         }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun imageProxyToJpeg(proxy: ImageProxy): ByteArray? {
+        if (proxy.format != ImageFormat.YUV_420_888 || proxy.planes.size < 3) return null
+        val width = proxy.width
+        val height = proxy.height
+        val yPlane = proxy.planes[0]
+        val uPlane = proxy.planes[1]
+        val vPlane = proxy.planes[2]
+        val yBuffer = yPlane.buffer.duplicate()
+        val uBuffer = uPlane.buffer.duplicate()
+        val vBuffer = vPlane.buffer.duplicate()
+        val nv21 = ByteArray(width * height + width * height / 2)
+        var outputIndex = 0
+        for (row in 0 until height) {
+            for (column in 0 until width) {
+                nv21[outputIndex++] = yBuffer.get(row * yPlane.rowStride + column * yPlane.pixelStride)
+            }
+        }
+        for (row in 0 until height / 2) {
+            for (column in 0 until width / 2) {
+                nv21[outputIndex++] = vBuffer.get(row * vPlane.rowStride + column * vPlane.pixelStride)
+                nv21[outputIndex++] = uBuffer.get(row * uPlane.rowStride + column * uPlane.pixelStride)
+            }
+        }
+        val jpeg = ByteArrayOutputStream()
+        val converted = YuvImage(nv21, ImageFormat.NV21, width, height, null)
+        if (!converted.compressToJpeg(Rect(0, 0, width, height), 65, jpeg)) return null
+        return jpeg.toByteArray()
     }
 
     private fun captureFrame() {
@@ -203,6 +263,7 @@ class LiveMediaActivity : FragmentActivity() {
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(result: ImageCapture.OutputFileResults) {
                     val frameBytes = outputFile.readBytes()
+                    outputFile.delete()
                     lifecycleScope.launch {
                         val sent = runCatching { GeminiLiveFrameBridge.sendJpegFrame(frameBytes) }.getOrDefault(false)
                         status.text = if (sent) "Camera frame sent to Gemini Live and cached for Live Vision." else "Frame cached for Live Vision. Start Gemini Live Voice to stream it live."
@@ -227,6 +288,8 @@ class LiveMediaActivity : FragmentActivity() {
         cameraProvider?.unbindAll()
         cameraProvider = null
         imageCapture = null
+        imageAnalysis = null
+        cameraExecutor.shutdownNow()
         super.onDestroy()
     }
 }
