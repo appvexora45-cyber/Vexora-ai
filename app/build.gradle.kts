@@ -11,7 +11,10 @@ android {
     buildFeatures { compose = true }
     packaging {
         resources {
-            excludes += "META-INF/INDEX.LIST"
+            excludes += setOf(
+                "META-INF/INDEX.LIST",
+                "META-INF/DEPENDENCIES"
+            )
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
