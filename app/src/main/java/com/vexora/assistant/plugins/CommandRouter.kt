@@ -84,21 +84,40 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
    if (!registry.isEnabled("phone.accessibility")) return "Accessibility plugin disabled hai."
    val target = vision?.lastFoundElementText().orEmpty()
    if (target.isBlank()) return "Pehle 'find on screen [text]' se koi visible element dhoondhein."
-   return when (val result = accessibility.perform("tap_text", mapOf("text" to target))) {
-    is PluginResult.Success -> result.message
-    is PluginResult.Failure -> result.message
-    is PluginResult.PermissionRequired -> result.message
-   }
+   return resultMessage(accessibility.perform("tap_text", mapOf("text" to target)))
   }
-  if (!registry.isEnabled("assistant.vision")) return "Live Vision plugin Plugins Hub mein disabled hai. Pehle enable karein."
   val route = VisionCommandRoutes.from(parsed) ?: return "Vision command samajh nahi aayi."
-  val visionArguments = route.arguments + ("mood" to (persona?.currentMoodName() ?: "JARVIS"))
-  val result = registry.executeSafely("assistant.vision", route.toolName, visionArguments, PluginExecutionContext(app))
-  return when (result) {
-   is PluginResult.Success -> result.message
-   is PluginResult.Failure -> result.message
-   is PluginResult.PermissionRequired -> result.message
+  return executeVisionTool(route.toolName, route.arguments).reply
+ }
+
+ fun isVisionFunctionReply(raw: String): Boolean = parseFunction(raw)?.first in setOf(
+  "analyze_vision", "read_screen_text", "find_on_screen", "capture_vision_snapshot",
+  "remember_vision_observation", "vision_to_picture", "vision_to_voice", "vision_to_video"
+ )
+
+ suspend fun executeVisionFunctionReply(raw: String): LocalCommandResult? {
+  val call = parseFunction(raw) ?: return null
+  if (call.first !in setOf("analyze_vision", "read_screen_text", "find_on_screen", "capture_vision_snapshot", "remember_vision_observation", "vision_to_picture", "vision_to_voice", "vision_to_video")) return null
+  val args = mutableMapOf<String, String>()
+  val keys = call.second.keys()
+  while (keys.hasNext()) {
+   val key = keys.next()
+   args[key] = call.second.opt(key)?.toString().orEmpty()
   }
+  return executeVisionTool(call.first, args)
+ }
+
+ private suspend fun executeVisionTool(toolName: String, args: Map<String, String>): LocalCommandResult {
+  if (!registry.isEnabled("assistant.vision")) return LocalCommandResult("Live Vision plugin Plugins Hub mein disabled hai. Pehle enable karein.")
+  val visionArguments = args + ("mood" to (persona?.currentMoodName() ?: "JARVIS"))
+  val result = registry.executeSafely("assistant.vision", toolName, visionArguments, PluginExecutionContext(app))
+  return LocalCommandResult(resultMessage(result))
+ }
+
+ private fun resultMessage(result: PluginResult): String = when (result) {
+  is PluginResult.Success -> result.message
+  is PluginResult.Failure -> result.message
+  is PluginResult.PermissionRequired -> result.message
  }
  private fun personaOutcome(tool: String, args: Map<String, String>): ActionOutcome {
   if (!registry.isEnabled("assistant.persona")) return ActionOutcome.Failure("Mood & Persona plugin disabled hai.")
