@@ -21,6 +21,7 @@ class PersonaPlugin : VexoraPlugin {
         PluginTool("persona_status", "Current mood check karein.")
     )
     fun currentMoodName(): String = engine.mood.name
+    fun offlineReply(text: String): String = engine.reply(text).text
 
     fun executeLocal(toolName: String, arguments: Map<String, String>): String? = when (toolName) {
         "set_mood" -> engine.setMood(arguments["mood"].orEmpty())?.let { "VEXORA mood $it par set ho gaya." }
