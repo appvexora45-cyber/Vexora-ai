@@ -5,7 +5,7 @@ data class VisionCommandRoute(val toolName: String, val arguments: Map<String, S
 
 object VisionCommandRoutes {
     fun from(command: ParsedDeviceCommand): VisionCommandRoute? = when (command) {
-        ParsedDeviceCommand.AnalyzeVision -> VisionCommandRoute("analyze_vision")
+        is ParsedDeviceCommand.AnalyzeVision -> VisionCommandRoute("analyze_vision", command.source?.let { mapOf("source" to it) } ?: emptyMap())
         ParsedDeviceCommand.ReadScreenText -> VisionCommandRoute("read_screen_text")
         is ParsedDeviceCommand.FindOnScreen -> VisionCommandRoute("find_on_screen", mapOf("query" to command.query))
         ParsedDeviceCommand.CaptureVisionSnapshot -> VisionCommandRoute("capture_vision_snapshot")
