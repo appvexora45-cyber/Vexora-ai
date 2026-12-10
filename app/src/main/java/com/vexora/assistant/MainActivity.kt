@@ -721,8 +721,8 @@ class MainActivity : FragmentActivity() {
             if (startsRecording) recordingActive = true
             if (stopsRecording) { recordingActive = false; if (wakeWordEnabled) startWakeWordService() }
             if ((application as VexoraApplication).connectivityMonitor.mode.value == com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK) {
-                dualTts.speak(localCommand.reply)
-                chatError = "Offline Fallback: local device action complete; cloud history sync baad mein hoga."
+                dualTts.speakOffline(localCommand.reply)
+                chatError = "Offline Fallback: local action complete; offline voice installed ho to audio chalegi."
                 return
             }
             chatBusy = true
@@ -765,7 +765,7 @@ class MainActivity : FragmentActivity() {
             messages.add(StoredMessage("offline-user-$now", localChat, "user", text, now))
             messages.add(StoredMessage("offline-assistant-$now", localChat, "assistant", reply, now))
             chatError = "Offline Fallback: cloud chat aur sync internet wapas aane par resume honge."
-            dualTts.speak(reply)
+            dualTts.speakOffline(reply)
             return
         }
         chatBusy = true
@@ -860,7 +860,7 @@ class MainActivity : FragmentActivity() {
                     val localChat = selectedChatId ?: "offline-vision"
                     messages.add(StoredMessage("offline-vision-user-$now", localChat, "user", text, now))
                     messages.add(StoredMessage("offline-vision-assistant-$now", localChat, "assistant", reply, now))
-                    dualTts.speak(reply)
+                    dualTts.speakOffline(reply)
                     chatError = "Offline Vision: local OCR/accessibility only; cloud visual generation unavailable."
                     return@launch
                 }
