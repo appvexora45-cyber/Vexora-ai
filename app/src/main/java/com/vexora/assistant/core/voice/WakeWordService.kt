@@ -33,16 +33,19 @@ class WakeWordService : Service(), RecognitionListener {
     private var lastWakeAt = 0L
     private var notificationWakeCommand: String? = null
     private var notificationOpenVoice = false
+    private val presencePrefs by lazy { getSharedPreferences("vexora_background_controls", MODE_PRIVATE) }
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
+        paused = presencePrefs.getBoolean("wake_word_paused", false)
         startForeground(NOTIFICATION_ID, serviceNotification("Starting microphone…"))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                presencePrefs.edit().putBoolean("wake_word_enabled", false).putBoolean("wake_word_paused", false).apply()
                 stopListening()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -50,12 +53,14 @@ class WakeWordService : Service(), RecognitionListener {
             }
             ACTION_PAUSE -> {
                 paused = true
+                presencePrefs.edit().putBoolean("wake_word_paused", true).apply()
                 stopListening()
                 updateNotification("Paused — tap Resume to listen again")
                 return START_STICKY
             }
             ACTION_RESUME, null -> {
                 paused = false
+                presencePrefs.edit().putBoolean("wake_word_enabled", true).putBoolean("wake_word_paused", false).apply()
                 startListening()
             }
         }
@@ -113,6 +118,7 @@ class WakeWordService : Service(), RecognitionListener {
 
     private fun pauseAfterWake(command: String) {
         paused = true
+        presencePrefs.edit().putBoolean("wake_word_paused", true).apply()
         stopListening()
         notificationWakeCommand = command.takeIf { it.isNotBlank() }
         notificationOpenVoice = command.isBlank()
