@@ -37,9 +37,13 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import com.vexora.assistant.SupabaseClient
+import com.vexora.assistant.plugins.security.SecurityPlugin
 
 /** User-visible, consent-gated camera and screen-share controls. */
 class LiveMediaActivity : FragmentActivity() {
+    private val securityPlugin by lazy { SecurityPlugin(applicationContext) }
+    private var pausedByLifecycle = false
+    private var lifecycleAuthInProgress = false
     private lateinit var previewView: PreviewView
     private lateinit var status: TextView
     private var imageCapture: ImageCapture? = null
@@ -279,6 +283,30 @@ class LiveMediaActivity : FragmentActivity() {
     private fun requestScreenShare() {
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projectionConsent.launch(manager.createScreenCaptureIntent())
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isFinishing && !lifecycleAuthInProgress && securityPlugin.isAppLockEnabled()) {
+            VisionFrameStore.setPaused(true)
+            pausedByLifecycle = true
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (pausedByLifecycle && securityPlugin.isAppLockEnabled()) {
+            pausedByLifecycle = false
+            lifecycleAuthInProgress = true
+            securityPlugin.authenticate(
+                this,
+                title = "VEXORA Live Vision unlock",
+                subtitle = "Camera aur screen vision resume karne se pehle fingerprint ya phone PIN confirm karein."
+            ) { authenticated ->
+                lifecycleAuthInProgress = false
+                if (authenticated) VisionFrameStore.setPaused(false) else finish()
+            }
+        }
     }
 
     override fun onDestroy() {
