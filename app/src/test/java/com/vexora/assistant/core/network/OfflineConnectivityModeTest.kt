@@ -4,8 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OfflineConnectivityModeTest {
-    @Test fun modeNamesAreExplicitForUiAndLogs() {
-        assertEquals("ONLINE", AssistantConnectivityMode.ONLINE.name)
-        assertEquals("OFFLINE_FALLBACK", AssistantConnectivityMode.OFFLINE_FALLBACK.name)
+    @Test fun validatedInternetSelectsOnlineMode() {
+        assertEquals(AssistantConnectivityMode.ONLINE, ConnectivityModeResolver.resolve(true, true))
+    }
+
+    @Test fun missingOrUnvalidatedInternetSelectsFallbackMode() {
+        assertEquals(AssistantConnectivityMode.OFFLINE_FALLBACK, ConnectivityModeResolver.resolve(false, false))
+        assertEquals(AssistantConnectivityMode.OFFLINE_FALLBACK, ConnectivityModeResolver.resolve(true, false))
     }
 }
