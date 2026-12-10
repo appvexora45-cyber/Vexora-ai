@@ -31,6 +31,8 @@ class WakeWordService : Service(), RecognitionListener {
     private var listening = false
     private var paused = false
     private var lastWakeAt = 0L
+    private var notificationWakeCommand: String? = null
+    private var notificationOpenVoice = false
 
     override fun onCreate() {
         super.onCreate()
@@ -112,7 +114,9 @@ class WakeWordService : Service(), RecognitionListener {
     private fun pauseAfterWake(command: String) {
         paused = true
         stopListening()
-        updateNotification(if (command.isBlank()) "Wake word detected — opening voice assistant" else "Command received — opening VEXORA")
+        notificationWakeCommand = command.takeIf { it.isNotBlank() }
+        notificationOpenVoice = command.isBlank()
+        updateNotification(if (command.isBlank()) "Wake word detected — tap to open voice assistant" else "Command received — tap to open VEXORA")
         val launch = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             if (command.isBlank()) putExtra(EXTRA_OPEN_VOICE, true) else putExtra(EXTRA_WAKE_COMMAND, command)
@@ -154,8 +158,13 @@ class WakeWordService : Service(), RecognitionListener {
     }
 
     private fun serviceNotification(message: String): Notification {
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            notificationWakeCommand?.let { putExtra(EXTRA_WAKE_COMMAND, it) }
+            if (notificationOpenVoice) putExtra(EXTRA_OPEN_VOICE, true)
+        }
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
+            this, 0, openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
