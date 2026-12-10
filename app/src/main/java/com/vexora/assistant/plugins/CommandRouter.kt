@@ -42,8 +42,12 @@ class CommandRouter(context:Context) {
  fun requiredPermissionForFunction(raw:String):String? {
   val call=parseFunction(raw) ?: return null
   return when(call.first) {
-   "set_torch" -> android.Manifest.permission.CAMERA
-   "start_recording" -> if(android.os.Build.VERSION.SDK_INT>=33 && app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) android.Manifest.permission.POST_NOTIFICATIONS else android.Manifest.permission.RECORD_AUDIO
+   "set_torch" -> android.Manifest.permission.CAMERA.takeIf { app.checkSelfPermission(it)!=android.content.pm.PackageManager.PERMISSION_GRANTED }
+   "start_recording" -> when {
+    android.os.Build.VERSION.SDK_INT>=33 && app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED -> android.Manifest.permission.POST_NOTIFICATIONS
+    app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED -> android.Manifest.permission.RECORD_AUDIO
+    else -> null
+   }
    else -> null
   }
  }
