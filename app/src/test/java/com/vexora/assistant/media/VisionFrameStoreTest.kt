@@ -14,10 +14,10 @@ class VisionFrameStoreTest {
         VisionFrameStore.setPaused(false)
         VisionFrameStore.clear()
         assertTrue(VisionFrameStore.publish(byteArrayOf(1, 2, 3), "camera", 10_000L))
-        assertEquals("camera", VisionFrameStore.latest(10_000L)?.source)
+        assertEquals("camera", VisionFrameStore.latest(nowMillis = 10_000L)?.source)
         assertFalse(VisionFrameStore.publish(byteArrayOf(4), "screen", 10_500L))
         VisionFrameStore.setPaused(true)
-        assertNull(VisionFrameStore.latest(10_500L))
+        assertNull(VisionFrameStore.latest(nowMillis = 10_500L))
         assertFalse(VisionFrameStore.publish(byteArrayOf(5), "screen", 12_000L))
         VisionFrameStore.setPaused(false)
         assertTrue(VisionFrameStore.publish(byteArrayOf(6), "screen", 13_000L))
@@ -28,7 +28,7 @@ class VisionFrameStoreTest {
         VisionFrameStore.setPaused(false)
         VisionFrameStore.clear()
         assertTrue(VisionFrameStore.publish(byteArrayOf(9), "camera", 20_000L))
-        assertNull(VisionFrameStore.latest(35_001L))
+        assertNull(VisionFrameStore.latest(nowMillis = 35_001L))
         VisionFrameStore.clear()
     }
 
