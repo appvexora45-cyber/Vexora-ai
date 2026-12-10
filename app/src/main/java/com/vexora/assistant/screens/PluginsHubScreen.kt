@@ -1,6 +1,11 @@
 package com.vexora.assistant.screens
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,6 +32,51 @@ fun PluginsHubScreen(
     var busyPlugin by remember { mutableStateOf<String?>(null) }
     var feedback by remember { mutableStateOf<String?>(null) }
     val plugins = remember(registry, refresh) { registry.all() }
+    var pendingPresenceStart by remember { mutableStateOf(false) }
+
+    val executePresenceTool: (String, Map<String, String>) -> Unit = { toolName, args ->
+        busyPlugin = "phone.assistant_presence"
+        scope.launch {
+            val result = controller.executeTool(
+                "phone.assistant_presence",
+                toolName,
+                args,
+                PluginExecutionContext(appContext.applicationContext)
+            )
+            feedback = when (result) {
+                is PluginResult.Success -> result.message
+                is PluginResult.PermissionRequired -> result.message
+                is PluginResult.Failure -> result.message
+            }
+            busyPlugin = null
+        }
+    }
+    val presencePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val notificationsOk = Build.VERSION.SDK_INT < 33 || grants[Manifest.permission.POST_NOTIFICATIONS] == true
+        if (pendingPresenceStart && grants[Manifest.permission.RECORD_AUDIO] == true && notificationsOk) {
+            pendingPresenceStart = false
+            executePresenceTool("start_background_listening", emptyMap())
+        } else {
+            pendingPresenceStart = false
+            feedback = "Background listening ke liye microphone aur notification permissions allow karein."
+        }
+    }
+    val runPresenceStart = {
+        val required = mutableListOf<String>()
+        if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            required += Manifest.permission.RECORD_AUDIO
+        }
+        if (Build.VERSION.SDK_INT >= 33 && appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            required += Manifest.permission.POST_NOTIFICATIONS
+        }
+        if (required.isEmpty()) executePresenceTool("start_background_listening", emptyMap())
+        else {
+            pendingPresenceStart = true
+            presencePermissionLauncher.launch(required.toTypedArray())
+        }
+    }
 
     ScreenFrame {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -137,6 +187,21 @@ fun PluginsHubScreen(
                                     fontSize = 10.sp
                                 )
                             }
+                        }
+                    }
+                    if (plugin.id == "phone.assistant_presence") {
+                        Spacer(Modifier.height(12.dp))
+                        Text("PRESENCE CONTROLS", color = VexoraColors.Cyan, fontSize = 11.sp, letterSpacing = 1.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SmallAction(text = "Start listening", onClick = runPresenceStart)
+                            SmallAction(text = "Pause", onClick = { executePresenceTool("pause_background_listening", emptyMap()) })
+                            SmallAction(text = "Stop", onClick = { executePresenceTool("stop_background_listening", emptyMap()) })
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SmallAction(text = "Show orb", onClick = { executePresenceTool("toggle_floating_orb", mapOf("enabled" to "true")) })
+                            SmallAction(text = "Hide orb", onClick = { executePresenceTool("toggle_floating_orb", mapOf("enabled" to "false")) })
+                            SmallAction(text = "Status", onClick = { executePresenceTool("presence_status", emptyMap()) })
                         }
                     }
                 }
