@@ -22,7 +22,8 @@ data class MemoryItem(
 
 class MemoryRepository(private val dao: MemoryDao) {
     fun isSensitive(text: String): Boolean {
-        val s = text.lowercase(Locale.ROOT)
+        val urduDigits = mapOf('۰' to '0', '۱' to '1', '۲' to '2', '۳' to '3', '۴' to '4', '۵' to '5', '۶' to '6', '۷' to '7', '۸' to '8', '۹' to '9')
+        val s = text.map { urduDigits[it] ?: it }.joinToString("").lowercase(Locale.ROOT)
         val patterns = listOf(
             Regex("""\b(password|passcode|pass phrase|secret key|api key)\b"""),
             Regex("""\b(pin|otp|one time password|cvv|cvc)\b"""),
@@ -51,12 +52,21 @@ class MemoryRepository(private val dao: MemoryDao) {
         val all = dao.all(session.userId)
         val dateRange = resolveDateRange(query)
         val terms = query.lowercase(Locale.ROOT)
-            .replace(Regex("""\b(maine|kal|kya|kaha|tha|thi|the|pichle|last|juma|jumma|friday|yesterday|today|aaj|batao|baat|tell|said|yesterday|yaad|memory|search|mein|ko|ke|baare|bare|what|did|i|say|on|about)\b"""), " ")
+            .replace(Regex("""\b(maine|kal|kya|kaha|tha|thi|the|pichle|last|juma|jumma|friday|yesterday|today|aaj|batao|baat|tell|said|yaad|memory|search|mein|ko|ke|baare|bare|what|did|i|say|on|about|is|the)\b"""), " ")
+            .replace(Regex("""\b\d{4}-\d{2}-\d{2}\b"""), " ")
             .split(Regex("""\s+""")).filter { it.length > 2 }.distinct()
+        val expandedTerms = terms.flatMap { term ->
+            when (term) {
+                "name" -> listOf("name", "naam")
+                "job", "work", "profession" -> listOf("job", "work", "profession", "kaam")
+                "like", "prefer", "preference" -> listOf("like", "prefer", "preference", "pasand")
+                else -> listOf(term)
+            }
+        }
         return all.asSequence().filter { item ->
             val dateOk = dateRange == null || (item.createdAt >= dateRange.first && item.createdAt < dateRange.second)
             val text = item.content.lowercase(Locale.ROOT)
-            val wordsOk = terms.isEmpty() || terms.any { text.contains(it) }
+            val wordsOk = expandedTerms.isEmpty() || expandedTerms.any { text.contains(it) }
             dateOk && wordsOk
         }.sortedByDescending { it.createdAt }.take(limit).map { it.toItem() }.toList()
     }
