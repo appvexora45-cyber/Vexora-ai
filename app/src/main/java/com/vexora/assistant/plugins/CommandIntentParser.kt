@@ -5,6 +5,8 @@ sealed interface ParsedDeviceCommand {
     data class CallContact(val name: String) : ParsedDeviceCommand
     data class ComposeSms(val number: String, val message: String) : ParsedDeviceCommand
     data class SendSms(val number: String, val message: String) : ParsedDeviceCommand
+    data object TorchOn : ParsedDeviceCommand
+    data object TorchOff : ParsedDeviceCommand
     data class OpenApp(val target: String) : ParsedDeviceCommand
     data object ListApps : ParsedDeviceCommand
     data object ScreenRead : ParsedDeviceCommand
@@ -26,6 +28,8 @@ object CommandIntentParser {
 
     fun parse(raw: String): ParsedDeviceCommand? {
         val input = raw.trim()
+        if (input.lowercase() in setOf("torch on", "turn torch on", "flashlight on", "torch chalao", "torch jalao", "torch on karo", "torch on kar do")) return ParsedDeviceCommand.TorchOn
+        if (input.lowercase() in setOf("torch off", "torch band", "torch band karo", "torch band kar do", "turn torch off", "flashlight off", "torch bujhao")) return ParsedDeviceCommand.TorchOff
         Regex("^(?:call|dial|phone|call karo|number milao)\\s+([+0-9() .-]{3,32})$", RegexOption.IGNORE_CASE)
             .find(input)?.let { return ParsedDeviceCommand.Dial(it.groupValues[1].trim()) }
         Regex("^(?:call|phone|call karo)\\s+(?:contact\\s+)?(?:to\\s+)?(.+)$", RegexOption.IGNORE_CASE)
