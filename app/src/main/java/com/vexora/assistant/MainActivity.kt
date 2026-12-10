@@ -160,7 +160,7 @@ class MainActivity : FragmentActivity() {
                         AppScreen.VOICE -> VoiceScreen(
                             onClose = {
                                 screen = AppScreen.CHAT
-                                if (wakeWordEnabled && !recordingActive) startWakeWordService()
+                                if (wakeWordEnabled && !recordingActive && (application as VexoraApplication).pluginRegistry.isEnabled("phone.assistant_presence")) startWakeWordService()
                             },
                             onCommand = { command ->
                                 screen = AppScreen.CHAT
@@ -168,7 +168,7 @@ class MainActivity : FragmentActivity() {
                                 handleVoiceCommand(command)
                             },
                             onPresenceState = { mode ->
-                                if (floatingOrbEnabled && Settings.canDrawOverlays(this)) {
+                                if (floatingOrbEnabled && Settings.canDrawOverlays(this) && (application as VexoraApplication).pluginRegistry.isEnabled("phone.assistant_presence")) {
                                     startService(
                                         Intent(this, FloatingOrbService::class.java)
                                             .setAction(FloatingOrbService.ACTION_SET_STATE)
