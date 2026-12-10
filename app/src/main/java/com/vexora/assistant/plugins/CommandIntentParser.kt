@@ -37,15 +37,15 @@ sealed interface ParsedDeviceCommand {
 /** Deterministic parser for local device actions; AI tool calls use the same tool names. */
 object CommandIntentParser {
     fun parseSequence(raw: String): List<ParsedDeviceCommand>? {
-        val parts = raw.trim().split(Regex("(?i)\\s+(?:and then|then|phir|uske baad)\\s+"))
+        val parts = raw.trim().split(Regex("(?i)\\s+(?:and then|then|phir|uske baad|aur|and)\\s+"))
         if (parts.isEmpty()) return null
         return parts.map { parse(it) ?: return null }
     }
 
     fun parse(raw: String): ParsedDeviceCommand? {
         val input = raw.trim()
-        if (input.lowercase() in setOf("torch on", "turn torch on", "flashlight on", "torch chalao", "torch jalao", "torch on karo", "torch on kar do")) return ParsedDeviceCommand.TorchOn
-        if (input.lowercase() in setOf("torch off", "torch band", "torch band karo", "torch band kar do", "turn torch off", "flashlight off", "torch bujhao")) return ParsedDeviceCommand.TorchOff
+        if (input.lowercase() in setOf("torch on", "turn torch on", "flashlight on", "light on", "torch start", "torch chalao", "torch jalao", "torch on karo", "torch on kar do", "ٹارچ جلاؤ", "ٹارچ آن کرو")) return ParsedDeviceCommand.TorchOn
+        if (input.lowercase() in setOf("torch off", "turn torch off", "flashlight off", "light off", "torch stop", "torch band", "torch band karo", "torch band kar do", "torch bujhao", "ٹارچ بند", "ٹارچ بند کرو")) return ParsedDeviceCommand.TorchOff
         if (input.lowercase() in setOf("start recording", "recording shuru", "recording start", "record karo")) return ParsedDeviceCommand.RecorderStart
         if (input.lowercase() in setOf("stop recording", "recording band", "recording stop", "recording rok")) return ParsedDeviceCommand.RecorderStop
         if (input.lowercase() in setOf("recordings", "recording list", "list recordings", "meri recordings", "recordings dikhao")) return ParsedDeviceCommand.RecorderList
@@ -82,7 +82,7 @@ object CommandIntentParser {
         if (input.equals("screen scroll", true) || input.equals("scroll screen", true)) return ParsedDeviceCommand.ScreenScroll
         Regex("^(?:set mood|mood set|mujhe mood)\\s+(jarvis|calm|empathetic|playful|entertainment)$", RegexOption.IGNORE_CASE).find(input)?.let { return ParsedDeviceCommand.SetMood(it.groupValues[1]) }
         if (input.lowercase() in setOf("tell me a joke", "tell joke", "joke sunao", "mazaq sunao", "mazak sunao")) return ParsedDeviceCommand.TellJoke
-        if (input.lowercase() in setOf("suggest a song", "suggest song", "song suggest karo", "music suggest karo")) return ParsedDeviceCommand.SuggestSong
+        if (input.lowercase() in setOf("suggest a song", "suggest song", "song suggest karo", "music suggest karo", "play music", "music chalao", "gaana chalao", "گانا چلاؤ", "موسیقی چلاؤ")) return ParsedDeviceCommand.SuggestSong
         if (input.lowercase() in setOf("installed apps", "list apps", "apps dikhao", "meri apps dikhao", "show apps"))
             return ParsedDeviceCommand.ListApps
         return null
