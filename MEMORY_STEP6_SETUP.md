@@ -28,4 +28,4 @@ Apply `supabase/migrations/202612100002_memory_entries.sql` in Supabase Dashboar
 - Secret detection is a conservative local pattern filter, not a perfect classifier.
 - Date parsing supports a small set of common English/Roman Urdu phrases.
 - Sync is attempted after save/edit/delete, can be started with Sync now, and is also retried by a WorkManager periodic job when network connectivity is available (15-minute interval).
-- GitHub Actions source-check workflow added: `:app:testDebugUnitTest` and `:app:lintDebug` (compile included). The first run found a missing `Composable` import in Plugins Hub; that import is fixed. A clean rerun after the fix is still pending. APK was not built, installed, or launched.
+- GitHub Actions source-check workflow added: `:app:testDebugUnitTest` and `:app:lintDebug` (compile included). CI exposed two existing compile blockers while validating the integrated app: a missing `Composable` import in Plugins Hub and JVM setter-name clashes in MainActivity. Both were fixed; final rerun is pending. APK was not built, installed, or launched.
