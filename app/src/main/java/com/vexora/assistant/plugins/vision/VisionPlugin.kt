@@ -67,6 +67,20 @@ class VisionPlugin(context: Context) : VexoraPlugin {
                 preferScreen -> VisionFrameStore.latest("screen") ?: VisionFrameStore.latest()
                 else -> VisionFrameStore.latest()
             } ?: return@withContext PluginResult.Failure("NO_VISION_FRAME", "Abhi is source ka naya frame nahi mila. Live Media khol kar camera capture karein ya screen sharing start karein.")
+            val offlineMode = arguments["offline_mode"] == "true"
+            if (offlineMode && toolName in setOf("vision_to_picture", "vision_to_video")) {
+                return@withContext PluginResult.Failure("OFFLINE_ONLY", "Image/video generation ke liye internet aur cloud provider zaroori hai. Offline mode mein local OCR aur screen checks available hain.")
+            }
+            if (offlineMode && toolName in setOf("analyze_vision", "vision_to_voice")) {
+                val localText = extractText(frame.bytes)
+                val summary = if (localText.isBlank()) {
+                    "Offline Vision: frame mil gaya, lekin readable text nahi mila. Cloud scene understanding offline available nahi."
+                } else {
+                    "Offline Vision OCR (${frame.source}):\\n" + localText.take(3500) + "\\n\\nCloud scene understanding offline available nahi."
+                }
+                if (localText.isNotBlank()) memory.recordVisionObservation("Offline OCR: " + localText.take(700))
+                return@withContext PluginResult.Success(summary, mapOf("source" to frame.source, "ocr_text" to localText.take(3500), "mode" to "OFFLINE_FALLBACK"))
+            }
             try {
                 when (toolName) {
                     "read_screen_text" -> {
