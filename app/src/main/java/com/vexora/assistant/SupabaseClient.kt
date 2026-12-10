@@ -33,7 +33,7 @@ class SupabaseClient(private val context: Context) {
     fun currentSession(): AuthSession? = runCatching {
         val raw = secureStore.decrypt(prefs.getString("session_blob", null) ?: return null)
         val j = JSONObject(raw)
-        AuthSession(j.getString("access"), j.getString("refresh"), j.optString("email").ifBlank { null },
+        AuthSession(j.getString("access"), j.getString("refresh"), j.optString("email").takeIf { it.isNotBlank() },
             j.getString("user_id"), j.getLong("expires_at"))
     }.getOrNull()
 
@@ -119,7 +119,7 @@ class SupabaseClient(private val context: Context) {
                 result.optString("message").ifBlank { "Supabase session nahi mili. Email confirmation settings check karein." }
             })
         }
-        val session = AuthSession(access, refresh, user.optString("email").ifBlank { null }, id,
+        val session = AuthSession(access, refresh, user.optString("email").takeIf { it.isNotBlank() }, id,
             System.currentTimeMillis() / 1000 + result.optLong("expires_in", 3600))
         val saved = JSONObject().put("access", session.accessToken).put("refresh", session.refreshToken)
             .put("email", session.email ?: "").put("user_id", session.userId).put("expires_at", session.expiresAt)
