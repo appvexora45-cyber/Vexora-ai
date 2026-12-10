@@ -30,14 +30,17 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import com.vexora.assistant.core.theme.VexoraColors
+import com.vexora.assistant.core.theme.VexoraOrb
+import com.vexora.assistant.core.theme.VexoraTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Night = Color(0xFF070B13)
-private val Panel = Color(0xFF101A29)
-private val Cyan = Color(0xFF4DEBFF)
-private val Muted = Color(0xFF91A6B9)
+private val Night = VexoraColors.Background
+private val Panel = VexoraColors.Surface
+private val Cyan = VexoraColors.Cyan
+private val Muted = VexoraColors.TextSecondary
 
 class MainActivity : ComponentActivity() {
     private lateinit var backend: SupabaseClient
@@ -50,7 +53,7 @@ class MainActivity : ComponentActivity() {
         sessionState = backend.currentSession()
         handleCallback(intent)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Night, surface = Panel, onPrimary = Night, onBackground = Color.White, onSurface = Color.White)) {
+            VexoraTheme {
                 Surface(Modifier.fillMaxSize(), color = Night) {
                     val session = sessionState
                     if (session == null) {
@@ -111,7 +114,7 @@ private fun LoginScreen(message: String?, onLogin: (String, String, Boolean) -> 
     var visible by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF102238), Night, Night)))) {
         Column(Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Orb(112)
+            VexoraOrb(112.dp)
             Spacer(Modifier.height(22.dp))
             Text("V E X O R A", color = Cyan, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Text("YOUR PERSONAL AI SYSTEM", color = Muted, fontSize = 10.sp, letterSpacing = 3.sp)
@@ -155,7 +158,7 @@ private fun ChatScreen(
     var waiting by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Night)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Orb(44); Spacer(Modifier.width(12.dp))
+            VexoraOrb(44.dp); Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("VEXORA", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = 2.sp)
                 Text("ONLINE  •  $email", color = Muted, fontSize = 9.sp)
@@ -194,9 +197,3 @@ private fun ChatScreen(
     }
 }
 
-@Composable
-private fun Orb(size: Int) {
-    Box(Modifier.size(size.dp).background(Brush.radialGradient(listOf(Color(0xFF8BFAFF), Color(0xFF1689B8), Color(0xFF10253D))), CircleShape).border(1.dp, Cyan.copy(alpha = 0.8f), CircleShape), contentAlignment = Alignment.Center) {
-        Box(Modifier.size((size * 0.48f).dp).background(Color(0xFF06131F), CircleShape).border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape))
-    }
-}

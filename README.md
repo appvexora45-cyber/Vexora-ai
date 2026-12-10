@@ -1,23 +1,26 @@
-# VEXORA — Native Android AI Assistant
+# VEXORA — Kotlin Android Personal AI Assistant
 
-Kotlin + Jetpack Compose. Minimum Android version: Android 8.0 (API 26).
+Android 8.0+ (API 26), Kotlin and Jetpack Compose.
 
-## Development rules
-- Work directly on the `main` branch.
-- Complete the full application source before creating an APK.
-- Do not run GitHub Actions or build an APK during the coding phase.
-- Keep Gemini credentials on the Supabase server; never embed secret API keys in the Android app.
+## Source layout
+- `app/src/main/java/com/vexora/assistant`: application entry point and app UI.
+- `core/theme`: one central palette, typography, spacing, theme and reusable UI components.
+- `core/navigation`: app destination definitions.
+- `core/network`: network contract; implementation is added when backend work is expanded.
+- `core/database`: local storage contract; implementation is added with the memory/data step.
+- `core/plugin`: stable plugin interface and registry.
+- `plugins/<feature>`: isolated feature packages and documentation.
+- `supabase/functions`: Supabase Edge Functions source.
+- `supabase/migrations`: versioned SQL migrations.
+- `assets/branding`: original VEXORA SVG logo.
 
-## Step 1 scope
-- Futuristic dark assistant interface and sign-in/sign-up.
-- Supabase email/password authentication and Google/GitHub OAuth handoff.
-- Gemini chat through the existing Supabase Edge Function.
-- Voice, memory, background assistant, vision, offline mode and plugin systems are planned for later steps.
+## Brand tokens
+- Background: `#050B14`
+- Cyan: `#00E5FF`
+- Blue: `#2979FF`
 
-## Supabase setup
-The app currently uses the Supabase project and Edge Function already configured in `SupabaseConfig.kt`.
-Add `vexora://auth/callback` to Supabase Authentication → URL Configuration → Additional Redirect URLs.
-Enable Google and GitHub providers in Supabase only if you want those sign-in methods.
+## APK workflow
+The workflow is stored at `.github/workflows/android-apk.yml`. It is manual-only (`workflow_dispatch`); pushing code does not start a build. Do not run it until the complete application source is ready.
 
-## Build policy
-No APK or GitHub Actions build is run during the seven-step source-code phase. Build and test only after the complete source is ready.
+## Security
+Gemini secret keys must stay in Supabase project secrets, never inside the Android APK or repository.

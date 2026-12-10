@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">VEXORA glowing V orb</title>
+  <defs>
+    <radialGradient id="orb" cx="35%" cy="25%" r="80%">
+      <stop offset="0" stop-color="#163D58"/>
+      <stop offset="1" stop-color="#050B14"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="14" y1="15" x2="112" y2="113" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#00E5FF"/><stop offset="1" stop-color="#2979FF"/>
+    </linearGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <circle cx="64" cy="64" r="53" fill="url(#orb)" stroke="url(#ring)" stroke-width="5" filter="url(#glow)"/>
+  <circle cx="64" cy="64" r="43" fill="none" stroke="#2979FF" stroke-opacity=".45" stroke-width="1.5"/>
+  <path d="M37 38 57 87Q64 103 71 87L91 38" fill="none" stroke="#00E5FF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+</svg>
