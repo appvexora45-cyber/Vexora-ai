@@ -39,7 +39,7 @@ class PhoneCallPlugin(context: Context) : VexoraPlugin {
     fun call(number: String): PluginResult {
         val value = validNumber(number) ?: return PluginResult.Failure("INVALID_NUMBER", "Phone number durust likhein.")
         val allowed = ContextCompat.checkSelfPermission(app, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
-        val intent = if (allowed) Intent(Intent.ACTION_CALL, Uri.fromParts("tel", value, null)) else Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", value, null))
+        val intent = if (PhoneCallPermissionPolicy.mode(allowed) == PhoneCallMode.DIRECT_CALL) Intent(Intent.ACTION_CALL, Uri.fromParts("tel", value, null)) else Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", value, null))
         return launch(intent, if (allowed) "Call request phone app ko de di." else "CALL_PHONE permission nahi hai; safe Dialer fallback khol diya.")
     }
     fun callContact(name: String): PluginResult {
