@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,6 +34,7 @@ fun ChatScreen(
     onMemory:()->Unit,
     onSend:(String)->Unit,
     onNewChat:()->Unit,
+    onStopAutomation:()->Unit={},
     recordingActive:Boolean=false,
     connectivityMode:String="ONLINE"
 ) {
@@ -74,6 +76,7 @@ fun ChatScreen(
             IconButton(onClick=onPlugins){Icon(Icons.Default.Add,"Tools",tint=VexoraColors.Cyan)}
             OutlinedTextField(input,{input=it},Modifier.weight(1f),placeholder={Text("Message VEXORA…")},shape=RoundedCornerShape(28.dp),maxLines=4,enabled=!busy)
             IconButton(onClick=onVoice){Icon(Icons.Default.Mic,"Voice mode",tint=VexoraColors.Cyan)}
+            if(busy) IconButton(onClick=onStopAutomation){Icon(Icons.Default.Stop,"Stop automation",tint=VexoraColors.Error)}
             IconButton(enabled=input.isNotBlank()&&!busy,onClick={val text=input.trim();input="";onSend(text)}){Icon(Icons.Default.Send,"Send",tint=VexoraColors.Cyan)}
         }
     }
