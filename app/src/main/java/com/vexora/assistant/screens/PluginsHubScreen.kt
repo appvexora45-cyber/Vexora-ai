@@ -1,46 +1,146 @@
 package com.vexora.assistant.screens
 
+import android.content.Context
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vexora.assistant.core.plugin.*
 import com.vexora.assistant.core.theme.*
+import com.vexora.assistant.plugins.hub.PluginHubController
+import kotlinx.coroutines.launch
 
-private data class PluginCardInfo(val name:String,val detail:String,val examples:String)
-private val devicePlugins=listOf(
- PluginCardInfo("Torch","Phone flash control through Android CameraManager.","“torch on”, “torch band karo”"),
- PluginCardInfo("Reminder","Confirmed reminders, notifications, restart recovery, edit and delete.","“10 minute baad paani yaad dilana”, “reminders list”"),
- PluginCardInfo("Recorder","Visible foreground audio recording with REC status, play, rename, delete and share.","“recording shuru karo”, “recording band karo”, “recordings list”"),
- PluginCardInfo("Memory","Offline-first Room memory with timestamps, explicit remember, safe filtering, cloud sync and recall.","“yaad rakho ke mujhe chai pasand hai”, “maine kal kya kaha tha?”"),
- PluginCardInfo("Security","Android BiometricPrompt and device PIN fallback for sensitive actions. Voice identity is not active yet.","“fingerprint check” — Settings mein test karein.")
-)
-private val plannedPlugins=listOf("Live Vision","App Bridge","Screen Operator","Specialist Agents")
 @Composable
-fun PluginsHubScreen(onBack:()->Unit) {
- ScreenFrame {
-  ScreenHeader("Plugins Hub","Independent VEXORA device plugins",onBack)
-  Text("Device commands chat aur voice dono se chal sakte hain. Basic commands offline process hote hain; mushkil jumlon ke liye Gemini function calling use hoti hai.",color=VexoraColors.TextSecondary,style=MaterialTheme.typography.bodyMedium)
-  Spacer(Modifier.height(16.dp))
-  devicePlugins.forEach { plugin ->
-   SectionCard(Modifier.padding(bottom=10.dp)) {
-    Text(plugin.name,color=VexoraColors.Cyan,style=MaterialTheme.typography.titleMedium)
-    Spacer(Modifier.height(5.dp))
-    Text(plugin.detail,color=VexoraColors.TextPrimary,style=MaterialTheme.typography.bodyMedium)
-    Spacer(Modifier.height(7.dp))
-    Text("Try: "+plugin.examples,color=VexoraColors.TextSecondary,fontSize=12.sp)
-   }
-  }
-  Spacer(Modifier.height(8.dp))
-  Text("NEXT PLUGINS",color=VexoraColors.Cyan,letterSpacing=1.sp)
-  plannedPlugins.forEach { name ->
-   SectionCard(Modifier.padding(top=8.dp)) {
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-     Text(name,color=VexoraColors.TextPrimary,style=MaterialTheme.typography.titleSmall)
-     Text("Planned",color=VexoraColors.TextSecondary,fontSize=11.sp)
+fun PluginsHubScreen(
+    registry: PluginRegistry,
+    appContext: Context,
+    onBack: () -> Unit
+) {
+    val controller = remember(registry) { PluginHubController(registry) }
+    val scope = rememberCoroutineScope()
+    var refresh by remember { mutableIntStateOf(0) }
+    var busyPlugin by remember { mutableStateOf<String?>(null) }
+    var feedback by remember { mutableStateOf<String?>(null) }
+    val plugins = remember(registry, refresh) { registry.all() }
+
+    ScreenFrame {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            ScreenHeader("Plugins Hub", "Registered VEXORA plugins", onBack)
+            Text(
+                "Yahan woh plugins dikhte hain jo app startup par PluginRegistry mein register hue hain.",
+                color = VexoraColors.TextSecondary,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            if (feedback != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(feedback.orEmpty(), color = VexoraColors.Cyan, style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.height(14.dp))
+            if (plugins.isEmpty()) {
+                SectionCard {
+                    Text("Abhi koi plugin register nahi hai.", color = VexoraColors.TextPrimary)
+                }
+            }
+            plugins.forEach { plugin ->
+                val enabled = controller.isEnabled(plugin.id)
+                SectionCard(Modifier.padding(bottom = 12.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(plugin.name, color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                            Text("${plugin.icon}  •  ${plugin.category.name}", color = VexoraColors.TextSecondary, fontSize = 11.sp)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(if (enabled) "Enabled" else "Disabled", color = if (enabled) VexoraColors.Cyan else VexoraColors.TextSecondary, fontSize = 11.sp)
+                            Switch(
+                                checked = enabled,
+                                enabled = busyPlugin != plugin.id,
+                                onCheckedChange = { checked ->
+                                    busyPlugin = plugin.id
+                                    scope.launch {
+                                        val changed = controller.setEnabled(plugin.id, checked)
+                                        feedback = if (changed) "${plugin.name}: ${if (checked) "enabled" else "disabled"}" else "${plugin.name}: state change failed"
+                                        busyPlugin = null
+                                        refresh++
+                                    }
+                                }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("ID: ${plugin.id}", color = VexoraColors.TextSecondary, fontSize = 11.sp)
+                    Text(plugin.description, color = VexoraColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(10.dp))
+                    Text("PERMISSIONS", color = VexoraColors.Cyan, fontSize = 11.sp, letterSpacing = 1.sp)
+                    if (plugin.permissions.isEmpty()) {
+                        Text("No declared permissions", color = VexoraColors.TextSecondary, fontSize = 12.sp)
+                    } else plugin.permissions.forEach { permission ->
+                        Text(
+                            "• ${permission.name}${if (permission.required) " (required)" else " (optional)"} — ${permission.rationale}",
+                            color = VexoraColors.TextSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text("TOOLS", color = VexoraColors.Cyan, fontSize = 11.sp, letterSpacing = 1.sp)
+                    if (plugin.tools.isEmpty()) {
+                        Text("No tools registered", color = VexoraColors.TextSecondary, fontSize = 12.sp)
+                    } else plugin.tools.forEach { tool ->
+                        Column(Modifier.fillMaxWidth().padding(top = 7.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(tool.name, color = VexoraColors.TextPrimary, style = MaterialTheme.typography.titleSmall)
+                                    Text(tool.description, color = VexoraColors.TextSecondary, fontSize = 12.sp)
+                                    Text("Risk: ${tool.riskLevel.name}", color = VexoraColors.TextSecondary, fontSize = 10.sp)
+                                }
+                                SmallAction(
+                                    text = if (busyPlugin == plugin.id) "Running…" else "Run safe test",
+                                    onClick = {
+                                        if (tool.riskLevel != PluginRiskLevel.LOW) {
+                                            feedback = " ${tool.name}: high-risk action ko chat/security flow se chalayein."
+                                        } else {
+                                            busyPlugin = plugin.id
+                                            scope.launch {
+                                                val result = controller.executeTool(
+                                                    plugin.id,
+                                                    tool.name,
+                                                    emptyMap(),
+                                                    PluginExecutionContext(appContext.applicationContext)
+                                                )
+                                                feedback = when (result) {
+                                                    is PluginResult.Success -> result.message
+                                                    is PluginResult.PermissionRequired -> result.message
+                                                    is PluginResult.Failure -> result.message
+                                                }
+                                                busyPlugin = null
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                            if (tool.inputs.isNotEmpty()) {
+                                Text(
+                                    "Inputs: " + tool.inputs.joinToString { "${it.name}${if (it.required) "*" else ""} (${it.type})" },
+                                    color = VexoraColors.TextSecondary,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
-   }
-  }
- }
 }
