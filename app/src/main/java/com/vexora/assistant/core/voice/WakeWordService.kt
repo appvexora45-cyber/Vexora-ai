@@ -16,7 +16,6 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.core.app.NotificationCompat
 import com.vexora.assistant.MainActivity
-import com.vexora.assistant.R
 import java.util.Locale
 
 /**
@@ -125,7 +124,7 @@ class WakeWordService : Service(), RecognitionListener {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("VEXORA is listening")
             .setContentText("Wake word active — “Hello VEXORA” bolo")
             .setContentIntent(open)
