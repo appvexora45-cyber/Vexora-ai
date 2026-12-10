@@ -139,6 +139,16 @@ class LiveMediaActivity : FragmentActivity() {
         }
         root.addView(stopShareButton)
 
+        val pauseVisionButton = Button(this)
+        pauseVisionButton.text = if (VisionFrameStore.isPaused()) "Resume Vision Analysis" else "Pause Vision Analysis"
+        pauseVisionButton.setOnClickListener {
+            val paused = !VisionFrameStore.isPaused()
+            VisionFrameStore.setPaused(paused)
+            pauseVisionButton.text = if (paused) "Resume Vision Analysis" else "Pause Vision Analysis"
+            status.text = if (paused) "Vision paused. New frames are masked and cleared." else "Vision resumed. Capture a new frame or continue screen sharing."
+        }
+        root.addView(pauseVisionButton)
+
         val closeButton = Button(this)
         closeButton.text = "Close"
         closeButton.setOnClickListener { finish() }
@@ -191,7 +201,7 @@ class LiveMediaActivity : FragmentActivity() {
                     val frameBytes = outputFile.readBytes()
                     lifecycleScope.launch {
                         val sent = runCatching { GeminiLiveFrameBridge.sendJpegFrame(frameBytes) }.getOrDefault(false)
-                        status.text = if (sent) "Camera frame sent to active Gemini Live session." else "Frame saved locally. Start Gemini Live Voice first to share it."
+                        status.text = if (sent) "Camera frame sent to Gemini Live and cached for Live Vision." else "Frame cached for Live Vision. Start Gemini Live Voice to stream it live."
                     }
                 }
 
