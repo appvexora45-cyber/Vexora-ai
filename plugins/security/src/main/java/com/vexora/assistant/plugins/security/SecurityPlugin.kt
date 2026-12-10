@@ -98,7 +98,7 @@ class SecurityPlugin(context: Context) : VexoraPlugin {
                     BiometricManager.Authenticators.DEVICE_CREDENTIAL
             ) == BiometricManager.BIOMETRIC_SUCCESS
         } else {
-            manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
+            manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
                 BiometricManager.BIOMETRIC_SUCCESS ||
                 (app.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceSecure
         }
@@ -133,7 +133,7 @@ class SecurityPlugin(context: Context) : VexoraPlugin {
         }
 
         val biometricReady = manager.canAuthenticate(
-            BiometricManager.Authenticators.BIOMETRIC_WEAK
+            BiometricManager.Authenticators.BIOMETRIC_STRONG
         ) == BiometricManager.BIOMETRIC_SUCCESS
         if (!biometricReady) {
             launchDeviceCredential(activity, onResult)
@@ -161,6 +161,7 @@ class SecurityPlugin(context: Context) : VexoraPlugin {
         val info = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
             .setSubtitle(subtitle)
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
             .setNegativeButtonText("Use phone PIN")
             .build()
         prompt.authenticate(info)
