@@ -49,6 +49,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var auth: SupabaseClient
     private val chats = mutableStateListOf<ChatSummary>()
     private val messages = mutableStateListOf<StoredMessage>()
+    private val localCommandMessages = mutableMapOf<String, MutableList<StoredMessage>>()
     private var session by mutableStateOf<AuthSession?>(null)
     private var screen by mutableStateOf(AppScreen.SPLASH)
     private var pendingWidgetVoice = false
@@ -414,6 +415,7 @@ class MainActivity : FragmentActivity() {
             chats.clear()
             memoryEntries.clear()
             messages.clear()
+            localCommandMessages.clear()
             selectedChatId = null
             authError = null
             chatError = null
@@ -430,6 +432,12 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun replaceMessagesWithLocal(chatId: String, remoteMessages: List<StoredMessage>) {
+        val localMessages = localCommandMessages[chatId].orEmpty()
+        messages.clear()
+        messages.addAll((remoteMessages + localMessages).distinctBy { it.id }.sortedBy { it.createdAt })
+    }
+
     private fun openChat(id: String) {
         selectedChatId = id
         chatError = null
@@ -438,7 +446,7 @@ class MainActivity : FragmentActivity() {
                 val loaded = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), id)
                 }
-                messages.clear(); messages.addAll(loaded)
+                replaceMessagesWithLocal(id, loaded)
                 screen = AppScreen.CHAT
             } catch (e: Exception) { chatError = e.message; screen = AppScreen.CHAT }
         }
@@ -462,6 +470,7 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) { chatRepository.deleteChat(auth.validSession(), id) }
+                localCommandMessages.remove(id)
                 if (selectedChatId == id) { selectedChatId = null; messages.clear() }
                 loadChats()
             } catch (e: Exception) { chatError = e.message }
@@ -534,7 +543,7 @@ class MainActivity : FragmentActivity() {
                 val refreshed = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), chatId)
                 }
-                messages.clear(); messages.addAll(refreshed)
+                replaceMessagesWithLocal(chatId, refreshed)
                 dualTts.speak(result.reply)
                 loadChats()
             } catch (e: Exception) {
@@ -746,15 +755,21 @@ class MainActivity : FragmentActivity() {
         if (localCommand != null) {
             val localNow = java.time.Instant.now().toString()
             val localChat = selectedChatId ?: "local-device"
-            messages.add(StoredMessage("local-user-$localNow", localChat, "user", text, localNow))
-            messages.add(StoredMessage("local-assistant-$localNow", localChat, "assistant", localCommand.reply, localNow))
+            val localPair = listOf(
+                StoredMessage("local-user-$localNow", localChat, "user", text, localNow),
+                StoredMessage("local-assistant-$localNow", localChat, "assistant", localCommand.reply, localNow)
+            )
+            messages.addAll(localPair)
+            localCommandMessages.getOrPut(localChat) { mutableListOf() }.addAll(localPair)
             if (text.contains("mood", true) || text.contains("mujhe mood", true)) {
                 val persona = (application as VexoraApplication).pluginRegistry.find("assistant.persona") as? com.vexora.assistant.plugins.persona.PersonaPlugin
                 persona?.let { commandMemoryBrain.recordMood(it.currentMoodName()) }
             }
             if (startsRecording) recordingActive = true
             if (stopsRecording) { recordingActive = false; if (wakeWordEnabled) startWakeWordService() }
-            if ((application as VexoraApplication).connectivityMonitor.mode.value == com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK) {
+            return
+        }
+        if ((application as VexoraApplication).connectivityMonitor.mode.value == com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK) {
             chatBusy = true
             chatError = null
             lifecycleScope.launch {
@@ -779,7 +794,6 @@ class MainActivity : FragmentActivity() {
                 } finally { chatBusy = false }
             }
             return
-        }
         }
         chatBusy = true
         chatError = null
@@ -839,8 +853,7 @@ class MainActivity : FragmentActivity() {
                 val refreshed = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), chatId)
                 }
-                messages.clear()
-                messages.addAll(refreshed)
+                replaceMessagesWithLocal(chatId, refreshed)
                 refreshed.lastOrNull { it.role == "assistant" }?.content?.let(dualTts::speak)
                 chatError = null
                 loadChats()
@@ -851,8 +864,7 @@ class MainActivity : FragmentActivity() {
                         val refreshed = withContext(Dispatchers.IO) {
                             chatRepository.listMessages(auth.validSession(), id)
                         }
-                        messages.clear()
-                        messages.addAll(refreshed)
+                        replaceMessagesWithLocal(id, refreshed)
                     } catch (_: Exception) { /* Keep the original readable error. */ }
                 }
             } finally {
@@ -893,8 +905,7 @@ class MainActivity : FragmentActivity() {
                 val refreshed = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), chatId)
                 }
-                messages.clear()
-                messages.addAll(refreshed)
+                replaceMessagesWithLocal(chatId, refreshed)
                 dualTts.speak(reply)
                 loadChats()
             } catch (error: Exception) {
