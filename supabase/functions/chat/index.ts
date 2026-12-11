@@ -67,7 +67,7 @@ const handleRequest = async (req: Request): Promise<Response> => {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const apiKey = req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY") ?? "";
   if (!token) return failure("AUTH_REQUIRED", "Sign in to VEXORA first.", 401);
-  if (!supabaseUrl || !apiKey) { console.error("chat.config_missing", { hasSupabaseUrl: !!supabaseUrl, hasApiKey: !!apiKey }); return failure("SERVER_CONFIG_MISSING", "VEXORA server configuration is incomplete.", 503); }
+  if (!supabaseUrl || !apiKey) { console.error("chat.config_missing", { hasSupabaseUrl: !!supabaseUrl, hasApiKey: !!apiKey }); return failure("SERVER_CONFIG_MISSING", "VEXORA server configuration is incomplete. Please retry after server configuration is restored.", 503, true); }
 
   let userResponse: Response;
   try {

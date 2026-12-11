@@ -58,6 +58,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var auth: SupabaseClient
     private val chats = mutableStateListOf<ChatSummary>()
     private val messages = mutableStateListOf<StoredMessage>()
+    private val localCommandMessages = mutableMapOf<String, MutableList<StoredMessage>>()
     private var session by mutableStateOf<AuthSession?>(null)
     private var screen by mutableStateOf(AppScreen.SPLASH)
     private var pendingWidgetVoice = false
@@ -835,6 +836,7 @@ class MainActivity : FragmentActivity() {
             chats.clear()
             memoryEntries.clear()
             messages.clear()
+            localCommandMessages.clear()
             selectedChatId = null
             authError = null
             chatError = null
@@ -851,6 +853,12 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun replaceMessagesWithLocal(chatId: String, remoteMessages: List<StoredMessage>) {
+        val localMessages = localCommandMessages[chatId].orEmpty()
+        messages.clear()
+        messages.addAll((remoteMessages + localMessages).distinctBy { it.id }.sortedBy { it.createdAt })
+    }
+
     private fun openChat(id: String) {
         selectedChatId = id
         chatError = null
@@ -859,7 +867,7 @@ class MainActivity : FragmentActivity() {
                 val loaded = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), id)
                 }
-                messages.clear(); messages.addAll(loaded)
+                replaceMessagesWithLocal(id, loaded)
                 screen = AppScreen.CHAT
             } catch (e: Exception) { chatError = e.message; screen = AppScreen.CHAT }
         }
@@ -883,6 +891,7 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) { chatRepository.deleteChat(auth.validSession(), id) }
+                localCommandMessages.remove(id)
                 if (selectedChatId == id) { selectedChatId = null; messages.clear() }
                 loadChats()
             } catch (e: Exception) { chatError = e.message }
@@ -998,7 +1007,7 @@ class MainActivity : FragmentActivity() {
                 val refreshed = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), chatId)
                 }
-                messages.clear(); messages.addAll(refreshed)
+                replaceMessagesWithLocal(chatId, refreshed)
                 syncContinuitySession(chatId, refreshed)
                 dualTts.speak(result.reply)
                 loadChats()
@@ -1386,8 +1395,7 @@ class MainActivity : FragmentActivity() {
                         val refreshed = withContext(Dispatchers.IO) {
                             chatRepository.listMessages(auth.validSession(), id)
                         }
-                        messages.clear()
-                        messages.addAll(refreshed)
+                        replaceMessagesWithLocal(id, refreshed)
                     } catch (_: Exception) { /* Keep the original readable error. */ }
                 }
             } finally {

@@ -113,10 +113,35 @@ export async function syncStore(store, adapter, since = 0) {
   if (!adapter || typeof adapter.pushChanges !== "function" || typeof adapter.pullChanges !== "function") {
     throw new TypeError("A valid authenticated sync adapter is required.");
   }
+  // Bind this synchronization to the account that started it. A sign-out or
+  // account switch during any asynchronous operation must abort before local
+  // records can be persisted under the next owner.
+  const ownerAtStart = store.ownerId;
+  const assertOwnerUnchanged = () => {
+    if (store.ownerId !== ownerAtStart) {
+      throw new Error("Memory owner changed during sync. Sign in again and retry.");
+    }
+  };
+
   const local = await store.list();
+  assertOwnerUnchanged();
   const remote = await adapter.pullChanges(since);
+  assertOwnerUnchanged();
   const merged = mergeRecords(local, remote);
-  await adapter.pushChanges(merged.filter(item => !item.synced));
-  for (const record of merged) await store.put({ ...record, synced: true });
-  return merged;
+  const pending = merged.filter(item => !item.synced);
+
+  if (pending.length > 0) {
+    const accepted = await adapter.pushChanges(pending);
+    assertOwnerUnchanged();
+    if (accepted === false) throw new Error("Remote memory sync was not accepted; local records remain unsynced.");
+  }
+
+  const persisted = [];
+  for (const record of merged) {
+    assertOwnerUnchanged();
+    const saved = await store.put({ ...record, synced: true });
+    if (!saved) throw new Error("Local memory sync state could not be saved; retry synchronization.");
+    persisted.push({ ...record, synced: true });
+  }
+  return persisted;
 }
