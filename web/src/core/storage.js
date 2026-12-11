@@ -113,6 +113,11 @@ export async function syncStore(store, adapter, since = 0) {
   assertOwnerUnchanged();
   const remote = await adapter.pullChanges(since);
   assertOwnerUnchanged();
+  if (ownerAtStart !== undefined && remote.some(record =>
+    record?.ownerId !== undefined && record.ownerId !== ownerAtStart
+  )) {
+    throw new Error("Remote memory belongs to a different account. Sync was stopped to protect privacy.");
+  }
   const merged = mergeRecords(local, remote);
   const pending = merged.filter(item => !item.synced);
 
