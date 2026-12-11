@@ -51,7 +51,7 @@ fun SidebarScreen(
         HorizontalDivider(Modifier.padding(vertical=12.dp),color=VexoraColors.Outline)
         TextButton(onClick=onPlugins){Text("◇  Plugins Hub",color=VexoraColors.TextPrimary)}
         TextButton(onClick=onMemory){Text("◷  Memory",color=VexoraColors.TextPrimary)}
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(24.dp))
         SectionCard {
             Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.AccountCircle,null,tint=VexoraColors.Cyan,modifier=Modifier.size(34.dp));Column(Modifier.weight(1f).padding(start=10.dp)){Text("VEXORA Account",color=VexoraColors.TextPrimary);Text("Supabase signed-in user",color=VexoraColors.TextSecondary,fontSize=11.sp)};IconButton(onClick=onSettings){Icon(Icons.Default.Settings,null,tint=VexoraColors.TextSecondary)}}
         }
