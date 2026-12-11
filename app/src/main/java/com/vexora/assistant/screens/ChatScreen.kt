@@ -68,7 +68,9 @@ fun ChatScreen(
     BoxWithConstraints(Modifier.fillMaxSize().background(VexoraColors.Background)) {
         Column(
             Modifier.widthIn(max = minOf(maxWidth, 920.dp)).fillMaxSize()
-                .align(Alignment.TopCenter).padding(horizontal = 16.dp)
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                .padding(horizontal = 16.dp)
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
