@@ -954,7 +954,7 @@ class MainActivity : FragmentActivity() {
                 }
                 val geminiReply = withContext(Dispatchers.IO) {
                     val active = auth.validSession()
-                    val relevant = memoryPlugin.relevantContext(active, text) + commandMemoryBrain.recentContext(5, text)
+                    val relevant = memoryPlugin.relevantContext(active, text) + commandMemoryBrain.recentContext(text, 5)
                     auth.askGemini(active, history.map { it.role to it.content }, relevant)
                 }
                 if (geminiReply.startsWith("__VEXORA_FUNCTION__")) {
