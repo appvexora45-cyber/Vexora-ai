@@ -8,7 +8,7 @@ Audit baseline: Step 14 commit `9f656613f2a0c5d9a5cba11bb69ec06c1b669990` plus S
 | 2. Plugin API, registry, hub | `VexoraPlugin.kt`, `PluginRegistry.kt`, Plugins Hub screen/controller | Implemented; plugin registry and hub tests exist | Permission state/toggle behavior across installed OEMs |
 | 3. Torch | `plugins/torch` | Implemented; included in Android CI | Physical flash availability/torch conflicts |
 | 4. Reminder/alarm | `plugins/reminder` receivers and boot restore | Implemented in source | Exact alarm permission, reboot and OEM battery restrictions |
-| 5. Voice recorder | `RecorderPlugin.kt`, `RecorderService.kt` | Implemented in source | Mic privacy indicator, interruptions, storage and playback on devices |
+| 5. Voice recorder | `RecorderVexoraPlugin`, registered as `phone.recorder`; `RecorderPlugin.kt`, `RecorderService.kt` | Start/pause/resume/stop/list/play/rename/share/delete tools are registered and parser tests cover pause/resume | Mic privacy indicator, interruptions, storage and playback on devices |
 | 6. Persistent memory | Room memory database/repository, DataStore/local store, sync worker | Implemented in source; memory tests exist | Migration/reboot/offline conflict tests on real install |
 | 7. Biometric/PIN security | Security plugin and remote-action approval adapter | Implemented in source; contract tests exist | Hardware biometric, lockout and PIN fallback on target devices |
 | 8. Call/SMS/app/settings actions | phone_call, sms, app_launcher and device-actions modules | Implemented in source; policy tests exist | SIM/default-app/permission behavior and user-confirmed action testing |
