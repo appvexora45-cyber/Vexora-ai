@@ -284,17 +284,33 @@ async function syncContinuitySession() {
 async function handleMessage(raw) {
   const command = parseCommand(raw);
   let reply = "";
-  if (command.type === "chat" && assistantClient && authClient) {
-    const session = await authClient.getSession();
-    if (session) {
+  let cloudUnavailable = false;
+  if (command.type === "chat") {
+    const session = await authClient?.getSession();
+    if (session && assistantClient) {
       try {
         const history = await memory.messages(30);
         const result = await assistantClient.sendMessage({ message: raw, history, mood: persona.mood });
         reply = result.reply;
       } catch (error) {
+        cloudUnavailable = true;
         toast("Cloud AI unavailable: " + error.message);
       }
+    } else {
+      cloudUnavailable = true;
     }
+  }
+  if (!reply && command.type === "chat" && cloudUnavailable) {
+    const terms = raw.toLocaleLowerCase().match(/[a-z0-9\\u0600-\\u06ff]{3,}/g) ?? [];
+    const history = await memory.messages(60);
+    const related = history.filter(item =>
+      item.role === "user" && item.content !== raw &&
+      terms.some(term => item.content.toLocaleLowerCase().includes(term))
+    ).slice(-3);
+    reply = related.length
+      ? "Cloud AI abhi offline hai. Local chat history mein yeh milta-julta context mila:\\n" +
+        related.map(item => "• " + item.content).join("\\n")
+      : "Main abhi offline mode mein hoon. Aapka message is device par save ho gaya hai. Cloud AI internet wapas aane par dobara available hoga.";
   }
   if (!reply) reply = dispatchCommand(command, persona);
   if (!reply) return;
