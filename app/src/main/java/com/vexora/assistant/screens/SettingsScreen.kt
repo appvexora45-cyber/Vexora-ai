@@ -31,7 +31,8 @@ fun SettingsScreen(
     voiceOutputMuted: Boolean,
     onVoiceOutputEnabledChange: (Boolean) -> Unit,
     onVoiceOutputMutedChange: (Boolean) -> Unit,
-    onVoiceOutputStop: () -> Unit
+    onVoiceOutputStop: () -> Unit,
+    onContinuity: () -> Unit
 ) {
     val context = LocalContext.current
     val security = remember { SecurityPlugin(context) }
@@ -127,6 +128,16 @@ fun SettingsScreen(
                 TextButton(onClick = {
                     runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                 }) { Text("OPEN ACCESSIBILITY SETTINGS", color = VexoraColors.Cyan) }
+            }
+        }
+
+        SectionCard(Modifier.padding(bottom = 10.dp)) {
+            Column {
+                Text("CROSS-DEVICE CONTINUITY", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text("Phone, iPhone aur laptop ke darmiyan pairing, notes, links, media references aur remote-action approvals.", color = VexoraColors.TextSecondary, fontSize = 11.sp)
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = onContinuity, modifier = Modifier.fillMaxWidth()) { Text("OPEN DEVICE DROP & SYNC") }
             }
         }
 
