@@ -315,6 +315,7 @@ class MainActivity : FragmentActivity() {
                     authError = null
                     screen = if (pendingWidgetVoice) { pendingWidgetVoice = false; AppScreen.VOICE } else AppScreen.CHAT
                     loadChats()
+                    restoreContinuitySession()
                 } catch (e: Exception) {
                     authError = e.message ?: "Google/GitHub login mukammal nahi hua."
                     screen = AppScreen.LOGIN
@@ -330,6 +331,7 @@ class MainActivity : FragmentActivity() {
                 session = withContext(Dispatchers.IO) { auth.validSession() }
                 screen = if (pendingWidgetVoice) { pendingWidgetVoice = false; AppScreen.VOICE } else AppScreen.CHAT
                 loadChats()
+                restoreContinuitySession()
                 dispatchPendingWakeCommand()
             } catch (_: Exception) {
                 withContext(Dispatchers.IO) { auth.signOut() }
@@ -423,6 +425,48 @@ class MainActivity : FragmentActivity() {
             else {
                 pendingOrbPermission = false
                 floatingOrbEnabled = false
+            }
+        }
+    }
+
+    private fun restoreContinuitySession() {
+        if (session == null) return
+        lifecycleScope.launch {
+            try {
+                val active = withContext(Dispatchers.IO) { auth.validSession() }
+                val snapshot = withContext(Dispatchers.IO) { continuityRepository.latestSessionState(active) } ?: return@launch
+                val remoteChatId = snapshot.optString("active_chat_id").takeIf { it.isNotBlank() && it != "null" }
+                if (remoteChatId != null) {
+                    val existing = withContext(Dispatchers.IO) { chatRepository.listChats(active) }
+                    if (existing.any { it.id == remoteChatId }) {
+                        openChat(remoteChatId)
+                        return@launch
+                    }
+                }
+                val version = snapshot.optLong("version", 0L)
+                val prefs = getSharedPreferences("vexora_continuity", MODE_PRIVATE)
+                if (version <= prefs.getLong("last_imported_session_version", 0L)) return@launch
+                val remoteMessages = snapshot.optJSONArray("messages") ?: JSONArray()
+                if (remoteMessages.length() == 0) return@launch
+                val importedChat = withContext(Dispatchers.IO) {
+                    val chat = chatRepository.createChat(active, "Continued from another device")
+                    for (index in 0 until remoteMessages.length()) {
+                        val item = remoteMessages.optJSONObject(index) ?: continue
+                        val role = item.optString("role")
+                        val content = item.optString("content")
+                        if (role in setOf("user", "assistant") && content.isNotBlank() && content.length <= 12_000) {
+                            chatRepository.addMessage(active, chat.id, role, content)
+                        }
+                    }
+                    chat to chatRepository.listMessages(active, chat.id)
+                }
+                selectedChatId = importedChat.first.id
+                messages.clear()
+                messages.addAll(importedChat.second)
+                prefs.edit().putLong("last_imported_session_version", version).apply()
+                continuityStatus = "Continued a session from another VEXORA device."
+            } catch (error: Exception) {
+                continuityStatus = "Shared session restore pending: " + (error.message ?: "network unavailable")
             }
         }
     }
