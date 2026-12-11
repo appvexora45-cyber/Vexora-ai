@@ -124,3 +124,25 @@ export async function createPrivateMediaUrl({
   if (typeof signedUrl !== "string" || !signedUrl) throw new Error("Storage did not return a signed URL.");
   return { signedUrl: signedUrl.startsWith("http") ? signedUrl : base + signedUrl, expiresAt: new Date(Date.now() + ttl * 1000).toISOString() };
 }
+
+/** Retry this browser's queued blobs after reconnect; foreign owner/device items are discarded. */
+export async function flushOfflineMedia(options = {}) {
+  const session = await options.auth?.getSession?.();
+  const userId = String(session?.user?.id ?? "");
+  const device = String(options.deviceId ?? "");
+  if (!userId || !device) throw new Error("Sign in and register this device before syncing offline media.");
+  const queued = await listOfflineMedia();
+  let uploaded = 0;
+  for (const item of queued) {
+    if (item.userId !== userId || item.deviceId !== device) {
+      await removeOfflineMedia(item.objectPath);
+      continue;
+    }
+    const result = await uploadPrivateMedia({ ...options, blob: item.blob, kind: item.kind, offlineStore: async () => {} });
+    if (result.stored) {
+      await removeOfflineMedia(item.objectPath);
+      uploaded++;
+    }
+  }
+  return uploaded;
+}
