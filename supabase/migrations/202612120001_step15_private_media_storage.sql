@@ -56,4 +56,4 @@ using (
   and exists (select 1 from public.continuity_devices d
     where d.user_id = (select auth.uid()) and d.device_id = (storage.foldername(name))[2] and d.revoked_at is null)
 );
-comment on bucket storage.buckets is 'VEXORA private media bucket: user/device-scoped objects; signed URLs are issued only after authenticated ownership checks.';
+-- Bucket is private; signed URLs are issued only after authenticated ownership checks.
