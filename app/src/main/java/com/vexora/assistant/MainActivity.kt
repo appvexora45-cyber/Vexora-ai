@@ -497,7 +497,12 @@ class MainActivity : FragmentActivity() {
         else {
             pendingOrbPermission = true
             val permissionIntent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-            startActivityForResult(permissionIntent, ORB_PERMISSION_REQUEST)
+            runCatching { startActivityForResult(permissionIntent, ORB_PERMISSION_REQUEST) }
+                .onFailure {
+                    pendingOrbPermission = false
+                    floatingOrbEnabled = false
+                    chatError = "Is Android version par overlay permission screen available nahi. Floating orb band rahega; chat aur voice features normal kaam karenge."
+                }
         }
     }
 
@@ -517,6 +522,7 @@ class MainActivity : FragmentActivity() {
             else {
                 pendingOrbPermission = false
                 floatingOrbEnabled = false
+                chatError = "Overlay access allow nahi hui. Floating orb disabled rahega; baqi VEXORA features available hain."
             }
         }
     }
