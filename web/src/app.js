@@ -217,6 +217,7 @@ $("install-button").addEventListener("click", async () => {
 });
 async function refreshAuthUI() {
   const session = await authClient?.getSession();
+  memory.setOwner(session?.user?.id ?? null);
   const signedIn = Boolean(session?.access_token);
   $("auth-summary").textContent = signedIn ? (session.user?.email || "Account") : "Sign in";
   $("auth-email").hidden = signedIn;
@@ -250,7 +251,7 @@ $("sign-up").addEventListener("click", async () => {
   } catch (error) { toast("Sign up failed: " + error.message); }
 });
 $("sign-out").addEventListener("click", async () => {
-  try { await authClient?.signOut(); await refreshAuthUI(); toast("Signed out. Local memory remains on this device."); }
+  try { await authClient?.signOut(); await refreshAuthUI(); toast("Signed out. Local memory ab is account ke saath alag rahegi."); }
   catch (error) { toast("Sign out failed: " + error.message); }
 });
 window.addEventListener("online", renderCapabilities);
