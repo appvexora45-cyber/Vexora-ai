@@ -115,6 +115,7 @@ class MainActivity : FragmentActivity() {
     }
     private val backgroundPrefs by lazy { getSharedPreferences("vexora_background_controls", MODE_PRIVATE) }
     private var wakeWordEnabled by mutableStateOf(false)
+    private var wakeWordCommandInProgress = false
     private var floatingOrbEnabled by mutableStateOf(false)
     private var recordingActive by mutableStateOf(false)
     private var pendingOrbPermission = false
@@ -210,11 +211,10 @@ class MainActivity : FragmentActivity() {
                             languageTag = voiceLanguageTag,
                             onClose = {
                                 screen = AppScreen.CHAT
-                                if (wakeWordEnabled && !recordingActive && (application as VexoraApplication).pluginRegistry.isEnabled("phone.assistant_presence")) startWakeWordService()
+                                if ((application as VexoraApplication).pluginRegistry.isEnabled("phone.assistant_presence")) resumeWakeWordServiceIfAllowed()
                             },
                             onCommand = { command ->
                                 screen = AppScreen.CHAT
-                                if (wakeWordEnabled && !recordingActive && (application as VexoraApplication).pluginRegistry.isEnabled("phone.assistant_presence")) startWakeWordService()
                                 handleVoiceCommand(command)
                             },
                             onPresenceState = { mode ->
@@ -465,6 +465,18 @@ class MainActivity : FragmentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
         wakeWordEnabled = true
         backgroundPrefs.edit().putBoolean("wake_word_enabled", true).apply()
+    }
+
+    private fun resumeWakeWordServiceIfAllowed() {
+        if (!wakeWordEnabled || recordingActive) return
+        val service = Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_RESUME_AFTER_COMMAND)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
+    }
+
+    private fun finishWakeWordCommand() {
+        if (!wakeWordCommandInProgress) return
+        wakeWordCommandInProgress = false
+        resumeWakeWordServiceIfAllowed()
     }
 
     private fun updateFloatingOrbEnabled(enabled: Boolean) {
@@ -1114,7 +1126,7 @@ class MainActivity : FragmentActivity() {
                 messages.add(StoredMessage("remember-assistant-$now", selectedChatId ?: "local-memory", "assistant", reply, now))
                 loadMemory()
             } catch (e: Exception) { chatError = e.message }
-            finally { chatBusy = false }
+            finally { chatBusy = false; finishWakeWordCommand() }
         }
         return true
     }
@@ -1126,13 +1138,17 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handleVoiceCommand(command: String) {
+        wakeWordCommandInProgress = true
         if (commandRouter.isCancelScreenAutomationCommand(command)) {
             chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi screen automation active nahi hai."
+            finishWakeWordCommand()
             return
         }
-        // Until speaker verification is installed, never treat speech-to-text as identity.
-        // Require the phone owner to approve voice-originated commands with biometrics/PIN.
-        authenticateSensitiveAction {
+        // Speech-to-text is not identity verification; sensitive voice actions still require owner approval.
+        authenticateSensitiveAction(
+            onCancel = ::finishWakeWordCommand,
+            subtitle = "Voice command: ${command.take(140)}. Isay chalane ke liye fingerprint ya phone PIN se approve karein."
+        ) {
             secureCommandApproved = true
             sendMessage(command)
             secureCommandApproved = false
@@ -1188,18 +1204,19 @@ class MainActivity : FragmentActivity() {
         } == true
 
     private fun sendMessage(text: String, skipPermissionCheck: Boolean = false) {
-        if (text.isBlank()) return
+        if (text.isBlank()) { finishWakeWordCommand(); return }
         if (text.trim().lowercase(java.util.Locale.ROOT) in setOf("repeat last workflow", "run last workflow", "repeat last task")) {
             val routine = commandMemoryBrain.latestWorkflow()
-            if (routine == null) chatError = "Koi safe saved screen workflow nahi mila."
+            if (routine == null) { chatError = "Koi safe saved screen workflow nahi mila."; finishWakeWordCommand() }
             else sendMessage(routine)
             return
         }
         if (commandRouter.isCancelScreenAutomationCommand(text)) {
             chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi screen automation active nahi hai."
+            finishWakeWordCommand()
             return
         }
-        if (chatBusy) return
+        if (chatBusy) { finishWakeWordCommand(); return }
         commandMemoryBrain.recordCommand(text)
         if (listOf("i prefer", "i like", "mujhe pasand", "meri preference", "مجھے پسند").any { text.contains(it, true) }) commandMemoryBrain.recordPreference(text)
         val requiredPermission = if (skipPermissionCheck) null else commandRouter.requiredPermission(text)
@@ -1211,13 +1228,13 @@ class MainActivity : FragmentActivity() {
         }
         val contactCommand = com.vexora.assistant.plugins.CommandIntentParser.parseSequence(text)
             ?.filterIsInstance<com.vexora.assistant.plugins.ParsedDeviceCommand.CallContact>()?.firstOrNull()
-        if (contactCommand != null && !prepareContactApproval(contactCommand.name)) return
+        if (contactCommand != null && !prepareContactApproval(contactCommand.name)) { finishWakeWordCommand(); return }
         if (!secureCommandApproved && isSensitiveCommand(text)) {
             val subtitle = pendingContactApproval?.let {
                 "Resolved contact: ${it.displayName} (${it.number}). Call karne ke liye fingerprint ya phone PIN se approve karein."
             } ?: "Sensitive action: ${text.take(140)}. Fingerprint ya phone PIN se approve karein."
             authenticateSensitiveAction(
-                onCancel = { pendingContactApproval = null },
+                onCancel = { pendingContactApproval = null; finishWakeWordCommand() },
                 subtitle = subtitle
             ) {
                 secureCommandApproved = true
@@ -1268,7 +1285,7 @@ class MainActivity : FragmentActivity() {
                     dualTts.speakOffline(reply)
                 } catch (error: Exception) {
                     chatError = error.message ?: "Local memory recall available nahi."
-                } finally { chatBusy = false }
+                } finally { chatBusy = false; finishWakeWordCommand() }
             }
             return
         }
@@ -1350,6 +1367,7 @@ class MainActivity : FragmentActivity() {
                 }
             } finally {
                 chatBusy = false
+                finishWakeWordCommand()
             }
         }
     }
