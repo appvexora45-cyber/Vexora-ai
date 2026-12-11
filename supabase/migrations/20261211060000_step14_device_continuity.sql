@@ -21,7 +21,7 @@ create table if not exists public.continuity_pairing_sessions (
   consumed_at timestamptz,
   paired_device_id text,
   foreign key (user_id, source_device_id) references public.continuity_devices(user_id, device_id) on delete cascade,
-  foreign key (user_id, paired_device_id) references public.continuity_devices(user_id, device_id) on delete set null
+  foreign key (user_id, paired_device_id) references public.continuity_devices(user_id, device_id) on delete cascade
 );
 create unique index if not exists continuity_pairing_code_hash_idx on public.continuity_pairing_sessions(code_hash);
 create index if not exists continuity_pairing_user_expiry_idx on public.continuity_pairing_sessions(user_id, expires_at);
