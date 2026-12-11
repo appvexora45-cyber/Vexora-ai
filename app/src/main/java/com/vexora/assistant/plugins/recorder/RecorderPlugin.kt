@@ -11,6 +11,7 @@ import com.vexora.assistant.core.plugin.PluginTool
 import com.vexora.assistant.core.plugin.PluginToolInput
 import com.vexora.assistant.core.plugin.VexoraPlugin
 import android.content.Intent
+import android.content.pm.PackageManager
 import androidx.core.content.FileProvider
 import androidx.core.content.ContextCompat
 import java.io.File
@@ -168,6 +169,12 @@ class RecorderVexoraPlugin(context: Context) : VexoraPlugin {
         arguments: Map<String, String>,
         context: PluginExecutionContext
     ): PluginResult {
+        if (toolName == "recording_start" && context.appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return PluginResult.PermissionRequired(
+                permissions = listOf(permissions.first()),
+                message = "Recording shuru karne se pehle microphone permission allow karein."
+            )
+        }
         val message = when (toolName) {
             "recording_start" -> recorder.start()
             "recording_pause" -> recorder.pause()
