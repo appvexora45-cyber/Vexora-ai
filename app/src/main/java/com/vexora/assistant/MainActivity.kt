@@ -1,6 +1,7 @@
 package com.vexora.assistant
 
 import android.Manifest
+import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -77,6 +78,8 @@ class MainActivity : FragmentActivity() {
     private val dualTts by lazy { DualTtsEngine(applicationContext) }
     private var voiceOutputEnabled by mutableStateOf(true)
     private var voiceOutputMuted by mutableStateOf(false)
+    private var voiceLanguageTag by mutableStateOf("ur-PK")
+    private var isDefaultAssistant by mutableStateOf(false)
     private val memoryPlugin by lazy { MemoryPlugin(applicationContext) }
     private val commandMemoryBrain by lazy { CommandMemoryBrain(applicationContext, memoryPlugin) }
     private val memoryEntries = mutableStateListOf<MemoryItem>()
@@ -112,6 +115,10 @@ class MainActivity : FragmentActivity() {
     private var recordingActive by mutableStateOf(false)
     private var pendingOrbPermission = false
 
+    private val assistantRoleLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { refreshAssistantRoleState() }
+
     private val wakePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -121,10 +128,12 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        refreshAssistantRoleState()
         pendingWidgetVoice = intent?.getBooleanExtra("vexora_widget_voice", false) == true
         pendingWakeCommand = intent?.getStringExtra(WakeWordService.EXTRA_WAKE_COMMAND)?.takeIf { it.isNotBlank() }
         auth = SupabaseClient(applicationContext)
         scheduleMemorySync()
+        voiceLanguageTag = backgroundPrefs.getString("voice_language_tag", "ur-PK") ?: "ur-PK"
         wakeWordEnabled = backgroundPrefs.getBoolean("wake_word_enabled", false)
         floatingOrbEnabled = backgroundPrefs.getBoolean("floating_orb_enabled", false)
         recordingActive = getSharedPreferences("vexora_recorder_state", MODE_PRIVATE).getBoolean("recording_active", false)
@@ -175,6 +184,7 @@ class MainActivity : FragmentActivity() {
                             onVoice = { if (wakeWordEnabled) stopService(Intent(this, WakeWordService::class.java)); screen = AppScreen.VOICE },
                             onPlugins = { screen = AppScreen.PLUGINS },
                             onMemory = ::openMemory,
+                            onLiveMedia = { if (session == null) screen = AppScreen.LOGIN else requestLiveMediaAccess() },
                             onSend = ::sendMessage,
                             onStopAutomation = { chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi screen automation active nahi hai." },
                             onNewChat = { selectedChatId = null; messages.clear(); chatError = null },
@@ -193,6 +203,7 @@ class MainActivity : FragmentActivity() {
                             onDeleteChat = ::deleteChat
                         )
                         AppScreen.VOICE -> VoiceScreen(
+                            languageTag = voiceLanguageTag,
                             onClose = {
                                 screen = AppScreen.CHAT
                                 if (wakeWordEnabled && !recordingActive && (application as VexoraApplication).pluginRegistry.isEnabled("phone.assistant_presence")) startWakeWordService()
@@ -229,12 +240,16 @@ class MainActivity : FragmentActivity() {
                         AppScreen.SETTINGS -> SettingsScreen(
                             onBack = { screen = AppScreen.SIDEBAR },
                             onLogout = ::logout,
+                            isDefaultAssistant = isDefaultAssistant,
+                            onSetDefaultAssistant = ::requestDefaultAssistantRole,
                             wakeWordEnabled = wakeWordEnabled,
                             floatingOrbEnabled = floatingOrbEnabled,
                             onWakeWordChange = ::updateWakeWordEnabled,
                             onFloatingOrbChange = ::updateFloatingOrbEnabled,
                             voiceOutputEnabled = voiceOutputEnabled,
                             voiceOutputMuted = voiceOutputMuted,
+                            voiceLanguageTag = voiceLanguageTag,
+                            onVoiceLanguageChange = { tag -> voiceLanguageTag = tag; backgroundPrefs.edit().putString("voice_language_tag", tag).apply() },
                             onVoiceOutputEnabledChange = { voiceOutputEnabled = it; dualTts.setEnabled(it) },
                             onVoiceOutputMutedChange = { voiceOutputMuted = it; dualTts.setMuted(it) },
                             onVoiceOutputStop = { dualTts.stop() },
@@ -264,6 +279,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        refreshAssistantRoleState()
         if (openingLiveMedia) {
             openingLiveMedia = false
             if (securityPlugin.isAppLockEnabled()) {
@@ -283,6 +299,32 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun refreshAssistantRoleState() {
+        isDefaultAssistant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val manager = getSystemService(RoleManager::class.java)
+            manager?.isRoleAvailable(RoleManager.ROLE_ASSISTANT) == true &&
+                manager.isRoleHeld(RoleManager.ROLE_ASSISTANT)
+        } else false
+    }
+
+    private fun requestDefaultAssistantRole() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+                .onFailure { chatError = "Default apps settings nahi khul sakin." }
+            return
+        }
+        val manager = getSystemService(RoleManager::class.java)
+        if (manager == null || !manager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
+            chatError = "Is Android version/device par default assistant role available nahi."
+            return
+        }
+        if (manager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
+            isDefaultAssistant = true
+            return
+        }
+        assistantRoleLauncher.launch(manager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -300,12 +342,13 @@ class MainActivity : FragmentActivity() {
             }
         } else if (intent.getBooleanExtra(EXTRA_OPEN_LIVE_MEDIA, false)) {
             if (session == null) screen = AppScreen.LOGIN else requestLiveMediaAccess()
-        } else if (intent.getBooleanExtra(WakeWordService.EXTRA_OPEN_VOICE, false)) {
+        } else if (intent.getBooleanExtra("vexora_widget_voice", false) || intent.getBooleanExtra(WakeWordService.EXTRA_OPEN_VOICE, false)) {
             pendingWidgetVoice = true
-            if (screen == AppScreen.CHAT && session != null && (!securityPlugin.isAppLockEnabled() || appUnlocked)) {
-                pendingWidgetVoice = false
-                screen = AppScreen.VOICE
-            } else if (securityPlugin.isAppLockEnabled() && !appUnlocked) screen = AppScreen.SPLASH
+            when {
+                session == null -> screen = AppScreen.LOGIN
+                securityPlugin.isAppLockEnabled() && !appUnlocked -> screen = AppScreen.SPLASH
+                else -> { pendingWidgetVoice = false; screen = AppScreen.VOICE }
+            }
         }
         handleCallback(intent)
     }
