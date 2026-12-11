@@ -323,7 +323,7 @@
         "voice"
       ],
       "models": {
-        "voice": "s3-pro-free"
+        "voice": "s2.1-pro-free"
       },
       "priority": {
         "voice": 1
@@ -331,7 +331,7 @@
       "backup_order": {
         "voice": 1
       },
-      "free_tier": "s3-pro-free is free to call without a latency or uptime guarantee; a Fish Audio voice reference ID is required.",
+      "free_tier": "S2.1 Pro Free is listed as free for developers; a voice reference ID is required and free-tier terms may change.",
       "slots": [
         12
       ],
@@ -458,7 +458,7 @@
       "enabled": true,
       "provider": "fish_audio",
       "display_name": "Fish Audio S3 Pro Free",
-      "model_id": "s3-pro-free",
+      "model_id": "s2.1-pro-free",
       "secret_name": "FISH_AUDIO_API_KEY_12"
     },
     {
