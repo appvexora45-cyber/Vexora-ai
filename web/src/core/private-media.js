@@ -1,5 +1,53 @@
 const DEFAULT_BUCKET = "vexora-private-media";
-const MAX_SIGNED_URL_SECONDS = 15 *  60;
+const MAX_SIGNED_URL_SECONDS = 15 * 60;
+const OFFLINE_DB = "vexora-private-media-offline";
+const OFFLINE_STORE = "pending";
+
+function openOfflineDb() {
+  if (!globalThis.indexedDB) throw new Error("Offline media storage is unavailable in this browser.");
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(OFFLINE_DB, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(OFFLINE_STORE, { keyPath: "objectPath" });
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Could not open offline media storage."));
+  });
+}
+
+export async function storeOfflineMedia(item) {
+  const db = await openOfflineDb();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(OFFLINE_STORE, "readwrite");
+      tx.objectStore(OFFLINE_STORE).put(item);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error ?? new Error("Could not queue offline media."));
+      tx.onabort = () => reject(tx.error ?? new Error("Offline media queue aborted."));
+    });
+  } finally { db.close(); }
+}
+
+export async function listOfflineMedia() {
+  const db = await openOfflineDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const request = db.transaction(OFFLINE_STORE, "readonly").objectStore(OFFLINE_STORE).getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error ?? new Error("Could not read offline media queue."));
+    });
+  } finally { db.close(); }
+}
+
+export async function removeOfflineMedia(objectPath) {
+  const db = await openOfflineDb();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(OFFLINE_STORE, "readwrite");
+      tx.objectStore(OFFLINE_STORE).delete(objectPath);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error ?? new Error("Could not remove queued media."));
+    });
+  } finally { db.close(); }
+}
 
 function safeSegment(value, label) {
   const text = String(value ?? "");
@@ -24,7 +72,7 @@ function isNetworkFailure(error) {
 export async function uploadPrivateMedia({
   url, publishableKey, auth, deviceId, blob, kind = "media",
   fetchImpl = globalThis.fetch, bucket = DEFAULT_BUCKET, expiresIn = 300,
-  offlineStore = async () => { throw new Error("Offline media storage is unavailable."); },
+  offlineStore = storeOfflineMedia,
   cryptoImpl = globalThis.crypto
 } = {}) {
   const session = await auth?.getSession?.();
