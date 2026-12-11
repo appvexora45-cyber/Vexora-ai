@@ -6,6 +6,7 @@ import { AssistantApiClient, MediaGenerationClient } from "./core/providers.js";
 import { SupabaseAuthClient } from "./core/auth.js";
 import { SupabaseMemorySyncAdapter } from "./core/supabase-memory.js";
 import { openCamera, shareScreen, stopMedia } from "./core/media.js";
+import { ContinuityClient } from "./core/continuity.js";
 
 const $ = id => document.getElementById(id);
 const persona = new MoodPersonaEngine();
@@ -24,7 +25,7 @@ const mediaClient = authClient && config.mediaGenerationEndpoint
 const syncAdapter = authClient
   ? new SupabaseMemorySyncAdapter({ url: config.supabaseUrl, publishableKey: config.supabasePublishableKey, auth: authClient })
   : null;
-const capabilities = detectPlatform();
+const capabilities = detectPlatform();\nfunction capabilitiesPlatform() { return capabilities.isIOS ? "ios" : capabilities.isAndroid ? "android" : "desktop"; }
 let activeStream = null;
 let installPrompt = null;
 let recognition = null;
@@ -75,6 +76,71 @@ function renderCapabilities() {
     : (navigator.onLine ? "Online · local-first" : "Offline · local mode");
   for (const hint of capabilityGuidance(capabilities)) console.info(hint);
 }
+async function refreshContinuityInbox() {
+  if (!continuityClient || !(await authClient?.getSession())) return;
+  try {
+    const items = await continuityClient.inbox();
+    const list = $("drop-inbox");
+    list.replaceChildren(...items.map(item => {
+      const li = document.createElement("li");
+      const title = document.createElement("strong");
+      title.textContent = item.kind.toUpperCase() + " · " + new Date(item.created_at).toLocaleString();
+      const body = document.createElement("p");
+      if (item.payload?.url) {
+        const link = document.createElement("a");
+        link.href = item.payload.url; link.textContent = item.payload.url;
+        link.target = "_blank"; link.rel = "noopener noreferrer";
+        body.append(link);
+      } else body.textContent = item.payload?.text ?? "Empty handoff";
+      const received = document.createElement("button");
+      received.type = "button"; received.className = "quiet-button"; received.textContent = "Mark received";
+      received.addEventListener("click", async () => {
+        try { await continuityClient.markDelivered(item.id); await refreshContinuityInbox(); }
+        catch (error) { toast("Could not mark handoff received: " + error.message); }
+      });
+      li.append(title, body, received);
+      return li;
+    }));
+    if (!items.length) {
+      const empty = document.createElement("li"); empty.textContent = "No incoming drops."; list.append(empty);
+    }
+  } catch (error) { toast("Drop inbox unavailable: " + error.message); }
+}
+async function refreshContinuityUI() {
+  const panel = $("continuity-panel");
+  if (!panel) return;
+  const signedIn = Boolean(await authClient?.getSession());
+  panel.hidden = !signedIn || !continuityClient;
+  if (signedIn && continuityClient) {
+    try { await continuityClient.register(); await refreshContinuityInbox(); }
+    catch (error) { toast("Device continuity unavailable: " + error.message); }
+  }
+}
+$("pairing-create")?.addEventListener("click", async () => {
+  try {
+    const invite = await continuityClient.createPairingCode();
+    $("pairing-code").textContent = invite.code + " · expires " + new Date(invite.expiresAt).toLocaleTimeString();
+  } catch (error) { toast("Could not create pairing code: " + error.message); }
+});
+$("pair-form")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  try {
+    const result = await continuityClient.pairWithCode($("pair-code").value);
+    $("pair-code").value = "";
+    toast(result.paired ? "This device is paired to your VEXORA account." : "Pairing failed.");
+    await refreshContinuityUI();
+  } catch (error) { toast("Pairing failed: " + error.message); }
+});
+$("drop-form")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  try {
+    await continuityClient.sendDrop($("drop-kind").value, $("drop-value").value);
+    $("drop-value").value = "";
+    toast("Drop queued securely for your other VEXORA devices.");
+  } catch (error) { toast("Drop could not be sent: " + error.message); }
+});
+$("refresh-drops")?.addEventListener("click", refreshContinuityInbox);
+
 async function handleMessage(raw) {
   const command = parseCommand(raw);
   let reply = "";
@@ -235,7 +301,7 @@ $("auth-form").addEventListener("submit", event => { event.preventDefault(); $("
 $("sign-in").addEventListener("click", async () => {
   if (!authClient) return toast("Supabase configuration is missing.");
   const email = $("auth-email").value.trim(), password = $("auth-password").value;
-  try { await authClient.signIn(email, password); $("auth-password").value = ""; $("auth-menu").open = false; await refreshAuthUI(); toast("VEXORA account signed in."); }
+  try { await authClient.signIn(email, password); $("auth-password").value = ""; $("auth-menu").open = false; await refreshAuthUI(); await refreshContinuityUI(); toast("VEXORA account signed in."); }
   catch (error) { toast("Sign in failed: " + error.message); }
 });
 $("sign-up").addEventListener("click", async () => {
@@ -250,7 +316,7 @@ $("sign-up").addEventListener("click", async () => {
   } catch (error) { toast("Sign up failed: " + error.message); }
 });
 $("sign-out").addEventListener("click", async () => {
-  try { await authClient?.signOut(); await refreshAuthUI(); toast("Signed out. Local memory remains on this device."); }
+  try { await authClient?.signOut(); await refreshAuthUI(); await refreshContinuityUI(); toast("Signed out. Local memory remains on this device."); }
   catch (error) { toast("Sign out failed: " + error.message); }
 });
 window.addEventListener("online", renderCapabilities);
