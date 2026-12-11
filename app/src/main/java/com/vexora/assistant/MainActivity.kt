@@ -1259,26 +1259,34 @@ class MainActivity : FragmentActivity() {
         val stopsRecording = text.contains("recording band", true) || text.contains("stop recording", true) || text.contains("ریکارڈنگ بند")
         if (startsRecording && wakeWordEnabled) stopService(Intent(this, WakeWordService::class.java))
         val localCommand = commandRouter.execute(text)
+        val offline = (application as VexoraApplication).connectivityMonitor.mode.value ==
+            com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK
+
         if (localCommand != null) {
             pendingContactApproval = null
-            val localNow = java.time.Instant.now().toString()
-            val localChat = selectedChatId ?: "local-device"
-            messages.add(StoredMessage("local-user-$localNow", localChat, "user", text, localNow))
-            messages.add(StoredMessage("local-assistant-$localNow", localChat, "assistant", localCommand.reply, localNow))
             if (text.contains("mood", true) || text.contains("mujhe mood", true)) {
-                val persona = (application as VexoraApplication).pluginRegistry.find("assistant.persona") as? com.vexora.assistant.plugins.persona.PersonaPlugin
+                val persona = (application as VexoraApplication).pluginRegistry.find("assistant.persona")
+                    as? com.vexora.assistant.plugins.persona.PersonaPlugin
                 persona?.let { commandMemoryBrain.recordMood(it.currentMoodName()) }
             }
             if (startsRecording) recordingActive = true
-            if (stopsRecording) { recordingActive = false; if (wakeWordEnabled) startWakeWordService() }
-            if ((application as VexoraApplication).connectivityMonitor.mode.value == com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK) {
+            if (stopsRecording) {
+                recordingActive = false
+                if (wakeWordEnabled) startWakeWordService()
+            }
+        }
+
+        if (offline) {
             chatBusy = true
             chatError = null
             lifecycleScope.launch {
                 try {
-                    val localMatches = withContext(Dispatchers.IO) { commandMemoryBrain.recallOffline(session, text, 5) }
-                    val localPersona = (application as VexoraApplication).pluginRegistry.find("assistant.persona") as? com.vexora.assistant.plugins.persona.PersonaPlugin
-                    val reply = when {
+                    val localMatches = if (localCommand == null) {
+                        withContext(Dispatchers.IO) { commandMemoryBrain.recallOffline(session, text, 5) }
+                    } else emptyList()
+                    val localPersona = (application as VexoraApplication).pluginRegistry.find("assistant.persona")
+                        as? com.vexora.assistant.plugins.persona.PersonaPlugin
+                    val reply = localCommand?.reply ?: when {
                         localMatches.isNotEmpty() && listOf("remember", "recall", "yaad", "memory", "pasand", "preference", "mood", "what did i say").any { text.contains(it, true) } ->
                             "Phone ki local memory se yeh mila:\\n" + localMatches.joinToString("\\n")
                         localPersona != null && listOf("sad", "upset", "pareshan", "udaas", "lonely", "calm", "relax", "sukoon", "tension", "joke", "funny", "music", "song", "اداس", "پریشان").any { text.contains(it, true) } ->
@@ -1293,10 +1301,19 @@ class MainActivity : FragmentActivity() {
                     dualTts.speakOffline(reply)
                 } catch (error: Exception) {
                     chatError = error.message ?: "Local memory recall available nahi."
-                } finally { chatBusy = false; finishWakeWordCommand() }
+                } finally {
+                    chatBusy = false
+                    finishWakeWordCommand()
+                }
             }
             return
         }
+
+        if (localCommand != null) {
+            val localNow = java.time.Instant.now().toString()
+            val localChat = selectedChatId ?: "local-device"
+            messages.add(StoredMessage("local-user-$localNow", localChat, "user", text, localNow))
+            messages.add(StoredMessage("local-assistant-$localNow", localChat, "assistant", localCommand.reply, localNow))
         }
         chatBusy = true
         chatError = null
