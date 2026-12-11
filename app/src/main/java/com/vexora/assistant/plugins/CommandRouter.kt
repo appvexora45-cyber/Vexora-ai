@@ -55,9 +55,11 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
  init {
   actionRegistry.register("torch_on") { _ -> actionMessage("phone.torch") { torch.setEnabled(true) } }
   actionRegistry.register("torch_off") { _ -> actionMessage("phone.torch") { torch.setEnabled(false) } }
-  actionRegistry.register("recording_start") { _ -> ActionOutcome.Success(recorder.start()) }
-  actionRegistry.register("recording_stop") { _ -> ActionOutcome.Success(recorder.stop()) }
-  actionRegistry.register("recording_list") { _ -> ActionOutcome.Success("Saved recordings:\n" + recorder.formattedList()) }
+  actionRegistry.register("recording_start") { _ -> actionMessage("phone.recorder") { recorder.start() } }
+  actionRegistry.register("recording_pause") { _ -> actionMessage("phone.recorder") { recorder.pause() } }
+  actionRegistry.register("recording_resume") { _ -> actionMessage("phone.recorder") { recorder.resume() } }
+  actionRegistry.register("recording_stop") { _ -> actionMessage("phone.recorder") { recorder.stop() } }
+  actionRegistry.register("recording_list") { _ -> actionMessage("phone.recorder") { "Saved recordings:\n" + recorder.formattedList() } }
   actionRegistry.register("dial_phone") { p -> actionOutcome("phone.calls") { phoneCalls.dial(p["number"].orEmpty()) } }
   actionRegistry.register("call_contact") { p -> actionOutcome("phone.calls") { phoneCalls.callContact(p["name"].orEmpty()) } }
   actionRegistry.register("compose_sms") { p -> actionOutcome("phone.sms") { smsPlugin.compose(p["number"].orEmpty(), p["message"].orEmpty()) } }
@@ -276,6 +278,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
    "compose_sms", "send_sms" -> "phone.sms"
    "open_app", "list_apps", "open_system_settings", "open_wifi_settings" -> "phone.app_launcher"
    "read_screen", "tap_text", "type_text", "navigate_back", "scroll_forward" -> "phone.accessibility"
+   "start_recording", "pause_recording", "resume_recording", "stop_recording", "list_recordings", "recording_action" -> "phone.recorder"
    else -> null
   }
   if (pluginId != null && !registry.isEnabled(pluginId)) {
@@ -298,6 +301,8 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
    "navigate_back" -> LocalCommandResult(pluginReply("phone.accessibility", accessibility.perform("navigate_back", emptyMap())))
    "scroll_forward" -> LocalCommandResult(pluginReply("phone.accessibility", accessibility.perform("scroll_forward", emptyMap())))
    "start_recording" -> LocalCommandResult(recorder.start())
+   "pause_recording" -> LocalCommandResult(recorder.pause())
+   "resume_recording" -> LocalCommandResult(recorder.resume())
    "stop_recording" -> LocalCommandResult(recorder.stop())
    "create_reminder" -> {
     val title=args.optString("title").ifBlank { "Aap ka reminder" }
@@ -374,7 +379,12 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
    if (!registry.isEnabled("phone.torch")) return LocalCommandResult("Yeh plugin Plugins Hub mein disabled hai. Pehle enable karein.")
    return LocalCommandResult(torch.setEnabled(isTorchOn(s)))
   }
+  if(isRecorderStart(s) || CommandIntentParser.parse(s) == ParsedDeviceCommand.RecorderPause || CommandIntentParser.parse(s) == ParsedDeviceCommand.RecorderResume || isRecorderStop(s) || isRecorderList(s) || Regex("^(?:play|open|chalao|sunao)\\s+(?:recording|audio)\\s+\\d+$").matches(s) || Regex("^(?:share|bhejo)\\s+(?:recording)\\s+\\d+$").matches(s) || Regex("^(?:delete|remove|hatao)\\s+(?:recording)\\s+\\d+$").matches(s) || Regex("^(?:rename|naam badlo)\\s+(?:recording)\\s+\\d+\\s+(?:to|ka naam|)\\s*(.+)$").matches(s)) {
+   if (!registry.isEnabled("phone.recorder")) return LocalCommandResult("Voice Recorder plugin Plugins Hub mein disabled hai. Pehle enable karein.")
+  }
   if(isRecorderStart(s)) return LocalCommandResult(recorder.start())
+  if(CommandIntentParser.parse(s) == ParsedDeviceCommand.RecorderPause) return LocalCommandResult(recorder.pause())
+  if(CommandIntentParser.parse(s) == ParsedDeviceCommand.RecorderResume) return LocalCommandResult(recorder.resume())
   if(isRecorderStop(s)) return LocalCommandResult(recorder.stop())
   if(isRecorderList(s)) return LocalCommandResult("Saved recordings:\n"+recorder.formattedList())
   Regex("^(?:play|open|chalao|sunao)\\s+(?:recording|audio)\\s+(\\d+)$").find(s)?.let { return LocalCommandResult(recorder.play(it.groupValues[1].toInt())) }
