@@ -10,7 +10,7 @@ const json = (body: unknown, status = 200, requestId = crypto.randomUUID()) => n
 });
 const failure = (code: string, message: string, status: number, retryable = false, requestId = crypto.randomUUID()) =>
   json({ error: message, code, retryable }, status, requestId);
-const redactErrorText = (value: unknown) => String(value).replace(/([?&]key=)[^&\\s]+/gi, "$1[redacted]").replace(/\\bAIza[0-9A-Za-z_-]{20,}\\b/g, "[redacted]").slice(0, 400);
+const redactErrorText = (value: unknown) => String(value).replace(/([?&]key=)[^&\s]+/gi, "$1[redacted]").replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, "[redacted]").slice(0, 400);
 const errorDetail = (error: unknown) => error instanceof Error ? { name: error.name, message: redactErrorText(error.message) } : { message: redactErrorText(error) };
 const windows = new Map<string, number[]>();
 
@@ -67,7 +67,8 @@ const handleRequest = async (req: Request): Promise<Response> => {
   const token = auth.match(/^Bearer\s+(.+)$/i)?.[1];
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const apiKey = req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-  if (!token) return failure("AUTH_REQUIRED", "Sign in to VEXORA first.", 401);\n  if (!supabaseUrl || !apiKey) { console.error("chat.config_missing", { hasSupabaseUrl: !!supabaseUrl, hasApiKey: !!apiKey }); return failure("SERVER_CONFIG_MISSING", "VEXORA server configuration is incomplete.", 503); }
+  if (!token) return failure("AUTH_REQUIRED", "Sign in to VEXORA first.", 401);
+  if (!supabaseUrl || !apiKey) { console.error("chat.config_missing", { hasSupabaseUrl: !!supabaseUrl, hasApiKey: !!apiKey }); return failure("SERVER_CONFIG_MISSING", "VEXORA server configuration is incomplete.", 503); }
 
   let userResponse: Response;
   try {
