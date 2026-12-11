@@ -105,7 +105,10 @@ class MainActivity : FragmentActivity() {
         val command = pendingDeviceCommand
         pendingDeviceCommand = null
         if (granted && command != null) sendMessage(command)
-        else if (!granted) chatError = "Is command ke liye permission zaroori hai. Settings se permission allow karein."
+        else if (!granted && command != null && isPhoneOrSmsCommand(command)) {
+            chatError = "Permission nahi mili; safe Dialer ya SMS composer fallback use kar raha hoon."
+            sendMessage(command, skipPermissionCheck = true)
+        } else if (!granted) chatError = "Is command ke liye permission zaroori hai. Settings se permission allow karein."
     }
     private val continuityMediaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) uploadContinuityMedia(uri)
@@ -395,6 +398,7 @@ class MainActivity : FragmentActivity() {
             } catch (error: Exception) {
                 val rejectedRefresh = (error as? SupabaseHttpException)?.isRefreshTokenRejected == true
                 if (rejectedRefresh) {
+                    commandMemoryBrain.shortTerm.clear()
                     withContext(Dispatchers.IO) { auth.signOut() }
                     session = null
                     screen = AppScreen.LOGIN
@@ -806,6 +810,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun logout() {
+        commandMemoryBrain.shortTerm.clear()
         appUnlocked = false
         stopService(Intent(this, WakeWordService::class.java))
         stopService(Intent(this, FloatingOrbService::class.java))
@@ -991,10 +996,16 @@ class MainActivity : FragmentActivity() {
         syncMemories()
     }
 
+    private suspend fun sessionForMemoryOperation(): AuthSession? = withContext(Dispatchers.IO) {
+        val offline = (application as VexoraApplication).connectivityMonitor.mode.value ==
+            com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK
+        if (offline) auth.currentSession() else auth.validSession()
+    }
+
     private fun loadMemory(query: String = memoryQuery) {
         lifecycleScope.launch {
             try {
-                val active = auth.currentSession() ?: return@launch
+                val active = sessionForMemoryOperation() ?: return@launch
                 val result = withContext(Dispatchers.IO) {
                     if (query.isBlank()) memoryPlugin.list(active) else memoryPlugin.search(active, query)
                 }
@@ -1005,6 +1016,12 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun syncMemories() {
+        if ((application as VexoraApplication).connectivityMonitor.mode.value ==
+            com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK) {
+            loadMemory()
+            chatError = "Offline mode: memories phone par available hain; cloud sync internet wapas aane par hoga."
+            return
+        }
         lifecycleScope.launch {
             try {
                 val active = withContext(Dispatchers.IO) { auth.validSession() }
@@ -1018,8 +1035,10 @@ class MainActivity : FragmentActivity() {
     private fun editMemory(id: String, content: String) {
         lifecycleScope.launch {
             try {
-                val active = auth.currentSession() ?: return@launch
-                val saved = withContext(Dispatchers.IO) { memoryPlugin.edit(active, id, content) }
+                val offline = (application as VexoraApplication).connectivityMonitor.mode.value ==
+                    com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK
+                val active = sessionForMemoryOperation() ?: return@launch
+                val saved = withContext(Dispatchers.IO) { memoryPlugin.edit(active, id, content, syncRemote = !offline) }
                 if (!saved) chatError = "Yeh memory save nahi hui. Password/PIN/bank details save nahi ki ja sakti."
                 loadMemory()
             } catch (e: Exception) { chatError = e.message }
@@ -1033,8 +1052,10 @@ class MainActivity : FragmentActivity() {
         }
         lifecycleScope.launch {
             try {
-                val active = auth.currentSession() ?: return@launch
-                withContext(Dispatchers.IO) { memoryPlugin.delete(active, id) }
+                val offline = (application as VexoraApplication).connectivityMonitor.mode.value ==
+                    com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK
+                val active = sessionForMemoryOperation() ?: return@launch
+                withContext(Dispatchers.IO) { memoryPlugin.delete(active, id, syncRemote = !offline) }
                 loadMemory()
             } catch (e: Exception) { chatError = e.message }
         }
@@ -1047,8 +1068,10 @@ class MainActivity : FragmentActivity() {
         }
         lifecycleScope.launch {
             try {
-                val active = auth.currentSession() ?: return@launch
-                withContext(Dispatchers.IO) { memoryPlugin.deleteAll(active) }
+                val offline = (application as VexoraApplication).connectivityMonitor.mode.value ==
+                    com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK
+                val active = sessionForMemoryOperation() ?: return@launch
+                withContext(Dispatchers.IO) { memoryPlugin.deleteAll(active, syncRemote = !offline) }
                 loadMemory()
             } catch (e: Exception) { chatError = e.message }
         }
