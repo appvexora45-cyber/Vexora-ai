@@ -92,7 +92,7 @@ export class ContinuityClient {
   }
   async devices() {
     await this.register();
-    return this.request("continuity_devices", "?select=device_id,label,platform,last_seen_at,revoked_at&revoked_at=is.null&order=last_seen_at.desc");
+    return this.request("continuity_devices", "?select=device_id,label,platform,last_seen_at,revoked_at&revoked_at=is.null&device_id=neq." + encodeURIComponent(this.id) + "&order=last_seen_at.desc");
   }
   async createPairingCode() {
     await this.register();
