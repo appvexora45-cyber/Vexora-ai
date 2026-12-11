@@ -2,6 +2,7 @@ package com.vexora.assistant
 
 import android.Manifest
 import android.content.Intent
+import android.app.role.RoleManager
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -64,6 +65,7 @@ class MainActivity : FragmentActivity() {
     private var voiceOutputEnabled by mutableStateOf(true)
     private var voiceOutputMuted by mutableStateOf(false)
     private var voiceLanguageTag by mutableStateOf("ur-PK")
+    private var isDefaultAssistant by mutableStateOf(false)
     private val memoryPlugin by lazy { MemoryPlugin(applicationContext) }
     private val commandMemoryBrain by lazy { CommandMemoryBrain(applicationContext, memoryPlugin) }
     private val memoryEntries = mutableStateListOf<MemoryItem>()
@@ -105,6 +107,12 @@ class MainActivity : FragmentActivity() {
     private var recordingActive by mutableStateOf(false)
     private var pendingOrbPermission = false
 
+    private val assistantRoleLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        refreshAssistantRoleState()
+    }
+
     private val wakePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -114,6 +122,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        refreshAssistantRoleState()
         pendingWidgetVoice = intent?.getBooleanExtra("vexora_widget_voice", false) == true
         pendingWakeCommand = consumeWakeWordCommand(intent)
         auth = SupabaseClient(applicationContext)
@@ -223,6 +232,8 @@ class MainActivity : FragmentActivity() {
                         AppScreen.SETTINGS -> SettingsScreen(
                             onBack = { screen = AppScreen.SIDEBAR },
                             onLogout = ::logout,
+                            isDefaultAssistant = isDefaultAssistant,
+                            onSetDefaultAssistant = ::requestDefaultAssistantRole,
                             wakeWordEnabled = wakeWordEnabled,
                             floatingOrbEnabled = floatingOrbEnabled,
                             onWakeWordChange = ::updateWakeWordEnabled,
@@ -247,6 +258,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        refreshAssistantRoleState()
         if (openingLiveMedia) {
             openingLiveMedia = false
             if (securityPlugin.isAppLockEnabled()) {
@@ -291,6 +303,32 @@ class MainActivity : FragmentActivity() {
             } else if (securityPlugin.isAppLockEnabled() && !appUnlocked) screen = AppScreen.SPLASH
         }
         handleCallback(intent)
+    }
+
+    private fun refreshAssistantRoleState() {
+        isDefaultAssistant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val manager = getSystemService(RoleManager::class.java)
+            manager?.isRoleAvailable(RoleManager.ROLE_ASSISTANT) == true &&
+                manager.isRoleHeld(RoleManager.ROLE_ASSISTANT)
+        } else false
+    }
+
+    private fun requestDefaultAssistantRole() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+                .onFailure { chatError = "Default apps settings nahi khul sakin." }
+            return
+        }
+        val manager = getSystemService(RoleManager::class.java)
+        if (manager == null || !manager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
+            chatError = "Is Android version/device par default assistant role available nahi."
+            return
+        }
+        if (manager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
+            isDefaultAssistant = true
+            return
+        }
+        assistantRoleLauncher.launch(manager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
     }
 
     private fun consumeWakeWordCommand(intent: Intent?): String? {
