@@ -34,7 +34,11 @@ export class SupabaseMemorySyncAdapter {
     if (records.some(record => record.ownerId !== session.user.id)) {
       throw new Error("Local memory kisi doosre ya local-only account ki hai; upload rok diya gaya.");
     }
-    const rows = records.map(record => ({
+    const syncable = records.filter(record => ["note", "message", "preference"].includes(record.kind));
+    const unsupported = records.filter(record => record.kind !== "media" && !["note", "message", "preference"].includes(record.kind));
+    if (unsupported.length) throw new TypeError("Unsupported universal memory record kind.");
+    if (!syncable.length) return true;
+    const rows = syncable.map(record => ({
       user_id: session.user.id,
       id: String(record.id),
       record: { ...record, synced: true },
