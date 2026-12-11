@@ -76,27 +76,27 @@ class MemoryRepository(private val dao: MemoryDao) {
         }.sortedByDescending { it.createdAt }.take(limit).map { it.toItem() }.toList()
     }
 
-    suspend fun edit(session: AuthSession, id: String, content: String): Boolean {
+    suspend fun edit(session: AuthSession, id: String, content: String, syncRemote: Boolean = true): Boolean {
         val clean = content.trim()
         if (clean.isBlank() || clean.length > 8000 || isSensitive(clean)) return false
         val old = dao.find(id, session.userId) ?: return false
         dao.upsert(old.copy(content = clean, updatedAt = System.currentTimeMillis(), synced = false))
-        runCatching { sync(session) }
+        if (syncRemote) runCatching { sync(session) }
         return true
     }
 
-    suspend fun delete(session: AuthSession, id: String) {
+    suspend fun delete(session: AuthSession, id: String, syncRemote: Boolean = true) {
         val old = dao.find(id, session.userId) ?: return
         dao.upsert(old.copy(deletedAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis(), synced = false))
-        runCatching { sync(session) }
+        if (syncRemote) runCatching { sync(session) }
     }
 
-    suspend fun deleteAll(session: AuthSession) {
+    suspend fun deleteAll(session: AuthSession, syncRemote: Boolean = true) {
         dao.all(session.userId).forEach { old ->
             val now = System.currentTimeMillis()
             dao.upsert(old.copy(deletedAt = now, updatedAt = now, synced = false))
         }
-        runCatching { sync(session) }
+        if (syncRemote) runCatching { sync(session) }
     }
 
     suspend fun relevantContext(session: AuthSession, question: String): List<String> =
