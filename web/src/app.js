@@ -187,6 +187,20 @@ $("refresh-devices")?.addEventListener("click", async () => {
 });
 
 
+async function syncContinuitySession() {
+  if (!continuityClient || !(await authClient?.getSession())) return;
+  try {
+    const messages = await memory.messages(50);
+    const mediaHistory = await memory.mediaHistory(50);
+    await continuityClient.syncSessionState({
+      mood: persona.mood,
+      messages,
+      mediaHistory
+    });
+  } catch (error) {
+    console.warn("Cross-device session sync pending:", error.message);
+  }
+}
 async function handleMessage(raw) {
   const command = parseCommand(raw);
   let reply = "";
@@ -256,7 +270,7 @@ $("media-form").addEventListener("submit", async event => {
     const download = document.createElement("a"); download.href = media.url; download.download = media.filename; download.textContent = "Download media"; download.rel = "noopener";
     const share = document.createElement("button"); share.type = "button"; share.className = "quiet-button"; share.textContent = "Share";
     share.addEventListener("click", async () => { try { if (navigator.share) await navigator.share({ title: "VEXORA generated media", url: media.url }); else { await navigator.clipboard.writeText(media.url); toast("Media link copied."); } } catch { toast("Sharing was cancelled or is unavailable."); } });
-    host.append(preview, download, share);
+    host.append(preview, download, share);\n    await memory.saveMedia(media.url, media.kind);\n    await syncContinuitySession();
   } catch (error) { toast(`Media generation failed: ${error.message}`); }
   finally { button.disabled = false; button.textContent = "Generate media"; }
 });
