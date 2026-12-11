@@ -81,16 +81,21 @@ class MainActivity : FragmentActivity() {
             } else {
                 chatError = "Device action ke liye permission allow nahi hui."
                 chatBusy = false
+                finishWakeWordCommand()
             }
             return@registerForActivityResult
         }
         val command = pendingDeviceCommand
         pendingDeviceCommand = null
         if (granted && command != null) sendMessage(command)
-        else if (!granted) chatError = "Is command ke liye permission zaroori hai. Settings se permission allow karein."
+        else if (!granted) {
+            chatError = "Is command ke liye permission zaroori hai. Settings se permission allow karein."
+            finishWakeWordCommand()
+        }
     }
     private val backgroundPrefs by lazy { getSharedPreferences("vexora_background_controls", MODE_PRIVATE) }
     private var wakeWordEnabled by mutableStateOf(false)
+    private var wakeWordCommandInProgress = false
     private var floatingOrbEnabled by mutableStateOf(false)
     private var recordingActive by mutableStateOf(false)
     private var pendingOrbPermission = false
@@ -374,6 +379,18 @@ class MainActivity : FragmentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
         wakeWordEnabled = true
         backgroundPrefs.edit().putBoolean("wake_word_enabled", true).apply()
+    }
+
+    private fun resumeWakeWordServiceIfAllowed() {
+        if (!wakeWordEnabled || recordingActive) return
+        val service = Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_RESUME_AFTER_COMMAND)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
+    }
+
+    private fun finishWakeWordCommand() {
+        if (!wakeWordCommandInProgress) return
+        wakeWordCommandInProgress = false
+        resumeWakeWordServiceIfAllowed()
     }
 
     private fun updateFloatingOrbEnabled(enabled: Boolean) {
@@ -693,15 +710,20 @@ class MainActivity : FragmentActivity() {
     private fun handleVoiceCommand(command: String) {
         if (commandRouter.isCancelScreenAutomationCommand(command)) {
             chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi screen automation active nahi hai."
+            finishWakeWordCommand()
             return
         }
         // Until speaker verification is installed, never treat speech-to-text as identity.
         // Require the phone owner to approve voice-originated commands with biometrics/PIN.
-        authenticateSensitiveAction {
-            secureCommandApproved = true
-            sendMessage(command)
-            secureCommandApproved = false
-        }
+        wakeWordCommandInProgress = true
+        authenticateSensitiveAction(
+            action = {
+                secureCommandApproved = true
+                sendMessage(command)
+                secureCommandApproved = false
+            },
+            onCancel = ::finishWakeWordCommand
+        )
     }
 
     private fun isSensitiveCommand(text: String): Boolean {
@@ -726,14 +748,17 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun authenticateSensitiveAction(action: () -> Unit) {
+    private fun authenticateSensitiveAction(action: () -> Unit, onCancel: () -> Unit = {}) {
         securityPlugin.authenticate(
             this,
             title = "VEXORA: Fingerprint / Phone PIN",
             subtitle = "Sensitive action se pehle apni identity confirm karein."
         ) { authenticated ->
             if (authenticated) action()
-            else chatError = "Security verification nahi hui. Action cancel kar diya."
+            else {
+                chatError = "Security verification nahi hui. Action cancel kar diya."
+                onCancel()
+            }
         }
     }
 
@@ -786,7 +811,8 @@ class MainActivity : FragmentActivity() {
                 persona?.let { commandMemoryBrain.recordMood(it.currentMoodName()) }
             }
             if (startsRecording) recordingActive = true
-            if (stopsRecording) { recordingActive = false; if (wakeWordEnabled) startWakeWordService() }
+            if (stopsRecording) { recordingActive = false; resumeWakeWordServiceIfAllowed() }
+            finishWakeWordCommand()
             return
         }
         if ((application as VexoraApplication).connectivityMonitor.mode.value == com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK) {
@@ -811,7 +837,10 @@ class MainActivity : FragmentActivity() {
                     dualTts.speakOffline(reply)
                 } catch (error: Exception) {
                     chatError = error.message ?: "Local memory recall available nahi."
-                } finally { chatBusy = false }
+                } finally {
+                    chatBusy = false
+                    finishWakeWordCommand()
+                }
             }
             return
         }
@@ -820,6 +849,7 @@ class MainActivity : FragmentActivity() {
         val existingChatId = selectedChatId
         val knownChats = chats.toList()
         lifecycleScope.launch {
+            var deferWakeWordResume = false
             try {
                 val chatId = withContext(Dispatchers.IO) {
                     val activeSession = auth.validSession()
@@ -840,6 +870,7 @@ class MainActivity : FragmentActivity() {
                 }
                 if (geminiReply.startsWith("__VEXORA_FUNCTION__")) {
                     if (!commandRouter.isVisionFunctionReply(geminiReply)) {
+                        deferWakeWordResume = true
                         executeFunctionReply(geminiReply)
                         return@launch
                     }
@@ -889,6 +920,7 @@ class MainActivity : FragmentActivity() {
                 }
             } finally {
                 chatBusy = false
+                if (!deferWakeWordResume) finishWakeWordCommand()
             }
         }
     }
@@ -932,6 +964,7 @@ class MainActivity : FragmentActivity() {
                 chatError = error.message ?: "Live Vision request complete nahi hui."
             } finally {
                 chatBusy = false
+                finishWakeWordCommand()
             }
         }
     }
