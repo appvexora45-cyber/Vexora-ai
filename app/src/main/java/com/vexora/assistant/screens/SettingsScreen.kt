@@ -41,9 +41,11 @@ fun SettingsScreen(
     val context = LocalContext.current
     val security = remember { SecurityPlugin(context) }
     var securityStatus by remember { mutableStateOf("Biometric check abhi nahi hua.") }
+    var systemSettingsStatus by remember { mutableStateOf<String?>(null) }
     var appLockEnabled by remember { mutableStateOf(security.isAppLockEnabled()) }
     ScreenFrame {
         ScreenHeader("Settings", "VEXORA background controls", onBack)
+        systemSettingsStatus?.let { Text(it, Modifier.padding(bottom = 10.dp), color = VexoraColors.Error, fontSize = 12.sp) }
 
         SectionCard(Modifier.padding(bottom = 10.dp)) {
             Column {
@@ -161,7 +163,10 @@ fun SettingsScreen(
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = {
                     runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-                        .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+                        .onFailure {
+                            systemSettingsStatus = "Battery optimization shortcut available nahi. Android Settings mein Apps > VEXORA AI > Battery manually check karein."
+                            runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                        }
                 }) { Text("OPEN BATTERY SETTINGS", color = VexoraColors.Cyan) }
             }
         }
@@ -177,7 +182,12 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = {
-                    runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                    val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    runCatching { context.startActivity(intent) }
+                        .onFailure {
+                            systemSettingsStatus = "Accessibility settings is device par available nahi. Android Settings mein Accessibility manually khol kar VEXORA service enable karein; automation disabled rahegi."
+                            runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                        }
                 }) { Text("OPEN ACCESSIBILITY SETTINGS", color = VexoraColors.Cyan) }
             }
         }
