@@ -5,10 +5,10 @@ This guide separates CI evidence from checks that require a configured Supabase 
 ## 1. Apply backend changes
 
 1. Confirm the target Supabase project reference before running any command.
-2. Apply migrations in order, including `202612120001_step15_private_media_storage.sql`, using the Supabase CLI or SQL editor.
+2. Apply migrations in order, including `202612120001_step15_private_media_storage.sql` followed by `202612120002_step15_active_device_rls.sql`, using the Supabase CLI or SQL editor.
 3. Deploy the existing `chat` and `media` Edge Functions after reviewing their environment requirements.
 4. Set `GEMINI_API_KEY` as a Supabase project secret. Never put it in `web/config.js`, Android resources, source control, or browser storage.
-5. Run `SUPABASE_PROJECT_REF=... SUPABASE_DB_URL=... bash scripts/verify-release-security.sh`.
+5. Run `SUPABASE_PROJECT_REF=... SUPABASE_DB_URL=... bash scripts/verify-release-security.sh`. Confirm the Edge Function runtime provides the built-in `SUPABASE_SERVICE_ROLE_KEY`; it is used only server-side to enforce video-job ownership.
 6. In Supabase Dashboard, verify Authentication → Settings → Password Security → leaked-password protection is enabled.
 7. Verify Edge Function logs contain no request bodies, tokens, signed URLs, or secret values.
 
@@ -16,7 +16,7 @@ This guide separates CI evidence from checks that require a configured Supabase 
 
 1. Open the Step 15 pull request and wait for Android unit tests, lint, assembleDebug, and artifact upload to pass.
 2. Open the successful `VEXORA Android source checks` run → Artifacts → `VEXORA-debug-apk`.
-3. Install the APK on Android 8.0+; test Pixel/AOSP and at least one Samsung/Xiaomi/OPPO/Vivo device.
+3. Install the APK on Android 8.0+; test Pixel/AOSP and at least one Samsung/Xiaomi/OPPO/Vivo device. From Settings → Continuity, upload an image/audio/video, receive it on the paired device, and download/open it. Test offline upload queueing and reconnect replay.
 4. Exercise permission denial then recovery for camera, microphone, notifications, phone, SMS, and Accessibility. Confirm no action bypasses explicit confirmation/biometric or device PIN.
 5. Test portrait/landscape, split-screen, tablet, and fold/unfold transitions; verify keyboard, navigation, and error states.
 6. For a signed release, add GitHub Actions secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Run the Android workflow manually with `build_release=true`. The workflow decodes the keystore to a temporary runner file; no keystore is committed.

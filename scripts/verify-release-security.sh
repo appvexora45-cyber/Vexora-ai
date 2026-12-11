@@ -13,6 +13,7 @@ command -v node >/dev/null || fail "Node.js is required."
 echo "Checking deployed Edge Function secret names (secret values are never printed)..."
 secret_names="$(supabase secrets list --project-ref "$SUPABASE_PROJECT_REF" 2>/dev/null)" || fail "Could not read Supabase project secret names; check CLI login and project access."
 grep -q 'GEMINI_API_KEY' <<<"$secret_names" || fail "GEMINI_API_KEY is not configured in Supabase project secrets."
+grep -q 'SUPABASE_SERVICE_ROLE_KEY' <<<"$secret_names" || manual "Confirm Supabase injects SUPABASE_SERVICE_ROLE_KEY into Edge Function runtime for owner-bound video jobs."
 
 echo "Checking client bundles for server-only credentials..."
 if grep -RInE 'sb_secret_[A-Za-z0-9_-]+|service_role[[:space:]]*[:=]|AIza[0-9A-Za-z_-]{30,}' web/src web/config.js app/src/main 2>/dev/null; then
@@ -39,6 +40,12 @@ begin
   if not exists (select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='VEXORA media owner delete') then raise exception 'Missing private media delete policy'; end if;
   if to_regprocedure('public.vexora_has_active_device()') is null then raise exception 'Missing active-device RLS helper'; end if;
   if to_regprocedure('public.revoke_continuity_device(text)') is null then raise exception 'Missing guarded device revocation RPC'; end if;
+  if not exists (select 1 from pg_policies where schemaname='public' and tablename='continuity_devices' and policyname='Active device reads devices') then raise exception 'Missing active-device read policy'; end if;
+  if not exists (select 1 from pg_policies where schemaname='public' and tablename='continuity_drop_items' and policyname='Drop items require active device') then raise exception 'Missing active-device Drop policy'; end if;
+  if not exists (select 1 from pg_policies where schemaname='public' and tablename='continuity_remote_actions' and policyname='Remote actions require active device') then raise exception 'Missing active-device remote-action policy'; end if;
+  if not exists (select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public' and c.relname='vexora_media_jobs' and c.relrowsecurity) then raise exception 'Video job ownership table must have RLS enabled'; end if;
+  if has_table_privilege('authenticated', 'public.vexora_media_jobs', 'select') then raise exception 'Authenticated users must not query provider video job IDs directly'; end if;
 end $$;
 SQL
 
