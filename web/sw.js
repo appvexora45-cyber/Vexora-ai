@@ -14,6 +14,7 @@ const APP_SHELL = [
   "./src/core/providers.js",
   "./src/core/auth.js",
   "./src/core/supabase-memory.js",
+  "./src/core/continuity.js",
   "./config.js"
 ];
 
