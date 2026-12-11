@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { detectPlatform, capabilityGuidance } from "../src/core/platform.js";
 import { MoodPersonaEngine, MOODS } from "../src/core/persona.js";
 import { parseCommand, dispatchCommand } from "../src/core/commands.js";
-import { mergeRecords, BrowserMemoryStore } from "../src/core/storage.js";
+import { mergeRecords, BrowserMemoryStore, syncStore } from "../src/core/storage.js";
 
 test("detects iPadOS touch Macs as iOS and reports browser-only accessibility", () => {
   const result = detectPlatform({ navigator: { userAgent: "Mozilla/5.0", platform: "MacIntel", maxTouchPoints: 5 } });
@@ -82,4 +82,23 @@ test("browser memory records stay partitioned by signed-in account", async () =>
   assert.deepEqual((await store.notes()).map(note => note.content), ["A private note"]);
   store.setOwner("user-b");
   assert.deepEqual((await store.notes()).map(note => note.content), ["B private note"]);
+});
+
+
+test("failed remote sync never marks local records as synced", async () => {
+  const writes = [];
+  const store = {
+    list: async () => [{ id: "local-1", kind: "note", content: "offline note", updatedAt: 1, synced: false, ownerId: "user-1" }],
+    put: async record => { writes.push(record); return true; }
+  };
+  const adapter = {
+    pullChanges: async () => [],
+    pushChanges: async () => { throw new Error("temporary network failure"); }
+  };
+  await assert.rejects(() => syncStore(store, adapter), /temporary network failure/);
+  assert.deepEqual(writes, []);
+});
+
+test("sync refuses to run without an authenticated adapter contract", async () => {
+  await assert.rejects(() => syncStore({ list: async () => [] }, null), /authenticated sync adapter/);
 });

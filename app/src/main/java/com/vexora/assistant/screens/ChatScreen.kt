@@ -5,13 +5,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,62 +27,164 @@ import com.vexora.assistant.core.theme.*
 
 @Composable
 fun ChatScreen(
-    email:String,
-    messages:List<StoredMessage>,
-    busy:Boolean,
-    error:String?,
-    onMenu:()->Unit,
-    onVoice:()->Unit,
-    onPlugins:()->Unit,
-    onMemory:()->Unit,
-    onSend:(String)->Unit,
-    onNewChat:()->Unit,
-    onStopAutomation:()->Unit={},
-    recordingActive:Boolean=false,
-    connectivityMode:String="ONLINE"
+    email: String,
+    messages: List<StoredMessage>,
+    busy: Boolean,
+    error: String?,
+    onMenu: () -> Unit,
+    onVoice: () -> Unit,
+    onPlugins: () -> Unit,
+    onMemory: () -> Unit,
+    onSend: (String) -> Unit,
+    onNewChat: () -> Unit,
+    onStopAutomation: () -> Unit = {},
+    onLiveMedia: () -> Unit = {},
+    recordingActive: Boolean = false,
+    connectivityMode: String = "ONLINE"
 ) {
     var input by remember { mutableStateOf("") }
-    val suggestions=listOf("Explain something","Plan my day","Write a message","Explore ideas")
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-    Column(Modifier.widthIn(max=minOf(maxWidth, 900.dp)).fillMaxSize().align(Alignment.TopCenter).padding(horizontal=16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
-            IconButton(onClick=onMenu){Icon(Icons.Default.Menu,"Open menu",tint=VexoraColors.TextPrimary)}
-            Column(Modifier.weight(1f)){Text("VEXORA",color=VexoraColors.Cyan,fontWeight=FontWeight.Bold,fontSize=19.sp,letterSpacing=2.sp);Text(email,color=VexoraColors.TextSecondary,fontSize=9.sp);Text(if(connectivityMode=="ONLINE") "● ONLINE" else "● OFFLINE FALLBACK",color=if(connectivityMode=="ONLINE") VexoraColors.Cyan else VexoraColors.Blue,fontSize=9.sp,fontWeight=FontWeight.SemiBold)}
-            if(recordingActive) Text("● REC",color=VexoraColors.Error,fontWeight=FontWeight.Bold,fontSize=11.sp)
-            IconButton(onClick={input="";onNewChat()}){Icon(Icons.Default.Add,"New chat",tint=VexoraColors.Cyan)}
-        }
-        HorizontalDivider(color=VexoraColors.Outline)
-        if(messages.isEmpty()) {
-            Column(Modifier.weight(1f).fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                GlowOrb(size=116.dp);Spacer(Modifier.height(24.dp))
-                Text("Kya hukm hai?",color=VexoraColors.TextPrimary,style=MaterialTheme.typography.headlineMedium)
-                Text("I’m ready when you are.",color=VexoraColors.TextSecondary,style=MaterialTheme.typography.bodyMedium)
-                if(error!=null){Spacer(Modifier.height(10.dp));Text(error,color=VexoraColors.Error,style=MaterialTheme.typography.bodySmall)}
-                Spacer(Modifier.height(26.dp))
-                suggestions.chunked(2).forEach { pair -> Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) { pair.forEach { item -> Card(Modifier.weight(1f).padding(vertical=5.dp).clickable { input=item },colors=CardDefaults.cardColors(containerColor=VexoraColors.Surface),border=androidx.compose.foundation.BorderStroke(1.dp,VexoraColors.Outline)){Text(item,Modifier.padding(14.dp),color=VexoraColors.TextPrimary,fontSize=12.sp)} } } }
+    val online = connectivityMode == "ONLINE"
+    val suggestions = listOf("Aaj ka plan banao", "Mujhe kuch samjhao", "Message likh do", "Ideas explore karo")
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(VexoraColors.Background)) {
+        Column(
+            Modifier.widthIn(max = minOf(maxWidth, 920.dp)).fillMaxSize()
+                .align(Alignment.TopCenter).padding(horizontal = 16.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onMenu) {
+                    Icon(Icons.Default.Menu, "Open menu", tint = VexoraColors.TextPrimary)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("VEXORA", color = VexoraColors.Cyan, fontWeight = FontWeight.Black, fontSize = 19.sp, letterSpacing = 2.sp)
+                    Text(email, color = VexoraColors.TextSecondary, fontSize = 10.sp, maxLines = 1)
+                }
+                Surface(
+                    color = (if (online) VexoraColors.Cyan else VexoraColors.Blue).copy(alpha = .12f),
+                    shape = CircleShape
+                ) {
+                    Text(
+                        if (online) "ONLINE" else "OFFLINE",
+                        Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        color = if (online) VexoraColors.Cyan else VexoraColors.Blue,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                IconButton(onClick = onMemory) {
+                    Icon(Icons.Default.Bookmark, "Open memory", tint = VexoraColors.Cyan)
+                }
+                IconButton(onClick = { input = ""; onNewChat() }) {
+                    Icon(Icons.Default.Add, "New chat", tint = VexoraColors.Cyan)
+                }
             }
-        } else {
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(vertical=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                items(messages,key={it.id}) { message ->
-                    val user=message.role=="user"
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=if(user)Arrangement.End else Arrangement.Start) {
-                        Column(Modifier.widthIn(max=520.dp).background(if(user)VexoraColors.UserBubble else VexoraColors.Surface,RoundedCornerShape(17.dp)).padding(14.dp)) {
-                            Text(if(user)"YOU" else "VEXORA",color=VexoraColors.Cyan,fontSize=9.sp,fontWeight=FontWeight.Bold)
-                            Spacer(Modifier.height(5.dp));Text(message.content,color=VexoraColors.TextPrimary,style=MaterialTheme.typography.bodyMedium)
+            HorizontalDivider(color = VexoraColors.Outline)
+
+            if (messages.isEmpty()) {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().padding(vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    GlowOrb(size = 124.dp)
+                    Spacer(Modifier.height(24.dp))
+                    Text("Kya hukm hai?", color = VexoraColors.TextPrimary, style = MaterialTheme.typography.headlineMedium)
+                    Text("Aapka AI assistant tayyar hai.", color = VexoraColors.TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                    if (recordingActive) {
+                        Spacer(Modifier.height(10.dp))
+                        Text("● RECORDING ACTIVE", color = VexoraColors.Error, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(24.dp))
+                    suggestions.chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            pair.forEach { suggestion ->
+                                Card(
+                                    Modifier.weight(1f).padding(vertical = 5.dp).clickable { input = suggestion },
+                                    colors = CardDefaults.cardColors(containerColor = VexoraColors.Surface),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, VexoraColors.Outline),
+                                    shape = RoundedCornerShape(16.dp)
+                                ) {
+                                    Text(suggestion, Modifier.fillMaxWidth().padding(14.dp), color = VexoraColors.TextPrimary, fontSize = 12.sp)
+                                }
+                            }
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AssistChip(onClick = onVoice, label = { Text("Live Voice") }, leadingIcon = { Icon(Icons.Default.Mic, null) })
+                        AssistChip(onClick = onLiveMedia, label = { Text("Vision") }, leadingIcon = { Icon(Icons.Default.Visibility, null) })
+                        AssistChip(onClick = onPlugins, label = { Text("Plugins") }, leadingIcon = { Icon(Icons.Default.Add, null) })
+                    }
                 }
-                if(busy)item { Text("VEXORA soch raha hai…",color=VexoraColors.Cyan,fontSize=12.sp) }
-                if(error!=null)item { Text(error,color=VexoraColors.Error,fontSize=12.sp) }
+            } else {
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(messages, key = { it.id }) { message ->
+                        val user = message.role == "user"
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (user) Arrangement.End else Arrangement.Start) {
+                            Column(
+                                Modifier.widthIn(max = 560.dp)
+                                    .background(
+                                        if (user) VexoraColors.UserBubble else VexoraColors.Surface,
+                                        RoundedCornerShape(
+                                            topStart = 18.dp, topEnd = 18.dp,
+                                            bottomStart = if (user) 18.dp else 5.dp,
+                                            bottomEnd = if (user) 5.dp else 18.dp
+                                        )
+                                    )
+                                    .padding(horizontal = 15.dp, vertical = 12.dp)
+                            ) {
+                                Text(if (user) "YOU" else "VEXORA AI", color = VexoraColors.Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Spacer(Modifier.height(5.dp))
+                                Text(message.content, color = VexoraColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                    if (busy) item {
+                        Text("VEXORA soch raha hai…", Modifier.padding(8.dp), color = VexoraColors.Cyan, fontSize = 12.sp)
+                    }
+                    if (error != null) item {
+                        Text(error, Modifier.padding(8.dp), color = VexoraColors.Error, fontSize = 12.sp)
+                    }
+                }
+            }
+
+            if (messages.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = onLiveMedia) { Icon(Icons.Default.Visibility, null, tint = VexoraColors.Cyan); Spacer(Modifier.width(4.dp)); Text("Vision", color = VexoraColors.Cyan) }
+                    TextButton(onClick = onPlugins) { Icon(Icons.Default.Add, null, tint = VexoraColors.Cyan); Spacer(Modifier.width(4.dp)); Text("Tools", color = VexoraColors.Cyan) }
+                    Spacer(Modifier.weight(1f))
+                    if (recordingActive) Text("● REC", Modifier.align(Alignment.CenterVertically), color = VexoraColors.Error, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(top = 8.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    Modifier.weight(1f),
+                    placeholder = { Text("VEXORA ko message bhejein…") },
+                    shape = RoundedCornerShape(24.dp),
+                    maxLines = 4,
+                    enabled = !busy
+                )
+                Spacer(Modifier.width(6.dp))
+                IconButton(onClick = onVoice) { Icon(Icons.Default.Mic, "Voice mode", tint = VexoraColors.Cyan) }
+                if (busy) IconButton(onClick = onStopAutomation) { Icon(Icons.Default.Stop, "Stop automation", tint = VexoraColors.Error) }
+                IconButton(enabled = input.isNotBlank() && !busy, onClick = {
+                    val text = input.trim()
+                    input = ""
+                    onSend(text)
+                }) { Icon(Icons.Default.Send, "Send", tint = VexoraColors.Cyan) }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(vertical=12.dp).heightIn(min=58.dp),verticalAlignment=Alignment.CenterVertically) {
-            IconButton(onClick=onPlugins){Icon(Icons.Default.Add,"Tools",tint=VexoraColors.Cyan)}
-            OutlinedTextField(input,{input=it},Modifier.weight(1f),placeholder={Text("Message VEXORA…")},shape=RoundedCornerShape(28.dp),maxLines=4,enabled=!busy)
-            IconButton(onClick=onVoice){Icon(Icons.Default.Mic,"Voice mode",tint=VexoraColors.Cyan)}
-            if(busy) IconButton(onClick=onStopAutomation){Icon(Icons.Default.Stop,"Stop automation",tint=VexoraColors.Error)}
-            IconButton(enabled=input.isNotBlank()&&!busy,onClick={val text=input.trim();input="";onSend(text)}){Icon(Icons.Default.Send,"Send",tint=VexoraColors.Cyan)}
-        }
-    }
     }
 }

@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, step-11-offline-brain, step-12-screen-operator, step-13-universal-client]
   pull_request:
-    branches: [main]
+    branches: [main, fix/step-2-security-privacy]
   workflow_dispatch:
 
 concurrency:
@@ -39,3 +39,10 @@ jobs:
         run: gradle --no-daemon :app:lintDebug :plugins:torch:lintDebug :plugins:security:lintDebug :plugins:device-actions:lintDebug :plugins:phone_call:lintDebug :plugins:sms:lintDebug :plugins:app_launcher:lintDebug :plugins:accessibility:lintDebug
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VEXORA-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

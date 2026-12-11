@@ -56,10 +56,17 @@ class LiveMediaActivity : FragmentActivity() {
     private var frontCamera = false
     private var cameraProvider: ProcessCameraProvider? = null
     private var liveVoiceJob: Job? = null
+    private var liveVoiceButton: Button? = null
 
     private val cameraPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) bindCamera() else status.text = "Camera permission denied."
+        }
+
+    private val microphonePermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) startLiveVoiceSession()
+            else status.text = "Microphone permission denied. Live Voice start nahi hui."
         }
 
     private val projectionConsent =
@@ -97,6 +104,7 @@ class LiveMediaActivity : FragmentActivity() {
         root.addView(previewView)
 
         val voiceButton = Button(this)
+        liveVoiceButton = voiceButton
         voiceButton.text = "Start Gemini Live AI Voice"
         voiceButton.setOnClickListener {
             if (liveVoiceJob?.isActive == true) {
@@ -105,25 +113,10 @@ class LiveMediaActivity : FragmentActivity() {
                 GeminiLiveFrameBridge.detach()
                 status.text = "Gemini Live stopped."
                 voiceButton.text = "Start Gemini Live AI Voice"
+            } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
             } else {
-                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7301)
-                } else {
-                    voiceButton.text = "Stop Gemini Live AI Voice"
-                    status.text = "Connecting secure Gemini Live session..."
-                    liveVoiceJob = lifecycleScope.launch {
-                        runCatching {
-                            GeminiLiveVoiceSession(applicationContext, SupabaseClient(applicationContext),
-                                onStatus = { message -> runOnUiThread { status.text = message } },
-                                onTranscript = { message -> runOnUiThread { status.text = message } }).run()
-                        }.onFailure { error ->
-                            runOnUiThread {
-                                status.text = "Gemini Live stopped: ${error.message ?: "Unknown error"}"
-                                voiceButton.text = "Start Gemini Live AI Voice"
-                            }
-                        }
-                    }
-                }
+                startLiveVoiceSession()
             }
         }
         root.addView(voiceButton)
@@ -177,6 +170,27 @@ class LiveMediaActivity : FragmentActivity() {
 
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             bindCamera()
+        }
+    }
+
+    private fun startLiveVoiceSession() {
+        if (liveVoiceJob?.isActive == true) return
+        liveVoiceButton?.text = "Stop Gemini Live AI Voice"
+        status.text = "Connecting secure Gemini Live session..."
+        liveVoiceJob = lifecycleScope.launch {
+            runCatching {
+                GeminiLiveVoiceSession(
+                    applicationContext,
+                    SupabaseClient(applicationContext),
+                    onStatus = { message -> runOnUiThread { status.text = message } },
+                    onTranscript = { message -> runOnUiThread { status.text = message } }
+                ).run()
+            }.onFailure { error ->
+                runOnUiThread {
+                    status.text = "Gemini Live stopped: ${error.message ?: "Unknown error"}"
+                    liveVoiceButton?.text = "Start Gemini Live AI Voice"
+                }
+            }
         }
     }
 
@@ -327,6 +341,7 @@ class LiveMediaActivity : FragmentActivity() {
     override fun onDestroy() {
         liveVoiceJob?.cancel()
         liveVoiceJob = null
+        liveVoiceButton = null
         GeminiLiveFrameBridge.detach()
         cameraProvider?.unbindAll()
         cameraProvider = null
