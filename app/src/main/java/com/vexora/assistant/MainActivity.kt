@@ -182,11 +182,11 @@ class MainActivity : FragmentActivity() {
                         AppScreen.VOICE -> VoiceScreen(
                             onClose = {
                                 screen = AppScreen.CHAT
-                                if (wakeWordEnabled && !recordingActive && (application as VexoraApplication).pluginRegistry.isEnabled("phone.assistant_presence")) startWakeWordService()
+                                if (wakeWordEnabled && (application as VexoraApplication).pluginRegistry.isEnabled("phone.assistant_presence")) resumeWakeWordServiceIfAllowed()
                             },
                             onCommand = { command ->
                                 screen = AppScreen.CHAT
-                                if (wakeWordEnabled && !recordingActive && (application as VexoraApplication).pluginRegistry.isEnabled("phone.assistant_presence")) startWakeWordService()
+                                if (wakeWordEnabled && (application as VexoraApplication).pluginRegistry.isEnabled("phone.assistant_presence")) resumeWakeWordServiceIfAllowed()
                                 handleVoiceCommand(command)
                             },
                             onPresenceState = { mode ->
@@ -559,7 +559,7 @@ class MainActivity : FragmentActivity() {
         val result = commandRouter.executeFunctionReply(raw)
         if (approvedFunctionReply == raw) approvedFunctionReply = null
         if (raw.contains("start_recording")) recordingActive = true
-        if (raw.contains("stop_recording")) { recordingActive = false; if (wakeWordEnabled) startWakeWordService() }
+        if (raw.contains("stop_recording")) { recordingActive = false; resumeWakeWordServiceIfAllowed() }
         val chatId = selectedChatId
         if (result == null || chatId == null) {
             chatError = "Gemini device action execute nahi ho saka."
@@ -892,7 +892,7 @@ class MainActivity : FragmentActivity() {
                         commandRouter.executeVisionFunctionReply(geminiReply)
                     } else commandRouter.executeFunctionReply(geminiReply)
                     if (geminiReply.contains("start_recording")) recordingActive = true
-                    if (geminiReply.contains("stop_recording")) { recordingActive = false; if (wakeWordEnabled) startWakeWordService() }
+                    if (geminiReply.contains("stop_recording")) { recordingActive = false; resumeWakeWordServiceIfAllowed() }
                     val reply = result?.reply ?: "Device command samajh nahi aaya. Dobara batayein."
                     withContext(Dispatchers.IO) {
                         val active = auth.validSession()
