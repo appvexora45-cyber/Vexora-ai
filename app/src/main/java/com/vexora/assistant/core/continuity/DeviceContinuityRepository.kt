@@ -169,6 +169,31 @@ class DeviceContinuityRepository(context: Context) {
                 .put("result_summary", summary).toString(), "return=minimal")
     }
 
+    suspend fun dispatchPendingRemoteActions(
+        session: AuthSession,
+        coordinator: RemoteActionCoordinator,
+        approval: LocalStep7Approval,
+        replayGuard: RemoteActionReplayGuard,
+        executor: ApprovedRemoteActionExecutor
+    ): Int {
+        val pending = pendingRemoteActions(session)
+        var handled = 0
+        for (index in 0 until pending.length()) {
+            val row = pending.optJSONObject(index) ?: continue
+            val envelope = RemoteActionEnvelope(
+                id = row.getString("id"),
+                targetDeviceId = deviceId,
+                actionName = row.getString("action_name"),
+                argumentsJson = row.optJSONObject("arguments")?.toString() ?: "{}",
+                expiresAtEpochMillis = Instant.parse(row.getString("expires_at")).toEpochMilli()
+            )
+            val result = coordinator.dispatch(envelope, deviceId, approval, replayGuard, executor)
+            completeRemoteAction(session, envelope.id, result)
+            handled++
+        }
+        return handled
+    }
+
     private fun enqueue(row: JSONObject) {
         val queue = readQueue()
         if (queue.length() >= 50) throw IOException("Offline Drop queue is full.")
