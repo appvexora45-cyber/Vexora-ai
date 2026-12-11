@@ -137,13 +137,13 @@ export class ContinuityClient {
       await this.register();
       const rows = await this.request("continuity_drop_items", "", {
         method: "POST", headers: { Prefer: "return=representation" },
-        body: JSON.stringify([{ user_id: session.user.id, source_device_id: this.id, target_device_id: targetDeviceId, kind, payload }])
+        body: JSON.stringify([{ id: randomId(this.crypto), user_id: session.user.id, source_device_id: this.id, target_device_id: targetDeviceId, kind, payload }])
       });
       return rows[0];
     } catch (error) {
       if (!(error instanceof TypeError) && !/\((?:5|429)\d{2}\)/.test(error.message)) throw error;
       const queued = this.readOfflineQueue();
-      queued.push({ id: this.crypto.randomUUID(), user_id: session.user.id, source_device_id: this.id, target_device_id: targetDeviceId, kind, payload, queued_at: new Date().toISOString() });
+      queued.push({ id: randomId(this.crypto), user_id: session.user.id, source_device_id: this.id, target_device_id: targetDeviceId, kind, payload, queued_at: new Date().toISOString() });
       this.writeOfflineQueue(queued);
       return { queued: true };
     }
@@ -163,7 +163,7 @@ export class ContinuityClient {
       }
       await this.request("continuity_drop_items", "", {
         method: "POST", headers: { Prefer: "return=minimal" },
-        body: JSON.stringify([{ user_id: item.user_id, source_device_id: this.id, target_device_id: item.target_device_id, kind: item.kind, payload: item.payload }])
+        body: JSON.stringify([{ id: item.id, user_id: item.user_id, source_device_id: this.id, target_device_id: item.target_device_id, kind: item.kind, payload: item.payload }])
       });
       queued.shift();
       sent++;
