@@ -19,6 +19,12 @@ test("detects Android browser capabilities without assuming native actions", () 
   assert.equal(result.nativeAccessibility, false);
 });
 
+test("detects native Android only when an explicit bridge is present", () => {
+  const result = detectPlatform({ navigator: { userAgent: "Android" }, VEXORA_NATIVE_BRIDGE: { performAccessibilityAction() {} } });
+  assert.equal(result.kind, "android-native");
+  assert.equal(result.nativeAccessibility, true);
+});
+
 test("persona accepts supported moods and detects empathetic and playful intent", () => {
   const persona = new MoodPersonaEngine();
   assert.equal(MOODS.length, 5);
