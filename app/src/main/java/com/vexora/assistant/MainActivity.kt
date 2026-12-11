@@ -628,7 +628,7 @@ class MainActivity : FragmentActivity() {
     private fun editMemory(id: String, content: String) {
         lifecycleScope.launch {
             try {
-                val active = auth.currentSession() ?: return@launch
+                val active = sessionForMemoryOperation() ?: return@launch
                 val saved = withContext(Dispatchers.IO) { memoryPlugin.edit(active, id, content) }
                 if (!saved) chatError = "Yeh memory save nahi hui. Password/PIN/bank details save nahi ki ja sakti."
                 loadMemory()
@@ -643,7 +643,7 @@ class MainActivity : FragmentActivity() {
         }
         lifecycleScope.launch {
             try {
-                val active = auth.currentSession() ?: return@launch
+                val active = sessionForMemoryOperation() ?: return@launch
                 withContext(Dispatchers.IO) { memoryPlugin.delete(active, id) }
                 loadMemory()
             } catch (e: Exception) { chatError = e.message }
@@ -657,7 +657,7 @@ class MainActivity : FragmentActivity() {
         }
         lifecycleScope.launch {
             try {
-                val active = auth.currentSession() ?: return@launch
+                val active = sessionForMemoryOperation() ?: return@launch
                 withContext(Dispatchers.IO) { memoryPlugin.deleteAll(active) }
                 loadMemory()
             } catch (e: Exception) { chatError = e.message }
