@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b1220">
-  <meta name="description" content="VEXORA AI — your assistant across phone, tablet and desktop.">
+  <meta name="theme-color" content="#080D18">
+  <meta name="description" content="VEXORA AI — your assistant across phone, tablet and desktop.">\n  <meta property="og:title" content="VEXORA AI Assistant">\n  <meta property="og:description" content="Your universal AI assistant across phone, tablet and desktop.">\n  <meta property="og:image" content="./icons/vexora-logo.svg">\n  <meta name="twitter:card" content="summary_large_image">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/svg+xml" href="./icons/vexora.svg">\n  <link rel="apple-touch-icon" href="./icons/vexora.svg">
   <link rel="stylesheet" href="./styles.css">
   <title>VEXORA AI</title>
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="./" aria-label="VEXORA home"><span class="brand-mark">V</span><span>VEXORA <small>UNIVERSAL AI</small></span></a>
+      <a class="brand" href="./" aria-label="VEXORA AI home"><img class="brand-icon" src="./icons/vexora.svg" alt=""><span>VEXORA AI <small>UNIVERSAL ASSISTANT</small></span></a>
       <div class="top-actions"><span id="platform-label" class="platform-label">Checking device…</span><button id="memory-toggle" class="quiet-button" type="button">Memory</button><details id="auth-menu" class="auth-menu"><summary id="auth-summary">Sign in</summary><form id="auth-form"><label for="auth-email">Email</label><input id="auth-email" type="email" autocomplete="email" required maxlength="254"><label for="auth-password">Password</label><input id="auth-password" type="password" autocomplete="current-password" minlength="8" required maxlength="128"><div class="auth-buttons"><button id="sign-in" class="send-button" type="button">Sign in</button><button id="sign-up" class="quiet-button" type="button">Create account</button></div><button id="sign-out" class="quiet-button" type="button" hidden>Sign out</button><p id="auth-help" class="sidebar-note">Sign in to enable cloud AI and cross-device memory.</p></form></details><button id="install-button" class="quiet-button" hidden>Install</button></div>
     </header>
     <main class="layout">

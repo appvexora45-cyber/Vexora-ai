@@ -1,10 +1,10 @@
-const CACHE_NAME = "vexora-web-shell-v3";
+const CACHE_NAME = "vexora-web-shell-v4";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
   "./manifest.webmanifest",
-  "./icons/vexora.svg",
+  "./icons/vexora.svg",\n  "./icons/vexora-logo.svg",
   "./src/app.js",
   "./src/core/platform.js",
   "./src/core/persona.js",
