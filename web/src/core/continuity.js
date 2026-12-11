@@ -191,6 +191,51 @@ export class ContinuityClient {
       body: JSON.stringify({ delivered_at: new Date().toISOString() })
     });
   }
+  async syncSessionState({ activeChatId = null, mood = "jarvis", messages = [], mediaHistory = [] } = {}) {
+    await this.register();
+    const session = await this.auth.getSession();
+    const localMessages = messages.filter(item =>
+      item && typeof item.id === "string" && ["user", "assistant"].includes(item.role) &&
+      typeof item.content === "string" && item.content.length > 0 && item.content.length <= 12000 &&
+      !SENSITIVE_CONTENT.test(item.content)
+    ).slice(-50).map(item => ({
+      id: item.id, role: item.role, content: item.content,
+      created_at: item.created_at ?? new Date(Number(item.updatedAt) || Date.now()).toISOString()
+    }));
+    const remoteRows = await this.request("continuity_session_snapshots",
+      "?select=active_chat_id,mood,messages,media_history,updated_at&user_id=eq." + encodeURIComponent(session.user.id) + "&limit=1");
+    const remote = remoteRows[0] ?? null;
+    const byId = new Map();
+    for (const item of [...(remote?.messages ?? []), ...localMessages]) {
+      if (item?.id) byId.set(item.id, item);
+    }
+    const mergedMessages = [...byId.values()]
+      .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).slice(-50);
+    const localMedia = mediaHistory.filter(item => item?.id && /^https:\/\//i.test(item.url ?? ""))
+      .slice(-50).map(item => ({ id: item.id, url: item.url, kind: item.kind ?? "media", created_at: item.created_at ?? new Date().toISOString() }));
+    const mediaById = new Map();
+    for (const item of [...(remote?.media_history ?? []), ...localMedia]) if (item?.id) mediaById.set(item.id, item);
+    const mergedMedia = [...mediaById.values()].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).slice(-50);
+    const localLatest = Math.max(0, ...messages.map(item => Number(item.updatedAt) || Date.parse(item.created_at) || 0));
+    const chosenMood = remote?.updated_at && Date.parse(remote.updated_at) > localLatest ? remote.mood : mood;
+    return this.request("rpc/sync_continuity_session_state", "", {
+      method: "POST",
+      body: JSON.stringify({
+        p_device_id: this.id,
+        p_active_chat_id: activeChatId ?? remote?.active_chat_id ?? null,
+        p_mood: String(chosenMood || "jarvis").slice(0, 40),
+        p_messages: mergedMessages,
+        p_media_history: mergedMedia
+      })
+    });
+  }
+  async latestSessionState() {
+    await this.register();
+    const session = await this.auth.getSession();
+    const rows = await this.request("continuity_session_snapshots",
+      "?select=active_chat_id,mood,messages,media_history,updated_at,version&user_id=eq." + encodeURIComponent(session.user.id) + "&limit=1");
+    return rows[0] ?? null;
+  }
   async requestRemoteAction(targetDeviceId, actionName, argumentsObject = {}) {
     if (!ALLOWED_REMOTE_ACTIONS.has(actionName)) throw new TypeError("Unsupported remote action.");
     await this.register();
