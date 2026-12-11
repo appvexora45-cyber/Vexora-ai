@@ -13,7 +13,9 @@ data class ContinuityDropItem(
     val id: String,
     val kind: String,
     val content: String,
-    val createdAt: String
+    val createdAt: String,
+    val objectPath: String? = null,
+    val mimeType: String? = null
 )
 
 data class ContinuityDeviceItem(
@@ -36,6 +38,8 @@ fun ContinuityScreen(
     onCreatePairingCode: () -> Unit,
     onPair: (String) -> Unit,
     onSendDrop: (String, String) -> Unit,
+    onPickMedia: () -> Unit,
+    onOpenMedia: (String, String) -> Unit,
     onRefresh: () -> Unit,
     onMarkDelivered: (String) -> Unit,
     onRevoke: (String) -> Unit,
@@ -76,7 +80,8 @@ fun ContinuityScreen(
                 }
                 OutlinedTextField(dropValue, { dropValue = it }, Modifier.fillMaxWidth(), label = { Text("Note, command, or HTTPS media link") }, minLines = 2, maxLines = 4)
                 Button(onClick = { onSendDrop(dropKind, dropValue); dropValue = "" }, enabled = !busy && dropValue.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Send to my devices") }
-                Text("For image, voice and video, send a private HTTPS Storage link. Raw media files are not uploaded by this form.", color = VexoraColors.TextSecondary, fontSize = 10.sp)
+                OutlinedButton(onClick = onPickMedia, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Upload private image / voice / video") }
+                Text("Media uploads use a private bucket; only active devices belonging to your account can retrieve them.", color = VexoraColors.TextSecondary, fontSize = 10.sp)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -124,7 +129,12 @@ fun ContinuityScreen(
             SectionCard(Modifier.padding(vertical = 4.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(item.kind.uppercase() + " • " + item.createdAt, color = VexoraColors.Cyan, fontSize = 10.sp)
-                    Text(item.content, color = VexoraColors.TextPrimary)
+                    if (item.objectPath != null && item.mimeType != null) {
+                        Text("Private media attachment • ${item.mimeType}", color = VexoraColors.TextPrimary)
+                        OutlinedButton(onClick = { onOpenMedia(item.objectPath, item.mimeType) }, modifier = Modifier.fillMaxWidth()) { Text("Download / open media") }
+                    } else {
+                        Text(item.content, color = VexoraColors.TextPrimary)
+                    }
                     TextButton(onClick = { onMarkDelivered(item.id) }) { Text("Mark received") }
                 }
             }

@@ -52,6 +52,7 @@ class DeviceContinuityRepository(context: Context) {
         prefs.edit().putString("device_id", it).apply()
     }
     private val queueCipher = ContinuityQueueCipher()
+    private val privateMediaStorage = PrivateMediaStorage()
 
     fun register(session: AuthSession): String {
         val body = JSONArray().put(JSONObject()
@@ -65,6 +66,39 @@ class DeviceContinuityRepository(context: Context) {
         val registered = rows.optJSONObject(0) ?: throw IOException("Device registration returned no row.")
         if (!registered.isNull("revoked_at")) throw IllegalStateException("This device was revoked. Pair it again from an active device.")
         return deviceId
+    }
+
+    fun uploadPrivateMedia(session: AuthSession, bytes: ByteArray, mimeType: String): JSONObject {
+        register(session)
+        return privateMediaStorage.upload(session, deviceId, bytes, mimeType)
+    }
+
+    fun sendPrivateMediaDrop(session: AuthSession, kind: String, objectPath: String, mimeType: String): Boolean {
+        require(kind in setOf("image", "voice", "video")) { "Unsupported private media Drop type." }
+        PrivateMediaPathPolicy.validate(session.userId, objectPath)
+        val row = JSONObject().put("id", UUID.randomUUID().toString())
+            .put("user_id", session.userId).put("source_device_id", deviceId)
+            .put("kind", kind)
+            .put("payload", JSONObject().put("object_path", objectPath).put("mime_type", mimeType))
+        return try {
+            register(session)
+            request(session, "/rest/v1/continuity_drop_items?on_conflict=id", "POST",
+                JSONArray().put(row).toString(), "resolution=ignore-duplicates,return=minimal")
+            true
+        } catch (error: IOException) {
+            enqueue(row)
+            true
+        }
+    }
+
+    fun createPrivateMediaUrl(session: AuthSession, objectPath: String, expiresInSeconds: Int = 300): JSONObject {
+        register(session)
+        return privateMediaStorage.createSignedUrl(session, objectPath, expiresInSeconds)
+    }
+
+    fun downloadPrivateMedia(session: AuthSession, objectPath: String): ByteArray {
+        register(session)
+        return privateMediaStorage.download(session, objectPath)
     }
 
     fun createPairingCode(session: AuthSession): Pair<String, Long> {

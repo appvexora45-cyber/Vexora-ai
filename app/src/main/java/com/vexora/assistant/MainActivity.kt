@@ -103,6 +103,9 @@ class MainActivity : FragmentActivity() {
         if (granted && command != null) sendMessage(command)
         else if (!granted) chatError = "Is command ke liye permission zaroori hai. Settings se permission allow karein."
     }
+    private val continuityMediaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) uploadContinuityMedia(uri)
+    }
     private val backgroundPrefs by lazy { getSharedPreferences("vexora_background_controls", MODE_PRIVATE) }
     private var wakeWordEnabled by mutableStateOf(false)
     private var floatingOrbEnabled by mutableStateOf(false)
@@ -245,7 +248,9 @@ class MainActivity : FragmentActivity() {
                             onPair = ::pairContinuityDevice, onSendDrop = ::sendContinuityDrop,
                             onRefresh = ::refreshContinuityData, onMarkDelivered = ::markContinuityDropDelivered,
                             onRevoke = ::revokeContinuityDevice, onCheckRemoteActions = ::dispatchContinuityRemoteActions,
-                            onRequestRemoteAction = ::requestContinuityRemoteAction
+                            onRequestRemoteAction = ::requestContinuityRemoteAction,
+                            onPickMedia = { continuityMediaPicker.launch(arrayOf("image/*", "audio/*", "video/*")) },
+                            onOpenMedia = ::downloadContinuityMedia
                         )
                     }
                 }
@@ -541,6 +546,80 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun uploadContinuityMedia(uri: Uri) {
+        if (continuityBusy) return
+        continuityBusy = true
+        lifecycleScope.launch {
+            try {
+                val mime = contentResolver.getType(uri) ?: throw IllegalArgumentException("Selected file type could not be identified.")
+                val kind = when {
+                    mime.startsWith("image/") -> "image"
+                    mime.startsWith("audio/") -> "voice"
+                    mime.startsWith("video/") -> "video"
+                    else -> throw IllegalArgumentException("Choose an image, audio recording, or video.")
+                }
+                val bytes = withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > 100 * 1024 * 1024) throw IllegalArgumentException("Media must be 100 MB or smaller.")
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    } ?: throw IllegalStateException("Selected media could not be opened.")
+                }
+                val active = withContext(Dispatchers.IO) { auth.validSession() }
+                val uploaded = withContext(Dispatchers.IO) { continuityRepository.uploadPrivateMedia(active, bytes, mime) }
+                val objectPath = uploaded.getString("object_path")
+                withContext(Dispatchers.IO) { continuityRepository.sendPrivateMediaDrop(active, kind, objectPath, mime) }
+                continuityStatus = "Private $kind media uploaded and shared with your active devices."
+            } catch (error: Exception) {
+                continuityStatus = error.message ?: "Private media upload failed."
+            } finally {
+                continuityBusy = false
+                if (screen == AppScreen.CONTINUITY) refreshContinuityData()
+            }
+        }
+    }
+
+    private fun downloadContinuityMedia(objectPath: String, mimeType: String) {
+        if (continuityBusy) return
+        continuityBusy = true
+        lifecycleScope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) {
+                    continuityRepository.downloadPrivateMedia(auth.validSession(), objectPath)
+                }
+                val extension = when (mimeType) {
+                    "image/jpeg" -> "jpg"
+                    "image/png" -> "png"
+                    "image/webp" -> "webp"
+                    "audio/webm" -> "webm"
+                    "audio/mp4" -> "m4a"
+                    "audio/mpeg" -> "mp3"
+                    "video/webm" -> "webm"
+                    else -> "mp4"
+                }
+                val file = java.io.File(cacheDir, "vexora-private-media-${System.currentTimeMillis()}.$extension")
+                withContext(Dispatchers.IO) { file.writeBytes(bytes) }
+                val contentUri = androidx.core.content.FileProvider.getUriForFile(
+                    this@MainActivity, "${BuildConfig.APPLICATION_ID}.fileprovider", file
+                )
+                val view = Intent(Intent.ACTION_VIEW).setDataAndType(contentUri, mimeType)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (view.resolveActivity(packageManager) != null) startActivity(view)
+                else continuityStatus = "Media downloaded to the app cache; no compatible viewer is installed."
+            } catch (error: Exception) {
+                continuityStatus = error.message ?: "Private media download failed."
+            } finally { continuityBusy = false }
+        }
+    }
+
     private fun refreshContinuityData() {
         if (session == null || continuityBusy) return
         continuityBusy = true
@@ -560,7 +639,9 @@ class MainActivity : FragmentActivity() {
                     val content = payload.optString("text").ifBlank { payload.optString("url") }
                     continuityDrops.add(ContinuityDropItem(
                         item.optString("id"), item.optString("kind"), content,
-                        item.optString("created_at").replace("T", " ").take(16)
+                        item.optString("created_at").replace("T", " ").take(16),
+                        payload.optString("object_path").takeIf { it.isNotBlank() },
+                        payload.optString("mime_type").takeIf { it.isNotBlank() }
                     ))
                 }
                 continuityDevices.clear()
