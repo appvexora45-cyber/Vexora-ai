@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="VEXORA AI Splash Logo">
+  <defs>
+    <linearGradient id="splashV" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#00E5FF" /><stop offset="100%" stop-color="#7C4DFF" /></linearGradient>
+    <linearGradient id="splashBot" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#FFFFFF" /><stop offset="100%" stop-color="#CBD5E1" /></linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="#080D18" /><circle cx="256" cy="220" r="128" fill="#00E5FF" fill-opacity="0.07" />
+  <path d="M124 114 H188 L256 264 L324 114 H388 L284 328 H228 Z" fill="none" stroke="url(#splashV)" stroke-width="15" stroke-linejoin="round" />
+  <rect x="214" y="138" width="84" height="68" rx="28" fill="url(#splashBot)" /><rect x="224" y="152" width="64" height="36" rx="15" fill="#090D16" />
+  <circle cx="242" cy="170" r="6" fill="#00E5FF" /><circle cx="270" cy="170" r="6" fill="#00E5FF" />
+  <path d="M204 236 H308 L322 304 H190 Z" fill="#1E293B" stroke="#475569" stroke-width="4" stroke-linejoin="round" />
+  <text x="256" y="388" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="44" font-weight="800" letter-spacing="6">VEXORA</text>
+  <text x="256" y="422" text-anchor="middle" fill="#00E5FF" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" font-weight="700" letter-spacing="5">AI ASSISTANT</text>
+</svg>

@@ -1,19 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
-  <title id="title">VEXORA glowing V orb</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="VEXORA AI Assistant Logo">
   <defs>
-    <radialGradient id="orb" cx="35%" cy="25%" r="80%">
-      <stop offset="0" stop-color="#163D58"/>
-      <stop offset="1" stop-color="#050B14"/>
-    </radialGradient>
-    <linearGradient id="ring" x1="14" y1="15" x2="112" y2="113" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#00E5FF"/><stop offset="1" stop-color="#2979FF"/>
-    </linearGradient>
-    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
-      <feGaussianBlur stdDeviation="4" result="blur"/>
-      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#0B1220" /><stop offset="100%" stop-color="#060913" /></linearGradient>
+    <linearGradient id="vGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#00E5FF" /><stop offset="55%" stop-color="#38BDF8" /><stop offset="100%" stop-color="#7C4DFF" /></linearGradient>
+    <linearGradient id="botShell" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#FFFFFF" /><stop offset="100%" stop-color="#CBD5E1" /></linearGradient>
+    <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#00E5FF" stop-opacity="0.95" /><stop offset="60%" stop-color="#00E5FF" stop-opacity="0.25" /><stop offset="100%" stop-color="#00E5FF" stop-opacity="0" /></radialGradient>
   </defs>
-  <circle cx="64" cy="64" r="53" fill="url(#orb)" stroke="url(#ring)" stroke-width="5" filter="url(#glow)"/>
-  <circle cx="64" cy="64" r="43" fill="none" stroke="#2979FF" stroke-opacity=".45" stroke-width="1.5"/>
-  <path d="M37 38 57 87Q64 103 71 87L91 38" fill="none" stroke="#00E5FF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+  <rect x="16" y="16" width="480" height="480" rx="96" fill="url(#bgGrad)" stroke="#1E293B" stroke-width="4" />
+  <path d="M96 92 H178 L256 266 L334 92 H416 L286 356 H226 Z" fill="none" stroke="url(#vGrad)" stroke-width="18" stroke-linejoin="round" />
+  <path d="M174 282 C174 252 338 252 338 282 L352 346 H160 Z" fill="#1E293B" stroke="#475569" stroke-width="5" stroke-linejoin="round" />
+  <rect x="184" y="314" width="144" height="24" rx="10" fill="#334155" />
+  <path d="M214 218 H298 L312 308 H200 Z" fill="url(#botShell)" />
+  <path d="M206 204 L168 264 L194 278 L222 232 Z" fill="url(#botShell)" />
+  <path d="M306 204 L344 252 L322 268 L290 232 Z" fill="url(#botShell)" />
+  <circle cx="358" cy="242" r="38" fill="url(#coreGlow)" />
+  <circle cx="358" cy="242" r="14" fill="none" stroke="#00E5FF" stroke-width="3.5" />
+  <ellipse cx="358" cy="242" rx="22" ry="8" transform="rotate(-28 358 242)" fill="none" stroke="#7C4DFF" stroke-width="2.5" />
+  <circle cx="358" cy="242" r="5" fill="#FFFFFF" />
+  <rect x="206" y="126" width="100" height="82" rx="36" fill="url(#botShell)" />
+  <rect x="218" y="144" width="76" height="42" rx="18" fill="#090D16" />
+  <circle cx="240" cy="165" r="7" fill="#00E5FF" /><circle cx="272" cy="165" r="7" fill="#00E5FF" />
+  <path d="M247 177 Q256 183 265 177" fill="none" stroke="#38BDF8" stroke-width="3" stroke-linecap="round" />
+  <text x="256" y="408" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="48" font-weight="800" letter-spacing="6">VEXORA</text>
+  <text x="256" y="444" text-anchor="middle" fill="#00E5FF" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="700" letter-spacing="5">AI ASSISTANT</text>
 </svg>

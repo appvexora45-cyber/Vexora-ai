@@ -1,23 +1,9 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#2979FF"
-        android:strokeWidth="3"
-        android:pathData="M54,8 A46,46 0,1 1,53.9 8" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#00E5FF"
-        android:strokeWidth="2"
-        android:pathData="M54,17 A37,37 0,1 1,53.9 17" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#00E5FF"
-        android:strokeWidth="7"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M31,34 L48,74 Q54,88 60,74 L77,34" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="256" android:viewportHeight="256">
+    <path android:fillColor="#00000000" android:strokeColor="#38BDF8" android:strokeWidth="14" android:strokeLineJoin="round" android:pathData="M44,46 L88,46 L128,148 L168,46 L212,46 L148,206 L108,206 Z" />
+    <path android:fillColor="#CBD5E1" android:pathData="M114,72 H142 C157,72 170,85 170,100 V112 C170,128 157,140 142,140 H114 C98,140 86,128 86,112 V100 C86,85 98,72 114,72 Z" />
+    <path android:fillColor="#090D16" android:pathData="M111,86 H145 C154,86 160,92 160,101 V107 C160,116 154,122 145,122 H111 C102,122 96,116 96,107 V101 C96,92 102,86 111,86 Z" />
+    <path android:fillColor="#00E5FF" android:pathData="M108,104 A6,6 0,1 0,120 104 A6,6 0,1 0,108 104" />
+    <path android:fillColor="#00E5FF" android:pathData="M136,104 A6,6 0,1 0,148 104 A6,6 0,1 0,136 104" />
+    <path android:fillColor="#1E293B" android:strokeColor="#38BDF8" android:strokeWidth="4" android:strokeLineJoin="round" android:pathData="M98,164 H158 L168,204 H88 Z" />
+    <path android:fillColor="#00E5FF" android:pathData="M178,128 A10,10 0,1 0,198 128 A10,10 0,1 0,178 128" />
 </vector>

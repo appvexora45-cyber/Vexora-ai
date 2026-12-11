@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="VEXORA AI Launcher Mark">
+  <defs>
+    <linearGradient id="iconV" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#00E5FF" /><stop offset="100%" stop-color="#7C4DFF" /></linearGradient>
+    <linearGradient id="iconHead" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#FFFFFF" /><stop offset="100%" stop-color="#CBD5E1" /></linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="#080D18" />
+  <path d="M44 46 H88 L128 148 L168 46 H212 L148 206 H108 Z" fill="none" stroke="url(#iconV)" stroke-width="14" stroke-linejoin="round" />
+  <rect x="86" y="72" width="84" height="68" rx="28" fill="url(#iconHead)" /><rect x="96" y="86" width="64" height="36" rx="15" fill="#090D16" />
+  <circle cx="114" cy="104" r="6" fill="#00E5FF" /><circle cx="142" cy="104" r="6" fill="#00E5FF" />
+  <path d="M98 164 H158 L168 204 H88 Z" fill="#1E293B" stroke="#38BDF8" stroke-width="4" stroke-linejoin="round" />
+  <circle cx="188" cy="128" r="10" fill="#00E5FF" />
+</svg>
