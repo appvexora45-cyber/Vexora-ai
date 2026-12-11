@@ -140,6 +140,7 @@ export async function syncStore(store, adapter, since = 0) {
   for (const record of merged) {
     assertOwnerUnchanged();
     const saved = await store.put({ ...record, synced: true });
+    assertOwnerUnchanged();
     if (!saved) throw new Error("Local memory sync state could not be saved; retry synchronization.");
     persisted.push({ ...record, synced: true });
   }

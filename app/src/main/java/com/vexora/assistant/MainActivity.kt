@@ -402,6 +402,7 @@ class MainActivity : FragmentActivity() {
                     commandMemoryBrain.shortTerm.clear()
                     withContext(Dispatchers.IO) { auth.signOut() }
                     session = null
+                    localCommandMessages.clear()
                     screen = AppScreen.LOGIN
                 } else {
                     val cachedSession = auth.currentSession()
@@ -1382,8 +1383,7 @@ class MainActivity : FragmentActivity() {
                 val refreshed = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), chatId)
                 }
-                messages.clear()
-                messages.addAll(refreshed)
+                replaceMessagesWithLocal(chatId, refreshed)
                 syncContinuitySession(chatId, refreshed)
                 refreshed.lastOrNull { it.role == "assistant" }?.content?.let(dualTts::speak)
                 chatError = null
@@ -1437,8 +1437,7 @@ class MainActivity : FragmentActivity() {
                 val refreshed = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), chatId)
                 }
-                messages.clear()
-                messages.addAll(refreshed)
+                replaceMessagesWithLocal(chatId, refreshed)
                 syncContinuitySession(chatId, refreshed)
                 dualTts.speak(reply)
                 loadChats()
