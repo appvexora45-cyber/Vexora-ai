@@ -24,6 +24,8 @@ class CommandIntentParserTest {
     }
     @Test fun parsesRecorderCommandsForCentralDispatcher() {
         assertEquals(ParsedDeviceCommand.RecorderStart, CommandIntentParser.parse("start recording"))
+        assertEquals(ParsedDeviceCommand.RecorderPause, CommandIntentParser.parse("pause recording"))
+        assertEquals(ParsedDeviceCommand.RecorderResume, CommandIntentParser.parse("resume recording"))
         assertEquals(ParsedDeviceCommand.RecorderStop, CommandIntentParser.parse("stop recording"))
         assertEquals(ParsedDeviceCommand.RecorderList, CommandIntentParser.parse("list recordings"))
     }
