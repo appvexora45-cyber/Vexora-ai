@@ -241,6 +241,8 @@ export class ContinuityClient {
   async requestRemoteAction(targetDeviceId, actionName, argumentsObject = {}) {
     if (!ALLOWED_REMOTE_ACTIONS.has(actionName)) throw new TypeError("Unsupported remote action.");
     await this.register();
+    const available = await this.devices();
+    if (!available.some(device => device.device_id === targetDeviceId)) throw new Error("Target device is not active or has been revoked.");
     const session = await this.auth.getSession();
     const rows = await this.request("continuity_remote_actions", "", {
       method: "POST", headers: { Prefer: "return=representation" },
