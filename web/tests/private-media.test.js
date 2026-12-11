@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPrivateMediaUrl, downloadPrivateMedia, uploadPrivateMedia } from "../src/core/private-media.js";
+import { createPrivateMediaUrl, downloadPrivateMedia, flushOfflineMedia, uploadPrivateMedia } from "../src/core/private-media.js";
 
 const auth = { getSession: async () => ({ user: { id: "user-123" } }), getAccessToken: async () => "jwt" };
 
@@ -78,7 +78,7 @@ test("offline media flush preserves another account's encrypted queue items", as
   const ownPath = "user-123/device-123/own.png";
   const removed = [];
   const uploadedUrls = [];
-  const result = await (await import("../src/core/private-media.js")).flushOfflineMedia({
+  const result = await flushOfflineMedia({
     url: "https://example.supabase.co",
     publishableKey: "public",
     auth,
