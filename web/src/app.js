@@ -108,13 +108,37 @@ async function refreshContinuityInbox() {
     }
   } catch (error) { toast("Drop inbox unavailable: " + error.message); }
 }
+async function refreshContinuityDevices() {
+  if (!continuityClient) return;
+  const devices = await continuityClient.devices();
+  const list = $("continuity-devices");
+  const select = $("remote-target");
+  const previous = select.value;
+  list.replaceChildren(...devices.map(device => {
+    const li = document.createElement("li");
+    const label = document.createElement("span");
+    label.textContent = device.label + " · " + device.platform + " · " + new Date(device.last_seen_at).toLocaleString();
+    const revoke = document.createElement("button");
+    revoke.type = "button"; revoke.className = "quiet-button"; revoke.textContent = "Revoke";
+    revoke.addEventListener("click", async () => {
+      try { await continuityClient.revokeDevice(device.device_id); await refreshContinuityDevices(); toast("Device access revoked."); }
+      catch (error) { toast("Could not revoke device: " + error.message); }
+    });
+    li.append(label, revoke);
+    return li;
+  }));
+  select.replaceChildren(new Option("Choose a paired device", ""));
+  for (const device of devices) select.add(new Option(device.label + " · " + device.platform, device.device_id));
+  if (devices.some(device => device.device_id === previous)) select.value = previous;
+  if (!devices.length) list.append(document.createElement("li")).textContent = "No other devices registered.";
+}
 async function refreshContinuityUI() {
   const panel = $("continuity-panel");
   if (!panel) return;
   const signedIn = Boolean(await authClient?.getSession());
   panel.hidden = !signedIn || !continuityClient;
   if (signedIn && continuityClient) {
-    try { await continuityClient.register(); await refreshContinuityInbox(); }
+    try { await continuityClient.register(); await refreshContinuityDevices(); await refreshContinuityInbox(); }
     catch (error) { toast("Device continuity unavailable: " + error.message); }
   }
 }
@@ -142,6 +166,26 @@ $("drop-form")?.addEventListener("submit", async event => {
   } catch (error) { toast("Drop could not be sent: " + error.message); }
 });
 $("refresh-drops")?.addEventListener("click", refreshContinuityInbox);
+$("remote-action-form")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  try {
+    const target = $("remote-target").value;
+    const action = $("remote-action").value;
+    const argument = $("remote-argument").value.trim();
+    if (!target) throw new Error("Choose a paired device.");
+    const args = {};
+    if (action === "open_app") args.app = argument;
+    if (action === "tap_text" || action === "type_text") args.text = argument;
+    if (["open_app", "tap_text", "type_text"].includes(action) && !argument) throw new Error("Enter the app name or text.");
+    await continuityClient.requestRemoteAction(target, action, args);
+    $("remote-argument").value = "";
+    toast("Request sent. The target device must approve it locally.");
+  } catch (error) { toast("Remote action request failed: " + error.message); }
+});
+$("refresh-devices")?.addEventListener("click", async () => {
+  try { await refreshContinuityDevices(); } catch (error) { toast("Device list unavailable: " + error.message); }
+});
+
 
 async function handleMessage(raw) {
   const command = parseCommand(raw);
