@@ -18,15 +18,13 @@
 - Drop stores text or HTTPS URLs, not raw media bytes. Use private Supabase Storage objects and short-lived signed URLs before sending private media.
 - Supabase RLS limits rows to the authenticated owner. For production multi-device revocation, device-bound authentication or a server-verified device credential is required; a client-provided device ID alone is not a security boundary.
 
-## Remaining integration / validation
+## Remaining production validation
 
-- Wire the Android repository, persistent replay guard and Step 7 biometric/PIN adapter into MainActivity with a foreground approval UI and lifecycle trigger; the repository and adapter are implemented but not yet exposed through app screens.
-- Add Android native Drop send/receive UI and schedule durable local offline queue replay; the encrypted repository queue is implemented but no screen/worker currently invokes it.
-- Add iOS native integration if a native iOS app is shipped; the current iPhone path is the Step 13 PWA.
-- Synchronize active chat/session continuation and mood/persona state, not only the existing Step 13 memory records.
-- Add private Storage upload/download for image, voice and video media.
-- Migration has been applied to the connected VEXORA-ai Supabase project; verify the target environment before production release. CI does not apply database migrations automatically.
-- Test two real devices, including browser refresh, offline/online replay, expired/reused pairing codes, revoked sessions, and biometric/PIN denial.
+- Real-device validation on two authenticated devices is still required, including offline/online replay, expired and reused pairing codes, device revocation, and biometric/PIN denial.
+- Drop media currently carries HTTPS URLs; private Supabase Storage upload/download and short-lived signed URL issuance are not implemented by the composer.
+- iPhone support is through the Step 13 PWA. A separate native iOS application is not part of this branch.
+- Confirm Supabase Auth leaked-password protection and production security settings in the project dashboard before public release.
+- CI does not apply database migrations automatically. Both Step 14 migrations were applied to the connected VEXORA-ai Supabase project and the tables/RLS policies were verified.
 
 ## Manual browser test
 
@@ -38,4 +36,4 @@
 
 ## Important status
 
-This branch is a Step 14 implementation slice, not a claim of end-to-end completion. Remote action execution, native Android Drop UI, cross-device active-session continuity, native iOS integration, and physical-device validation remain blocked on the integration work above.
+The Android and web implementation is wired in this branch: native pairing/Drop UI, encrypted Android offline queue, session snapshot restore/sync, and locally Step 7-gated remote action requests are connected. End-to-end completion still depends on passing final Android CI and physical multi-device validation; private binary media transfer and native iOS remain out of scope.
