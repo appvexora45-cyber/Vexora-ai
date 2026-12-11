@@ -32,6 +32,7 @@ class ScreenShareService : Service() {
     private var reader: ImageReader? = null
     private val frameScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var lastForwardedFrameAt = 0L
+    private val frameProcessingGate = FrameProcessingGate()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { stopCapture(); VisionFrameStore.clearSource("screen"); stopSelf(); return START_NOT_STICKY }
@@ -56,11 +57,14 @@ class ScreenShareService : Service() {
                 imageReader.setOnImageAvailableListener({ source ->
                     val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
                     val now = android.os.SystemClock.elapsedRealtime()
-                    if (VisionFrameStore.isPaused() || now - lastForwardedFrameAt < 1000L) {
+                    if (VisionFrameStore.isPaused() || now - lastForwardedFrameAt < 1000L || !frameProcessingGate.tryAcquire()) {
                         frame.close()
                     } else {
                         lastForwardedFrameAt = now
-                        frameScope.launch { frame.use { forwardFrameToGemini(it) } }
+                        frameScope.launch { forwardFrameToGemini(frame) }.invokeOnCompletion {
+                            runCatching { frame.close() }
+                            frameProcessingGate.release()
+                        }
                     }
                 }, android.os.Handler(mainLooper))
             }

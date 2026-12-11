@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101827">
+  <meta name="theme-color" content="#0b1220">
   <meta name="description" content="VEXORA AI — your assistant across phone, tablet and desktop.">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="data:,">
@@ -23,23 +23,75 @@
         <button class="nav-item active" type="button">✦ Assistant</button>
         <section class="capability-card"><h2>Device capabilities</h2><ul id="capability-list"><li>Detecting browser features…</li></ul></section>
         <p class="sidebar-note">Some device actions require native Android permissions and are not available in a browser.</p>
+        <section id="continuity-panel" class="capability-card" hidden aria-labelledby="continuity-title">
+          <h2 id="continuity-title">Device Drop & Pairing</h2>
+          <p class="sidebar-note">Sign in with the same VEXORA account on both devices. Pairing codes expire after five minutes.</p>
+          <button id="pairing-create" class="quiet-button" type="button">Create pairing code</button>
+          <p id="pairing-code" aria-live="polite"></p>
+          <form id="pair-form">
+            <label for="pair-code">Pair this device with a code</label>
+            <input id="pair-code" autocomplete="one-time-code" inputmode="text" maxlength="12" placeholder="10-character code" required>
+            <button class="quiet-button" type="submit">Pair device</button>
+          </form>
+          <form id="drop-form">
+            <label for="drop-kind">Send a drop</label>
+            <select id="drop-kind">
+              <option value="note">Note</option><option value="command">Command / prompt</option>
+              <option value="link">Link</option><option value="image">Image URL</option>
+              <option value="voice">Voice URL</option><option value="video">Video URL</option><option value="media">Creative media URL</option>
+            </select>
+            <label for="drop-value">Text or HTTPS media link</label>
+            <textarea id="drop-value" rows="2" maxlength="4000" required placeholder="Write a note or paste an HTTPS link…"></textarea>
+            <button class="send-button" type="submit">Send to my devices</button>
+          </form>
+          <label for="drop-file">Or upload a private image, voice clip, or video</label>
+          <input id="drop-file" type="file" accept="image/*,audio/*,video/*">
+          <button id="upload-private-media" class="quiet-button" type="button">Upload private media</button>
+          <div class="panel-heading"><h3>Paired devices</h3><button id="refresh-devices" class="quiet-button" type="button">Refresh</button></div>
+          <ul id="continuity-devices" class="notes-list"><li>No other devices registered.</li></ul>
+          <form id="remote-action-form">
+            <label for="remote-target">Send a remote action request to</label>
+            <select id="remote-target" required><option value="">Choose a paired device</option></select>
+            <label for="remote-action">Action</label>
+            <select id="remote-action"><option value="read_screen">Read screen</option><option value="open_app">Open app</option><option value="tap_text">Tap visible text</option><option value="type_text">Type text</option><option value="navigate_back">Go back</option><option value="scroll_forward">Scroll forward</option></select>
+            <label for="remote-argument">App name or text (when required)</label>
+            <input id="remote-argument" maxlength="500" placeholder="Settings / visible text">
+            <button class="quiet-button" type="submit">Request on device</button>
+          </form>
+          <div class="panel-heading"><h3>Incoming drops</h3><button id="refresh-drops" class="quiet-button" type="button">Refresh</button></div>
+          <ul id="drop-inbox" class="notes-list"><li>No incoming drops.</li></ul>
+          <p class="sidebar-note">Browser requests never execute phone actions. The receiving Android device must approve each request with its local biometric/PIN.</p>
+        </section>
+
       </aside>
       <section class="main-panel" aria-label="VEXORA assistant">
-        <div class="welcome">
-          <p class="eyebrow">YOUR UNIVERSAL AI COMPANION</p>
-          <h1>How can I help<br><span>you today?</span></h1>
-          <p>Talk, type, explore ideas, and continue across your devices.</p>
+        <div class="welcome hud-heading">
+          <p class="eyebrow">VEXORA · COMMAND CENTER</p>
+          <h1>Good day.<br><span>Systems online.</span></h1>
+          <p>Voice, vision, memory and device continuity at your command.</p>
           <div class="quick-actions">
             <button data-prompt="Tell me a joke" type="button">☻ Tell me a joke</button>
             <button data-prompt="Suggest music" type="button">♫ Music suggestion</button>
             <button data-prompt="Set mood to JARVIS" type="button">✧ JARVIS mode</button>
           </div>
         </div>
-        <div id="conversation" class="conversation" aria-live="polite" aria-label="Conversation"></div>
+        <section class="command-center" aria-label="JARVIS live command center">
+          <div class="orb-stage"><div id="arc-orb" class="arc-orb" role="img" aria-label="VEXORA reactive voice visualizer"><span>V</span></div><p class="orb-caption" id="orb-caption">VEXORA CORE · STANDBY</p></div>
+          <div class="telemetry-grid" aria-label="Live system telemetry">
+            <article class="telemetry-card"><span>NETWORK</span><strong id="hud-network">CHECKING</strong><small id="hud-network-detail">Local-first connection</small></article>
+            <article class="telemetry-card"><span>VOICE</span><strong id="hud-voice">READY</strong><small id="hud-voice-detail">Browser speech capability</small></article>
+            <article class="telemetry-card"><span>VISION</span><strong id="hud-vision">READY</strong><small id="hud-vision-detail">Camera / screen access</small></article>
+            <article class="telemetry-card"><span>PERSONA</span><strong id="hud-persona">JARVIS</strong><small id="hud-persona-detail">Adaptive response engine</small></article>
+          </div>
+        </section>
+        <details id="event-log" class="event-log">
+          <summary><span>Command &amp; memory log</span><span id="event-count">0 EVENTS</span></summary>
+          <div id="conversation" class="conversation" aria-live="polite" aria-label="Command event log"></div>
+        </details>
         <section class="media-tools" aria-labelledby="media-tools-title"><h2 id="media-tools-title">Creative media</h2><form id="media-form"><label for="media-kind">Create</label><select id="media-kind"><option value="image">Picture</option><option value="audio">Voice preview (device)</option><option value="video">Video</option></select><label for="media-prompt">Describe what to create</label><textarea id="media-prompt" rows="2" maxlength="4000" placeholder="Describe your picture, voice or video…"></textarea><button id="generate-media" class="send-button" type="submit">Generate media</button></form><div id="generated-media" class="generated-media" aria-live="polite"></div><p class="sidebar-note">Requires a configured secure media-generation backend. No provider API key is stored in this browser.</p></section>
         <form id="chat-form" class="composer">
-          <label class="sr-only" for="message-input">Message VEXORA</label>
-          <textarea id="message-input" rows="1" placeholder="Message VEXORA…" autocomplete="off"></textarea>
+          <label class="sr-only" for="message-input">Command VEXORA</label>
+          <textarea id="message-input" rows="1" placeholder="Enter a command or ask VEXORA…" autocomplete="off"></textarea>
           <div class="composer-actions">
             <div><button id="voice-button" class="icon-button" type="button" aria-label="Start voice input" title="Voice input">🎙</button><button id="camera-button" class="icon-button" type="button" aria-label="Open camera" title="Camera">▣</button><button id="screen-button" class="icon-button" type="button" aria-label="Share screen" title="Share screen">▤</button></div>
             <button class="send-button" type="submit">Send ↑</button>

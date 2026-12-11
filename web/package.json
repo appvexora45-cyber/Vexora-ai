@@ -1,10 +1,11 @@
 {
   "name": "vexora-universal-web",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "check": "node --check src/app.js && node --check src/core/platform.js && node --check src/core/persona.js && node --check src/core/commands.js && node --check src/core/storage.js && node --check src/core/media.js && node --check src/core/providers.js && node --check src/core/auth.js && node --check src/core/supabase-memory.js && node --check config.js && node --check sw.js"
+    "lint": "npx --yes eslint@9.39.1 --config eslint.config.js src tests scripts config.js sw.js && node scripts/lint.mjs",
+    "check": "node --check src/app.js && node --check src/core/platform.js && node --check src/core/persona.js && node --check src/core/commands.js && node --check src/core/storage.js && node --check src/core/media.js && node --check src/core/providers.js && node --check src/core/auth.js && node --check src/core/supabase-memory.js && node --check config.js && node --check sw.js && node --check src/core/continuity.js && node --check src/core/private-media.js"
   }
 }

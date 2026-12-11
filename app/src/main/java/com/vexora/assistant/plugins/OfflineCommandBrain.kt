@@ -9,6 +9,8 @@ object OfflineCommandBrain {
                 ParsedDeviceCommand.TorchOn -> ActionRequest("torch_on")
                 ParsedDeviceCommand.TorchOff -> ActionRequest("torch_off")
                 ParsedDeviceCommand.RecorderStart -> ActionRequest("recording_start")
+                ParsedDeviceCommand.RecorderPause -> ActionRequest("recording_pause")
+                ParsedDeviceCommand.RecorderResume -> ActionRequest("recording_resume")
                 ParsedDeviceCommand.RecorderStop -> ActionRequest("recording_stop")
                 ParsedDeviceCommand.RecorderList -> ActionRequest("recording_list")
                 is ParsedDeviceCommand.Dial -> ActionRequest("dial_phone", mapOf("number" to command.number))

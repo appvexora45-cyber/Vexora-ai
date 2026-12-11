@@ -23,7 +23,7 @@ fun LoginScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     ScreenFrame {
-        Spacer(Modifier.weight(.4f))
+        Spacer(Modifier.height(20.dp))
         Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.fillMaxWidth()) {
             GlowOrb(size=104.dp); Spacer(Modifier.height(18.dp))
             Text("VEXORA",color=VexoraColors.Cyan,style=MaterialTheme.typography.headlineMedium)
@@ -43,7 +43,7 @@ fun LoginScreen(
         OutlinedButton(onClick={onOAuth("google")},enabled=!loading,modifier=Modifier.fillMaxWidth().height(50.dp),shape=RoundedCornerShape(14.dp)){Text("Continue with Google")}
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick={onOAuth("github")},enabled=!loading,modifier=Modifier.fillMaxWidth().height(50.dp),shape=RoundedCornerShape(14.dp)){Text("Continue with GitHub")}
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(24.dp))
         Text("SECURE SUPABASE AUTH • ENCRYPTED SESSION",Modifier.align(Alignment.CenterHorizontally).padding(bottom=18.dp),color=VexoraColors.TextSecondary,fontSize=9.sp,letterSpacing=1.sp)
     }
 }

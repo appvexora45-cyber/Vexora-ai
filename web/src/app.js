@@ -6,10 +6,13 @@ import { AssistantApiClient, MediaGenerationClient } from "./core/providers.js";
 import { SupabaseAuthClient } from "./core/auth.js";
 import { SupabaseMemorySyncAdapter } from "./core/supabase-memory.js";
 import { openCamera, shareScreen, stopMedia } from "./core/media.js";
+import { ContinuityClient } from "./core/continuity.js";
+import { uploadPrivateMedia, downloadPrivateMedia, flushOfflineMedia } from "./core/private-media.js";
 
 const $ = id => document.getElementById(id);
 const persona = new MoodPersonaEngine();
 const memory = new BrowserMemoryStore();
+let generatedObjectUrl = null;
 const config = window.VEXORA_CONFIG ?? {};
 const authClient = config.supabaseUrl && config.supabasePublishableKey
   ? new SupabaseAuthClient({ url: config.supabaseUrl, publishableKey: config.supabasePublishableKey })
@@ -25,6 +28,8 @@ const syncAdapter = authClient
   ? new SupabaseMemorySyncAdapter({ url: config.supabaseUrl, publishableKey: config.supabasePublishableKey, auth: authClient })
   : null;
 const capabilities = detectPlatform();
+function capabilitiesPlatform() { return capabilities.isIOS ? "ios" : capabilities.isAndroid ? "android" : "desktop"; }
+const continuityClient = authClient ? new ContinuityClient({ url: config.supabaseUrl, publishableKey: config.supabasePublishableKey, auth: authClient, platform: capabilitiesPlatform(), deviceLabel: navigator.userAgent }) : null;
 let activeStream = null;
 let installPrompt = null;
 let recognition = null;
@@ -45,12 +50,24 @@ async function addMessage(role, text, persist = true) {
   node.append(label, body);
   $("conversation").append(node);
   node.scrollIntoView({ block: "nearest" });
+  const eventCount = $("event-count");
+  if (eventCount) eventCount.textContent = `${$("conversation").children.length} EVENTS`;
+  const orb = $("arc-orb");
+  if (orb) orb.dataset.state = role === "user" ? "processing" : "responding";
   if (persist) await memory.saveMessage(role, text);
 }
 function speak(text) {
   if (!capabilities.speechOutput) return;
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.rate = 1;
+  const orb = $("arc-orb");
+  const caption = $("orb-caption");
+  if (orb) orb.dataset.state = "speaking";
+  if (caption) caption.textContent = "VEXORA CORE · SPEAKING";
+  utterance.onend = utterance.onerror = () => {
+    if (orb) orb.dataset.state = "standby";
+    if (caption) caption.textContent = "VEXORA CORE · STANDBY";
+  };
   speechSynthesis.cancel();
   speechSynthesis.speak(utterance);
 }
@@ -70,30 +87,238 @@ function renderCapabilities() {
     return li;
   }));
   const signedIn = Boolean(authClient?.readSession()?.access_token);
+  const networkLabel = signedIn && navigator.onLine ? "CONNECTED" : navigator.onLine ? "ONLINE" : "OFFLINE";
+  const networkDetail = signedIn && navigator.onLine ? "Supabase session available" : navigator.onLine ? "Local-first connection" : "Local memory · queued sync";
   $("connection-status").textContent = signedIn
     ? (navigator.onLine ? "Supabase connected · online" : "Offline · local memory available")
     : (navigator.onLine ? "Online · local-first" : "Offline · local mode");
+  if ($("hud-network")) $("hud-network").textContent = networkLabel;
+  if ($("hud-network-detail")) $("hud-network-detail").textContent = networkDetail;
+  if ($("hud-voice")) $("hud-voice").textContent = capabilities.speechInput || capabilities.speechOutput ? "AVAILABLE" : "LIMITED";
+  if ($("hud-voice-detail")) $("hud-voice-detail").textContent = `Input ${capabilities.speechInput ? "on" : "off"} · output ${capabilities.speechOutput ? "on" : "off"}`;
+  if ($("hud-vision")) $("hud-vision").textContent = capabilities.camera || capabilities.screenShare ? "AVAILABLE" : "LIMITED";
+  if ($("hud-vision-detail")) $("hud-vision-detail").textContent = `Camera ${capabilities.camera ? "on" : "off"} · screen ${capabilities.screenShare ? "on" : "off"}`;
+  if ($("hud-persona")) $("hud-persona").textContent = String(persona.mood ?? "JARVIS").toUpperCase();
+  if ($("hud-persona-detail")) $("hud-persona-detail").textContent = "Adaptive response engine";
   for (const hint of capabilityGuidance(capabilities)) console.info(hint);
+}
+async function refreshContinuityInbox() {
+  if (!continuityClient || !(await authClient?.getSession())) return;
+  await flushBrowserMediaQueue();
+  try {
+    const items = await continuityClient.inbox();
+    const list = $("drop-inbox");
+    list.replaceChildren(...items.map(item => {
+      const li = document.createElement("li");
+      const title = document.createElement("strong");
+      title.textContent = item.kind.toUpperCase() + " · " + new Date(item.created_at).toLocaleString();
+      const body = document.createElement("p");
+      if (item.payload?.object_path) {
+        const download = document.createElement("button");
+        download.type = "button"; download.className = "quiet-button"; download.textContent = "Download private media";
+        download.addEventListener("click", async () => {
+          try {
+            const result = await downloadPrivateMedia({
+              url: config.supabaseUrl, publishableKey: config.supabasePublishableKey,
+              auth: authClient, deviceId: continuityClient.id, objectPath: item.payload.object_path
+            });
+            const objectUrl = URL.createObjectURL(result.blob);
+            const link = document.createElement("a");
+            link.href = objectUrl; link.download = "vexora-private-media";
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+          } catch (error) { toast("Private media download failed: " + error.message); }
+        });
+        body.textContent = item.payload.mime_type ?? "Private media attachment";
+        body.append(document.createElement("br"), download);
+      } else if (item.payload?.url) {
+        const link = document.createElement("a");
+        link.href = item.payload.url; link.textContent = item.payload.url;
+        link.target = "_blank"; link.rel = "noopener noreferrer";
+        body.append(link);
+      } else body.textContent = item.payload?.text ?? "Empty handoff";
+      const received = document.createElement("button");
+      received.type = "button"; received.className = "quiet-button"; received.textContent = "Mark received";
+      received.addEventListener("click", async () => {
+        try { await continuityClient.markDelivered(item.id); await refreshContinuityInbox(); }
+        catch (error) { toast("Could not mark handoff received: " + error.message); }
+      });
+      li.append(title, body, received);
+      return li;
+    }));
+    if (!items.length) {
+      const empty = document.createElement("li"); empty.textContent = "No incoming drops."; list.append(empty);
+    }
+  } catch (error) { toast("Drop inbox unavailable: " + error.message); }
+}
+async function refreshContinuityDevices() {
+  if (!continuityClient) return;
+  const devices = await continuityClient.devices();
+  const list = $("continuity-devices");
+  const select = $("remote-target");
+  const previous = select.value;
+  list.replaceChildren(...devices.map(device => {
+    const li = document.createElement("li");
+    const label = document.createElement("span");
+    label.textContent = device.label + " · " + device.platform + " · " + new Date(device.last_seen_at).toLocaleString();
+    const revoke = document.createElement("button");
+    revoke.type = "button"; revoke.className = "quiet-button"; revoke.textContent = "Revoke";
+    revoke.addEventListener("click", async () => {
+      try { await continuityClient.revokeDevice(device.device_id); await refreshContinuityDevices(); toast("Device access revoked."); }
+      catch (error) { toast("Could not revoke device: " + error.message); }
+    });
+    li.append(label, revoke);
+    return li;
+  }));
+  select.replaceChildren(new Option("Choose a paired device", ""));
+  for (const device of devices) select.add(new Option(device.label + " · " + device.platform, device.device_id));
+  if (devices.some(device => device.device_id === previous)) select.value = previous;
+  if (!devices.length) { const empty = document.createElement("li"); empty.textContent = "No other devices registered."; list.append(empty); }
+}
+async function refreshContinuityUI() {
+  const panel = $("continuity-panel");
+  if (!panel) return;
+  const signedIn = Boolean(await authClient?.getSession());
+  panel.hidden = !signedIn || !continuityClient;
+  if (signedIn && continuityClient) {
+    try { await continuityClient.register(); await refreshContinuityDevices(); await refreshContinuityInbox(); }
+    catch (error) { toast("Device continuity unavailable: " + error.message); }
+  }
+}
+$("pairing-create")?.addEventListener("click", async () => {
+  try {
+    const invite = await continuityClient.createPairingCode();
+    $("pairing-code").textContent = invite.code + " · expires " + new Date(invite.expiresAt).toLocaleTimeString();
+  } catch (error) { toast("Could not create pairing code: " + error.message); }
+});
+$("pair-form")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  try {
+    const result = await continuityClient.pairWithCode($("pair-code").value);
+    $("pair-code").value = "";
+    toast(result.paired ? "This device is paired to your VEXORA account." : "Pairing failed.");
+    await refreshContinuityUI();
+  } catch (error) { toast("Pairing failed: " + error.message); }
+});
+$("drop-form")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  try {
+    await continuityClient.sendDrop($("drop-kind").value, $("drop-value").value);
+    $("drop-value").value = "";
+    toast("Drop queued securely for your other VEXORA devices.");
+  } catch (error) { toast("Drop could not be sent: " + error.message); }
+});
+$("refresh-drops")?.addEventListener("click", refreshContinuityInbox);
+$("upload-private-media")?.addEventListener("click", async () => {
+  try {
+    if (!continuityClient || !(await authClient?.getSession())) throw new Error("Sign in before uploading media.");
+    const file = $("drop-file")?.files?.[0];
+    if (!file) throw new Error("Choose an image, voice clip, or video first.");
+    const kind = file.type.startsWith("image/") ? "image" : file.type.startsWith("audio/") ? "voice" : file.type.startsWith("video/") ? "video" : "";
+    if (!kind) throw new Error("Unsupported media type.");
+    const result = await uploadPrivateMedia({
+      url: config.supabaseUrl, publishableKey: config.supabasePublishableKey,
+      auth: authClient, deviceId: continuityClient.id, blob: file, kind
+    });
+    if (result.queued) {
+      toast("Media encrypted and queued locally; it will upload when you reconnect.");
+    } else {
+      await continuityClient.sendPrivateMediaDrop(kind, result.objectPath, file.type);
+      toast("Private media uploaded and shared with your devices.");
+    }
+    $("drop-file").value = "";
+    await refreshContinuityInbox();
+  } catch (error) { toast("Private media upload failed: " + error.message); }
+});
+async function flushBrowserMediaQueue() {
+  if (!continuityClient || !authClient || !navigator.onLine) return;
+  try {
+    const count = await flushOfflineMedia({
+      url: config.supabaseUrl, publishableKey: config.supabasePublishableKey,
+      auth: authClient, deviceId: continuityClient.id, continuityClient
+    });
+    if (count) toast(`Uploaded ${count} queued private media file(s).`);
+  } catch (error) { console.warn("Offline media replay pending:", error.message); }
+}
+window.addEventListener("online", () => {
+  renderCapabilities();
+  flushBrowserMediaQueue();
+  continuityClient?.flushOfflineQueue().catch(error => console.warn("Drop replay pending:", error.message));
+});
+window.addEventListener("offline", renderCapabilities);
+window.addEventListener("pagehide", () => { if (generatedObjectUrl) URL.revokeObjectURL(generatedObjectUrl); });
+
+$("remote-action-form")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  try {
+    const target = $("remote-target").value;
+    const action = $("remote-action").value;
+    const argument = $("remote-argument").value.trim();
+    if (!target) throw new Error("Choose a paired device.");
+    const args = {};
+    if (action === "open_app") args.app = argument;
+    if (action === "tap_text" || action === "type_text") args.text = argument;
+    if (["open_app", "tap_text", "type_text"].includes(action) && !argument) throw new Error("Enter the app name or text.");
+    await continuityClient.requestRemoteAction(target, action, args);
+    $("remote-argument").value = "";
+    toast("Request sent. The target device must approve it locally.");
+  } catch (error) { toast("Remote action request failed: " + error.message); }
+});
+$("refresh-devices")?.addEventListener("click", async () => {
+  try { await refreshContinuityDevices(); } catch (error) { toast("Device list unavailable: " + error.message); }
+});
+
+
+async function syncContinuitySession() {
+  if (!continuityClient || !(await authClient?.getSession())) return;
+  try {
+    const messages = await memory.messages(50);
+    const mediaHistory = await memory.mediaHistory(50);
+    await continuityClient.syncSessionState({
+      mood: persona.mood,
+      messages,
+      mediaHistory
+    });
+  } catch (error) {
+    console.warn("Cross-device session sync pending:", error.message);
+  }
 }
 async function handleMessage(raw) {
   const command = parseCommand(raw);
   let reply = "";
-  if (command.type === "chat" && assistantClient && authClient) {
-    const session = await authClient.getSession();
-    if (session) {
+  let cloudUnavailable = false;
+  if (command.type === "chat") {
+    const session = await authClient?.getSession();
+    if (session && assistantClient) {
       try {
         const history = await memory.messages(30);
         const result = await assistantClient.sendMessage({ message: raw, history, mood: persona.mood });
         reply = result.reply;
       } catch (error) {
+        cloudUnavailable = true;
         toast("Cloud AI unavailable: " + error.message);
       }
+    } else {
+      cloudUnavailable = true;
     }
+  }
+  if (!reply && command.type === "chat" && cloudUnavailable) {
+    const terms = raw.toLocaleLowerCase().match(/[a-z0-9\\u0600-\\u06ff]{3,}/g) ?? [];
+    const history = await memory.messages(60);
+    const related = history.filter(item =>
+      item.role === "user" && item.content !== raw &&
+      terms.some(term => item.content.toLocaleLowerCase().includes(term))
+    ).slice(-3);
+    reply = related.length
+      ? "Cloud AI abhi offline hai. Local chat history mein yeh milta-julta context mila:\\n" +
+        related.map(item => "• " + item.content).join("\\n")
+      : "Main abhi offline mode mein hoon. Aapka message is device par save ho gaya hai. Cloud AI internet wapas aane par dobara available hoga.";
   }
   if (!reply) reply = dispatchCommand(command, persona);
   if (!reply) return;
   await addMessage("assistant", reply);
   await memory.savePreference("mood", persona.mood);
+  await syncContinuitySession();
   speak(reply);
 }
 $("chat-form").addEventListener("submit", async event => {
@@ -137,14 +362,37 @@ $("media-form").addEventListener("submit", async event => {
     if (!mediaClient) throw new Error("Media generation backend is not configured.");
     if (!(await authClient?.getSession())) throw new Error("Sign in to generate AI media.");
     const media = await mediaClient.generate({ kind, prompt });
-    const host = $("generated-media"); host.replaceChildren();
+    const host = $("generated-media");
+    if (generatedObjectUrl) URL.revokeObjectURL(generatedObjectUrl);
+    generatedObjectUrl = media.url.startsWith("blob:") ? media.url : null;
+    host.replaceChildren();
     const preview = document.createElement(media.kind === "image" ? "img" : media.kind === "video" ? "video" : "audio");
     preview.src = media.url; preview.controls = media.kind !== "image"; preview.alt = media.kind === "image" ? "Generated VEXORA media" : "";
     if (media.kind === "video") preview.playsInline = true;
     const download = document.createElement("a"); download.href = media.url; download.download = media.filename; download.textContent = "Download media"; download.rel = "noopener";
     const share = document.createElement("button"); share.type = "button"; share.className = "quiet-button"; share.textContent = "Share";
-    share.addEventListener("click", async () => { try { if (navigator.share) await navigator.share({ title: "VEXORA generated media", url: media.url }); else { await navigator.clipboard.writeText(media.url); toast("Media link copied."); } } catch { toast("Sharing was cancelled or is unavailable."); } });
+    share.addEventListener("click", async () => {
+      try {
+        if (media.url.startsWith("blob:")) {
+          const response = await fetch(media.url);
+          const blob = await response.blob();
+          const file = new File([blob], media.filename, { type: media.mimeType || blob.type });
+          if (navigator.canShare?.({ files: [file] }) && navigator.share) {
+            await navigator.share({ title: "VEXORA generated media", files: [file] });
+          } else {
+            toast("Is browser mein file sharing available nahi. Pehle media download karein.");
+          }
+        } else if (navigator.share) {
+          await navigator.share({ title: "VEXORA generated media", url: media.url });
+        } else {
+          await navigator.clipboard.writeText(media.url);
+          toast("Media link copied.");
+        }
+      } catch { toast("Sharing was cancelled or is unavailable."); }
+    });
     host.append(preview, download, share);
+    await memory.saveMedia(media.url, media.kind);
+    await syncContinuitySession();
   } catch (error) { toast(`Media generation failed: ${error.message}`); }
   finally { button.disabled = false; button.textContent = "Generate media"; }
 });
@@ -217,6 +465,7 @@ $("install-button").addEventListener("click", async () => {
 });
 async function refreshAuthUI() {
   const session = await authClient?.getSession();
+  memory.setOwner(session?.user?.id ?? null);
   const signedIn = Boolean(session?.access_token);
   $("auth-summary").textContent = signedIn ? (session.user?.email || "Account") : "Sign in";
   $("auth-email").hidden = signedIn;
@@ -235,7 +484,7 @@ $("auth-form").addEventListener("submit", event => { event.preventDefault(); $("
 $("sign-in").addEventListener("click", async () => {
   if (!authClient) return toast("Supabase configuration is missing.");
   const email = $("auth-email").value.trim(), password = $("auth-password").value;
-  try { await authClient.signIn(email, password); $("auth-password").value = ""; $("auth-menu").open = false; await refreshAuthUI(); toast("VEXORA account signed in."); }
+  try { await authClient.signIn(email, password); $("auth-password").value = ""; $("auth-menu").open = false; await refreshAuthUI(); await refreshContinuityUI(); toast("VEXORA account signed in."); }
   catch (error) { toast("Sign in failed: " + error.message); }
 });
 $("sign-up").addEventListener("click", async () => {
@@ -250,10 +499,10 @@ $("sign-up").addEventListener("click", async () => {
   } catch (error) { toast("Sign up failed: " + error.message); }
 });
 $("sign-out").addEventListener("click", async () => {
-  try { await authClient?.signOut(); await refreshAuthUI(); toast("Signed out. Local memory remains on this device."); }
+  try { await authClient?.signOut(); await refreshAuthUI(); await refreshContinuityUI(); toast("Signed out. Local memory ab is account ke saath alag rahegi."); }
   catch (error) { toast("Sign out failed: " + error.message); }
 });
-window.addEventListener("online", renderCapabilities);
+window.addEventListener("online", async () => { renderCapabilities(); try { const sent = await continuityClient?.flushOfflineQueue(); if (sent) toast(sent + " offline Drop(s) sent."); await refreshContinuityInbox(); } catch (error) { toast("Offline Drop replay pending: " + error.message); } });
 window.addEventListener("offline", renderCapabilities);
 window.addEventListener("keydown", event => {
   if ((event.ctrlKey || event.metaKey) && event.key === "/") { event.preventDefault(); $("message-input").focus(); }
@@ -264,11 +513,35 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
 }
 async function bootstrap() {
   await refreshAuthUI();
+  await refreshContinuityUI();
   const preferences = await memory.preferences();
   if (preferences.mood) persona.setMood(preferences.mood);
-  const history = await memory.messages();
+  const history = await memory.messages(50);
   for (const message of history) await addMessage(message.role, message.content, false);
+  if (continuityClient && (await authClient?.getSession())) {
+    try {
+      const remote = await continuityClient.latestSessionState();
+      if (remote) {
+        const records = await memory.list();
+        const knownIds = new Set(records.map(item => item.id));
+        for (const message of remote.messages ?? []) {
+          if (message?.id && !knownIds.has(message.id) && ["user", "assistant"].includes(message.role)) {
+            await memory.put({ id: message.id, kind: "message", role: message.role, content: message.content, updatedAt: Date.parse(message.created_at) || Date.now(), deletedAt: null, synced: true });
+            await addMessage(message.role, message.content, false);
+          }
+        }
+        for (const media of remote.media_history ?? []) {
+          if (media?.id && !knownIds.has(media.id) && String(media.url ?? "").startsWith("https://")) {
+            await memory.put({ id: media.id, kind: "media", mediaKind: media.kind ?? "media", url: media.url, updatedAt: Date.parse(media.created_at) || Date.now(), deletedAt: null, synced: true });
+          }
+        }
+        const moodRecord = records.find(item => item.id === "preference-mood");
+        if (remote.mood && Date.parse(remote.updated_at) > (moodRecord?.updatedAt ?? 0)) persona.setMood(remote.mood);
+      }
+    } catch (error) { console.warn("Could not restore shared session:", error.message); }
+  }
   renderCapabilities();
   await renderNotes();
+  await syncContinuitySession();
 }
 bootstrap();

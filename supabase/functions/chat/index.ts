@@ -5,9 +5,12 @@ const cors = {
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
-  status, headers: { ...cors, "Content-Type": "application/json" },
+const json = (body: unknown, status = 200, requestId = crypto.randomUUID()) => new Response(JSON.stringify({ request_id: requestId, ...((body && typeof body === "object") ? body as Record<string, unknown> : { data: body }) }), {
+  status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
 });
+const failure = (code: string, message: string, status: number, retryable = false, requestId = crypto.randomUUID()) =>
+  json({ error: message, code, retryable }, status, requestId);
+const errorDetail = (error: unknown) => error instanceof Error ? { name: error.name, message: error.message } : { message: String(error) };
 const windows = new Map<string, number[]>();
 
 const deviceInstructions = [
@@ -55,15 +58,16 @@ const deviceTools = [{
 
 
 
-Deno.serve(async (req: Request) => {
+const handleRequest = async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (req.method !== "POST") return failure("METHOD_NOT_ALLOWED", "Method not allowed.", 405);
 
   const auth = req.headers.get("authorization") ?? "";
   const token = auth.match(/^Bearer\s+(.+)$/i)?.[1];
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const apiKey = req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-  if (!token || !supabaseUrl || !apiKey) return json({ error: "Sign in to VEXORA first." }, 401);
+  if (!token) return failure("AUTH_REQUIRED", "Sign in to VEXORA first.", 401);
+  if (!supabaseUrl || !apiKey) { console.error("chat.config_missing", { hasSupabaseUrl: !!supabaseUrl, hasApiKey: !!apiKey }); return failure("SERVER_CONFIG_MISSING", "VEXORA server configuration is incomplete. Please retry after server configuration is restored.", 503, true); }
 
   let userResponse: Response;
   try {
@@ -88,10 +92,10 @@ Deno.serve(async (req: Request) => {
   let payload: Record<string, unknown>;
   try {
     const raw = await req.text();
-    if (raw.length > 180_000) return json({ error: "Chat request bohat bari hai." }, 413);
+    if (raw.length > 180_000) return failure("REQUEST_TOO_LARGE", "Chat request bohat bari hai.", 413);
     payload = JSON.parse(raw);
   } catch {
-    return json({ error: "Chat request samajh nahi aayi. Dobara bhejein." }, 400);
+    return failure("INVALID_JSON", "Chat request samajh nahi aayi. Dobara bhejein.", 400);
   }
   if (!Array.isArray(payload.messages) || payload.messages.length < 1 || payload.messages.length > 30) {
     return json({ error: "Chat history invalid hai." }, 400);
@@ -114,7 +118,7 @@ Deno.serve(async (req: Request) => {
   if (lastText.toLowerCase() === "hello") return json({ reply: "Kya hukm hai mere aaka" });
 
   const geminiKey = Deno.env.get("GEMINI_API_KEY");
-  if (!geminiKey) return json({ error: "Gemini API key server secrets mein set nahi hai." }, 503);
+  if (!geminiKey) { console.error("chat.config_missing", { secret: "GEMINI_API_KEY" }); return failure("AI_PROVIDER_NOT_CONFIGURED", "AI service is not configured. Please contact the administrator.", 503); }
 
   const timezone = typeof payload.timezone === "string" ? payload.timezone.slice(0, 80) : "device local timezone";
   const system = [
@@ -139,14 +143,14 @@ Deno.serve(async (req: Request) => {
         toolConfig: { functionCallingConfig: { mode: "AUTO" } },
         generationConfig: { temperature: 0.65, maxOutputTokens: 1600 },
       }),
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(35000),
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
-      console.error("Gemini status:", response.status, result?.error?.status ?? "unknown");
-      if (response.status === 429) return json({ error: "Gemini ki free limit filhaal poori ho gayi hai. Thori dair baad dobara koshish karein." }, 429);
-      if (response.status === 401 || response.status === 403) return json({ error: "Gemini API key ya API access mein masla hai. Admin ko key check karni hogi." }, 502);
-      return json({ error: "Gemini abhi jawab nahi de pa raha. Dobara koshish karein." }, 502);
+      console.error("chat.gemini_upstream_error", { status: response.status, providerStatus: result?.error?.status, providerMessage: String(result?.error?.message ?? "").slice(0, 400) });
+      if (response.status === 429) return failure("AI_RATE_LIMITED", "Gemini ki free limit filhaal poori ho gayi hai. Thori dair baad dobara koshish karein.", 429, true);
+      if (response.status === 401 || response.status === 403) return failure("AI_PROVIDER_AUTH_FAILED", "Gemini API key ya API access mein masla hai. Admin ko GEMINI_API_KEY aur API access check karna hoga.", 503, false);
+      return failure("AI_PROVIDER_UNAVAILABLE", "Gemini service filhaal unavailable hai. Dobara koshish karein.", 503, true);
     }
     const parts = result?.candidates?.[0]?.content?.parts ?? [];
     const functionCall = parts.find((p: { functionCall?: unknown }) => p.functionCall)?.functionCall;
@@ -154,9 +158,20 @@ Deno.serve(async (req: Request) => {
       return json({ function_call: { name: functionCall.name, args: functionCall.args ?? {} } });
     }
     const reply = parts.map((p: { text?: string }) => p.text ?? "").join("").trim();
-    if (!reply) return json({ error: "Gemini se khaali jawab mila. Dobara poochhein." }, 502);
+    if (!reply) { console.error("chat.gemini_empty_response", { finishReason: result?.candidates?.[0]?.finishReason, promptFeedback: result?.promptFeedback }); return failure("AI_EMPTY_RESPONSE", "Gemini se khaali jawab mila. Dobara poochhein.", 503, true); }
     return json({ reply });
-  } catch {
-    return json({ error: "Internet ya Gemini connection mein masla hai. Connection check karke dobara koshish karein." }, 503);
+  } catch (error) {
+    const timedOut = error instanceof DOMException && error.name === "TimeoutError";
+    console.error("chat.gemini_request_failed", errorDetail(error));
+    return failure(timedOut ? "AI_PROVIDER_TIMEOUT" : "AI_PROVIDER_NETWORK_ERROR", timedOut ? "Gemini response timed out. Please retry." : "Gemini connection failed temporarily. Please retry.", timedOut ? 504 : 503, true);
+  }
+};
+Deno.serve(async (req: Request) => {
+  const requestId = crypto.randomUUID();
+  try {
+    return await handleRequest(req);
+  } catch (error) {
+    console.error("chat.unhandled_exception", { requestId, ...errorDetail(error) });
+    return json({ error: "VEXORA chat hit an internal error. Please retry shortly.", code: "INTERNAL_CHAT_ERROR", retryable: true, request_id: requestId }, 500, requestId);
   }
 });

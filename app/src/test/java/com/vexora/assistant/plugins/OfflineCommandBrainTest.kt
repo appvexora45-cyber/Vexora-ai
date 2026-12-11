@@ -16,6 +16,11 @@ class OfflineCommandBrainTest {
     }
 
 
+    @Test fun recorderPauseAndResumeAreAvailableOffline() {
+        val plan = OfflineCommandBrain.plan("pause recording then resume recording")
+        assertEquals(listOf("recording_pause", "recording_resume"), plan?.map { it.actionId })
+    }
+
     @Test fun localMusicIntentUsesInstalledAndroidPlayer() {
         val request = OfflineCommandBrain.plan("play music")?.single()
         assertEquals("open_local_music", request?.actionId)
