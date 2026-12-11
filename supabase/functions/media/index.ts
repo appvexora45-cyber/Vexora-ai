@@ -22,7 +22,7 @@ function serviceRoleConfig() {
   const url = Deno.env.get("SUPABASE_URL");
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !key) throw new MediaError("Media job ownership storage is not configured.", 503);
-  return { url: url.replace(/\\/$/, ""), key };
+  return { url: url.replace(/\/$/, ""), key };
 }
 
 async function storeVideoJob(userId: string, interactionId: string) {
@@ -184,7 +184,7 @@ Deno.serve(async (req: Request) => {
       const result = await gemini("/v1beta/interactions/" + encodeURIComponent(id), "GET");
       const status = typeof result?.status === "string" ? result.status : "unknown";
       if (status !== "completed") {
-        if (status === "failed" || status === "cancelled") return json({ status, error: "Video generation complete nahi ho saki.", details: result?.error?.message ?? null });
+        if (status === "failed" || status === "cancelled") return json({ status, error: "Video generation could not be completed." });
         return json({ status, interaction_id: id }, 202);
       }
       const steps = Array.isArray(result?.steps) ? result.steps : [];
