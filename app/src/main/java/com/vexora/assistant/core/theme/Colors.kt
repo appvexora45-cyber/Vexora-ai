@@ -3,7 +3,7 @@ package com.vexora.assistant.core.theme
 import androidx.compose.ui.graphics.Color
 
 object VexoraColors {
-    val Background = Color(0xFF050B14)
+    val Background = Color(0xFF080D18)
     val Surface = Color(0xFF0B1624)
     val SurfaceElevated = Color(0xFF102238)
     val Cyan = Color(0xFF00E5FF)

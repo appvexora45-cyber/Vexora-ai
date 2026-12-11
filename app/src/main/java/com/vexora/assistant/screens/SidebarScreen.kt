@@ -1,6 +1,7 @@
 package com.vexora.assistant.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -8,8 +9,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vexora.assistant.R
 import com.vexora.assistant.ChatSummary
 import com.vexora.assistant.core.theme.*
 
@@ -30,7 +34,14 @@ fun SidebarScreen(
     var renameChat by remember { mutableStateOf<ChatSummary?>(null) }
     var renameText by remember { mutableStateOf("") }
     ScreenFrame {
-        ScreenHeader("VEXORA","Your personal workspace",onBack)
+        Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("‹", Modifier.clickable { onBack() }.padding(end = 12.dp), color = VexoraColors.Cyan, fontSize = 34.sp)
+            Image(painterResource(R.drawable.vexora_icon_foreground), contentDescription = "VEXORA AI", modifier = Modifier.size(42.dp))
+            Column(Modifier.padding(start = 10.dp)) {
+                Text("VEXORA AI", color = VexoraColors.TextPrimary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                Text("Your personal workspace", color = VexoraColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+            }
+        }
         OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),placeholder={Text("Search chats")},leadingIcon={Icon(Icons.Default.Search,null)},singleLine=true)
         Spacer(Modifier.height(8.dp))
         TextButton(onClick=onNewChat){Text("＋  New chat",color=VexoraColors.Cyan)}
