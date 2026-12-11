@@ -4,6 +4,7 @@ import { detectPlatform, capabilityGuidance } from "../src/core/platform.js";
 import { MoodPersonaEngine, MOODS } from "../src/core/persona.js";
 import { parseCommand, dispatchCommand } from "../src/core/commands.js";
 import { mergeRecords, BrowserMemoryStore, syncStore } from "../src/core/storage.js";
+import { SupabaseMemorySyncAdapter } from "../src/core/supabase-memory.js";
 
 test("detects iPadOS touch Macs as iOS and reports browser-only accessibility", () => {
   const result = detectPlatform({ navigator: { userAgent: "Mozilla/5.0", platform: "MacIntel", maxTouchPoints: 5 } });
@@ -137,4 +138,40 @@ test("local persistence failure is reported instead of silently claiming sync su
   };
   const adapter = { pullChanges: async () => [], pushChanges: async () => true };
   await assert.rejects(() => syncStore(store, adapter), /Local memory sync state could not be saved/);
+});
+
+test("Supabase pull rejects an account switch before assigning downloaded records", async () => {
+  let current = { access_token: "token-a", user: { id: "user-a" } };
+  const adapter = new SupabaseMemorySyncAdapter({
+    url: "https://example.supabase.co",
+    publishableKey: "sb_publishable_test",
+    auth: { getSession: async () => current },
+    fetchImpl: async (_url, options) => {
+      assert.equal(options.headers.Authorization, "Bearer token-a");
+      current = { access_token: "token-b", user: { id: "user-b" } };
+      return { ok: true, json: async () => [{ record: { id: "private-a", content: "A" } }] };
+    }
+  });
+  await assert.rejects(() => adapter.pullChanges(), /account changed/);
+});
+
+test("Supabase push uses the same account snapshot for ownership and authorization", async () => {
+  let current = { access_token: "token-a", user: { id: "user-a" } };
+  let requestBody;
+  const adapter = new SupabaseMemorySyncAdapter({
+    url: "https://example.supabase.co",
+    publishableKey: "sb_publishable_test",
+    auth: { getSession: async () => current },
+    fetchImpl: async (_url, options) => {
+      assert.equal(options.headers.Authorization, "Bearer token-a");
+      requestBody = JSON.parse(options.body);
+      current = { access_token: "token-b", user: { id: "user-b" } };
+      return { ok: true };
+    }
+  });
+  await assert.rejects(
+    () => adapter.pushChanges([{ id: "private-a", ownerId: "user-a", updatedAt: 1 }]),
+    /account changed/
+  );
+  assert.equal(requestBody[0].user_id, "user-a");
 });
