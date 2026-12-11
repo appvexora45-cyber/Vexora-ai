@@ -15,9 +15,9 @@ const providers: Provider[] = [
 ];
 const secret = (name:string) => Deno.env.get(name) ?? "";
 const hasSecrets = (p:Provider) => p.id === "google" ? p.secretNames.some(name => !!secret(name)) : p.secretNames.every(name => !!secret(name));
-const toolList = (tools:ToolDecl) => tools.flatMap(group => group.functionDeclarations.map(fn => ({
+const toolList = (tools:ToolDecl) => tools.functionDeclarations.map(fn => ({
   type:"function", function:{name:fn.name,description:fn.description,parameters:fn.parameters}
-})));
+}));
 function openAiMessages(system:string,messages:ChatMessage[]) {
   return [{role:"system",content:system},...messages.map(m=>({role:m.role==="model"?"assistant":m.role,content:m.parts.map(p=>p.text).join("")}))];
 }
