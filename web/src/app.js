@@ -220,6 +220,7 @@ async function handleMessage(raw) {
   if (!reply) return;
   await addMessage("assistant", reply);
   await memory.savePreference("mood", persona.mood);
+  await syncContinuitySession();
   speak(reply);
 }
 $("chat-form").addEventListener("submit", async event => {
@@ -270,7 +271,9 @@ $("media-form").addEventListener("submit", async event => {
     const download = document.createElement("a"); download.href = media.url; download.download = media.filename; download.textContent = "Download media"; download.rel = "noopener";
     const share = document.createElement("button"); share.type = "button"; share.className = "quiet-button"; share.textContent = "Share";
     share.addEventListener("click", async () => { try { if (navigator.share) await navigator.share({ title: "VEXORA generated media", url: media.url }); else { await navigator.clipboard.writeText(media.url); toast("Media link copied."); } } catch { toast("Sharing was cancelled or is unavailable."); } });
-    host.append(preview, download, share);\n    await memory.saveMedia(media.url, media.kind);\n    await syncContinuitySession();
+    host.append(preview, download, share);
+    await memory.saveMedia(media.url, media.kind);
+    await syncContinuitySession();
   } catch (error) { toast(`Media generation failed: ${error.message}`); }
   finally { button.disabled = false; button.textContent = "Generate media"; }
 });
@@ -393,9 +396,32 @@ async function bootstrap() {
   await refreshContinuityUI();
   const preferences = await memory.preferences();
   if (preferences.mood) persona.setMood(preferences.mood);
-  const history = await memory.messages();
+  const history = await memory.messages(50);
   for (const message of history) await addMessage(message.role, message.content, false);
+  if (continuityClient && (await authClient?.getSession())) {
+    try {
+      const remote = await continuityClient.latestSessionState();
+      if (remote) {
+        const records = await memory.list();
+        const knownIds = new Set(records.map(item => item.id));
+        for (const message of remote.messages ?? []) {
+          if (message?.id && !knownIds.has(message.id) && ["user", "assistant"].includes(message.role)) {
+            await memory.put({ id: message.id, kind: "message", role: message.role, content: message.content, updatedAt: Date.parse(message.created_at) || Date.now(), deletedAt: null, synced: true });
+            await addMessage(message.role, message.content, false);
+          }
+        }
+        for (const media of remote.media_history ?? []) {
+          if (media?.id && !knownIds.has(media.id) && String(media.url ?? "").startsWith("https://")) {
+            await memory.put({ id: media.id, kind: "media", mediaKind: media.kind ?? "media", url: media.url, updatedAt: Date.parse(media.created_at) || Date.now(), deletedAt: null, synced: true });
+          }
+        }
+        const moodRecord = records.find(item => item.id === "preference-mood");
+        if (remote.mood && Date.parse(remote.updated_at) > (moodRecord?.updatedAt ?? 0)) persona.setMood(remote.mood);
+      }
+    } catch (error) { console.warn("Could not restore shared session:", error.message); }
+  }
   renderCapabilities();
   await renderNotes();
+  await syncContinuitySession();
 }
 bootstrap();
