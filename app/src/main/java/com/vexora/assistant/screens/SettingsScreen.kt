@@ -23,6 +23,8 @@ import com.vexora.assistant.core.theme.*
 fun SettingsScreen(
     onBack: () -> Unit,
     onLogout: () -> Unit,
+    isDefaultAssistant: Boolean,
+    onSetDefaultAssistant: () -> Unit,
     wakeWordEnabled: Boolean,
     floatingOrbEnabled: Boolean,
     onWakeWordChange: (Boolean) -> Unit,
@@ -41,6 +43,30 @@ fun SettingsScreen(
     var appLockEnabled by remember { mutableStateOf(security.isAppLockEnabled()) }
     ScreenFrame {
         ScreenHeader("Settings", "VEXORA background controls", onBack)
+
+        SectionCard(Modifier.padding(bottom = 10.dp)) {
+            Column {
+                Text("DEFAULT DIGITAL ASSISTANT", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Android system assistant shortcut ko VEXORA se link karein. Final selection Android ke system dialog mein aapke control mein rahegi.",
+                    color = VexoraColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (isDefaultAssistant) "VEXORA aapka default assistant hai." else "VEXORA abhi default assistant select nahi hai.",
+                    color = if (isDefaultAssistant) VexoraColors.Cyan else VexoraColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(4.dp))
+                VexoraPrimaryButton(
+                    text = if (isDefaultAssistant) "DEFAULT ASSISTANT ACTIVE" else "SET AS DEFAULT ASSISTANT",
+                    onClick = onSetDefaultAssistant,
+                    enabled = !isDefaultAssistant
+                )
+            }
+        }
 
         SectionCard(Modifier.padding(bottom = 10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
