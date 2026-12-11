@@ -37,8 +37,15 @@ import com.vexora.assistant.screens.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.time.Instant
+import com.vexora.assistant.core.continuity.DeviceContinuityRepository
+import com.vexora.assistant.core.continuity.RemoteActionCoordinator
+import com.vexora.assistant.core.continuity.ApprovedRemoteActionExecutor
+import com.vexora.assistant.core.continuity.Step7BiometricApprovalAdapter
+import com.vexora.assistant.core.continuity.SharedPreferencesRemoteActionReplayGuard
 
-private enum class AppScreen { SPLASH, LOGIN, CHAT, SIDEBAR, VOICE, PLUGINS, MEMORY, SETTINGS }
+private enum class AppScreen { SPLASH, LOGIN, CHAT, SIDEBAR, VOICE, PLUGINS, MEMORY, SETTINGS, CONTINUITY }
 
 class MainActivity : FragmentActivity() {
     private val securityPlugin by lazy { SecurityPlugin(applicationContext) }
@@ -59,6 +66,13 @@ class MainActivity : FragmentActivity() {
     private var authBusy by mutableStateOf(false)
     private var chatBusy by mutableStateOf(false)
     private val chatRepository = ChatRepository()
+    private val continuityRepository by lazy { DeviceContinuityRepository(applicationContext) }
+    private val continuityDrops = mutableStateListOf<ContinuityDropItem>()
+    private val continuityDevices = mutableStateListOf<ContinuityDeviceItem>()
+    private var continuityStatus by mutableStateOf("Sign in to use cross-device continuity.")
+    private var continuityPairingCode by mutableStateOf<String?>(null)
+    private var continuityPairingExpiry by mutableStateOf<String?>(null)
+    private var continuityBusy by mutableStateOf(false)
     private val dualTts by lazy { DualTtsEngine(applicationContext) }
     private var voiceOutputEnabled by mutableStateOf(true)
     private var voiceOutputMuted by mutableStateOf(false)
@@ -124,6 +138,7 @@ class MainActivity : FragmentActivity() {
                         screen = when (screen) {
                             AppScreen.SIDEBAR -> AppScreen.CHAT
                             AppScreen.VOICE, AppScreen.PLUGINS, AppScreen.MEMORY -> AppScreen.CHAT
+                            AppScreen.CONTINUITY -> AppScreen.SETTINGS
                             AppScreen.SETTINGS -> AppScreen.SIDEBAR
                             AppScreen.LOGIN -> AppScreen.SPLASH
                             else -> AppScreen.CHAT
@@ -218,7 +233,17 @@ class MainActivity : FragmentActivity() {
                             voiceOutputMuted = voiceOutputMuted,
                             onVoiceOutputEnabledChange = { voiceOutputEnabled = it; dualTts.setEnabled(it) },
                             onVoiceOutputMutedChange = { voiceOutputMuted = it; dualTts.setMuted(it) },
-                            onVoiceOutputStop = { dualTts.stop() }
+                            onVoiceOutputStop = { dualTts.stop() },
+                            onContinuity = { screen = AppScreen.CONTINUITY; refreshContinuityData() }
+                        )
+                        AppScreen.CONTINUITY -> ContinuityScreen(
+                            pairingCode = continuityPairingCode, pairingExpiry = continuityPairingExpiry,
+                            drops = continuityDrops, devices = continuityDevices, status = continuityStatus, busy = continuityBusy,
+                            onBack = { screen = AppScreen.SETTINGS },
+                            onCreatePairingCode = ::createContinuityPairingCode,
+                            onPair = ::pairContinuityDevice, onSendDrop = ::sendContinuityDrop,
+                            onRefresh = ::refreshContinuityData, onMarkDelivered = ::markContinuityDropDelivered,
+                            onRevoke = ::revokeContinuityDevice, onCheckRemoteActions = ::dispatchContinuityRemoteActions
                         )
                     }
                 }
@@ -398,6 +423,138 @@ class MainActivity : FragmentActivity() {
                 pendingOrbPermission = false
                 floatingOrbEnabled = false
             }
+        }
+    }
+
+    private fun createContinuityPairingCode() {
+        if (continuityBusy) return
+        continuityBusy = true
+        lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { continuityRepository.createPairingCode(auth.validSession()) }
+                continuityPairingCode = result.first
+                continuityPairingExpiry = Instant.ofEpochMilli(result.second).toString()
+                continuityStatus = "Pairing code ready. Use it on the other signed-in device within five minutes."
+                refreshContinuityData()
+            } catch (error: Exception) {
+                continuityStatus = error.message ?: "Pairing code could not be created."
+            } finally { continuityBusy = false }
+        }
+    }
+
+    private fun pairContinuityDevice(code: String) {
+        if (continuityBusy) return
+        continuityBusy = true
+        lifecycleScope.launch {
+            try {
+                val paired = withContext(Dispatchers.IO) { continuityRepository.pairWithCode(auth.validSession(), code) }
+                continuityStatus = if (paired) "Device successfully paired." else "Pairing code invalid, expired, or already used."
+                refreshContinuityData()
+            } catch (error: Exception) {
+                continuityStatus = error.message ?: "Device pairing failed."
+            } finally { continuityBusy = false }
+        }
+    }
+
+    private fun sendContinuityDrop(kind: String, value: String) {
+        if (continuityBusy) return
+        continuityBusy = true
+        lifecycleScope.launch {
+            try {
+                val queued = withContext(Dispatchers.IO) { continuityRepository.sendDrop(auth.validSession(), kind, value) }
+                continuityStatus = if (queued) "Drop sent or safely queued for offline replay." else "Drop could not be sent."
+                refreshContinuityData()
+            } catch (error: Exception) {
+                continuityStatus = error.message ?: "Drop send failed."
+            } finally { continuityBusy = false }
+        }
+    }
+
+    private fun refreshContinuityData() {
+        if (session == null || continuityBusy) return
+        continuityBusy = true
+        lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val active = auth.validSession()
+                    val inbox = continuityRepository.inbox(active)
+                    val devices = continuityRepository.devices(active)
+                    continuityRepository.flushOfflineDrops(active)
+                    inbox to devices
+                }
+                continuityDrops.clear()
+                for (i in 0 until result.first.length()) {
+                    val item = result.first.optJSONObject(i) ?: continue
+                    val payload = item.optJSONObject("payload") ?: JSONObject()
+                    val content = payload.optString("text").ifBlank { payload.optString("url") }
+                    continuityDrops.add(ContinuityDropItem(
+                        item.optString("id"), item.optString("kind"), content,
+                        item.optString("created_at").replace("T", " ").take(16)
+                    ))
+                }
+                continuityDevices.clear()
+                for (i in 0 until result.second.length()) {
+                    val item = result.second.optJSONObject(i) ?: continue
+                    continuityDevices.add(ContinuityDeviceItem(
+                        item.optString("device_id"), item.optString("label"),
+                        item.optString("platform"), item.optString("last_seen_at").replace("T", " ").take(16)
+                    ))
+                }
+                continuityStatus = "Synced " + continuityDrops.size + " incoming Drop(s) and " + continuityDevices.size + " other device(s)."
+            } catch (error: Exception) {
+                continuityStatus = error.message ?: "Continuity sync failed."
+            } finally { continuityBusy = false }
+        }
+    }
+
+    private fun markContinuityDropDelivered(itemId: String) {
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { continuityRepository.markDelivered(auth.validSession(), itemId) }
+                refreshContinuityData()
+            } catch (error: Exception) { continuityStatus = error.message ?: "Drop update failed." }
+        }
+    }
+
+    private fun revokeContinuityDevice(deviceId: String) {
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { continuityRepository.revokeDevice(auth.validSession(), deviceId) }
+                continuityStatus = "Device access revoked."
+                refreshContinuityData()
+            } catch (error: Exception) { continuityStatus = error.message ?: "Device revoke failed." }
+        }
+    }
+
+    private fun dispatchContinuityRemoteActions() {
+        if (continuityBusy) return
+        continuityBusy = true
+        lifecycleScope.launch {
+            try {
+                val handled = continuityRepository.dispatchPendingRemoteActions(
+                    auth.validSession(),
+                    RemoteActionCoordinator(),
+                    Step7BiometricApprovalAdapter(this@MainActivity, securityPlugin),
+                    SharedPreferencesRemoteActionReplayGuard(applicationContext),
+                    ApprovedRemoteActionExecutor { actionName, argumentsJson ->
+                        val args = JSONObject(argumentsJson)
+                        val command = when (actionName) {
+                            "open_app" -> "open " + args.optString("app")
+                            "read_screen" -> "read screen"
+                            "tap_text" -> "screen tap " + args.optString("text")
+                            "type_text" -> "screen type " + args.optString("text")
+                            "navigate_back" -> "go back"
+                            "scroll_forward" -> "screen scroll"
+                            else -> throw IllegalArgumentException("Remote action is not supported.")
+                        }
+                        withContext(Dispatchers.IO) { commandRouter.executeVision(command, authenticated = true) }
+                    }
+                )
+                continuityStatus = if (handled == 0) "No pending remote actions." else "Processed " + handled + " remote action request(s)."
+                refreshContinuityData()
+            } catch (error: Exception) {
+                continuityStatus = error.message ?: "Remote action check failed."
+            } finally { continuityBusy = false }
         }
     }
 
