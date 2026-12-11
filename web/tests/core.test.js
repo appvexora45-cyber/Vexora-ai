@@ -130,6 +130,21 @@ test("account switch during remote sync aborts before writing under the new owne
   assert.deepEqual(writes, []);
 });
 
+test("sync refuses remote records belonging to a different account even if local owner has not refreshed", async () => {
+  const writes = [];
+  const store = {
+    ownerId: "user-a",
+    list: async () => [],
+    put: async record => { writes.push(record); return true; }
+  };
+  const adapter = {
+    pullChanges: async () => [{ id: "private-b", ownerId: "user-b", synced: true }],
+    pushChanges: async () => true
+  };
+  await assert.rejects(() => syncStore(store, adapter), /different account/);
+  assert.deepEqual(writes, []);
+});
+
 test("local persistence failure is reported instead of silently claiming sync success", async () => {
   const store = {
     ownerId: "user-1",
