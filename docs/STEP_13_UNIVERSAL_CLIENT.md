@@ -1,38 +1,56 @@
-# Step 13 — Universal VEXORA client (foundation)
+# Step 13 — Universal VEXORA client
 
-This slice adds an independent browser/PWA client under `web/`. It does not replace, move, or change the Kotlin Android app or its plugin modules.
+The browser/PWA client lives in `web/` and is isolated from the Kotlin Android application and its Step 1–12 modules.
 
-## Included in this foundation
+## Implemented client foundation
 
-- Responsive phone, tablet, foldable-width, and desktop layout.
-- PWA manifest and service worker that cache the application shell for offline reopening.
-- Runtime capability detection for iOS/iPadOS Safari, Android browsers, and desktop browsers.
-- Explicit browser limitation reporting: native Android Accessibility automation is never advertised as available in Web/iOS.
-- Browser-local notes, conversation history, and mood/language/voice preferences using IndexedDB with a localStorage fallback.
-- A pluggable memory sync contract with last-update merge behavior; no remote sync provider or credentials are configured yet.
-- Browser persona/mood starter engine and safe command parser/dispatcher.
-- Web Speech API output and optional SpeechRecognition input.
-- Permission-gated camera and screen-share previews with track cleanup.
-- Node built-in unit tests and a dedicated cross-platform CI workflow.
+- Responsive phone, tablet, foldable-width and desktop layout.
+- PWA manifest, install affordances and versioned offline app-shell caching.
+- Runtime detection for iOS/iPadOS (including touch iPadOS reporting as Mac), Android browsers and desktop browsers.
+- Explicit browser-only fallback: Android Accessibility, native app launching, SMS/calls and other privileged OS actions are not exposed as browser capabilities.
+- Local-first IndexedDB storage with localStorage fallback for notes, bounded conversation history and mood/language/voice preferences.
+- Pluggable memory sync transport contract with authenticated HTTP adapter, incremental pull, batched push and last-write-wins merge. The backend must enforce authentication, user ownership, encryption at rest and row-level authorization. No service key is shipped to the browser.
+- Persona and command starter engine, speech synthesis and optional SpeechRecognition.
+- Permission-gated camera and screen-share previews with media-track cleanup.
+- Optional assistant endpoint integration with local fallback, plus picture/audio/video generation preview, download and share workflows through a trusted backend.
+- Node test suite and CI workflow for web syntax/core tests; Android CI remains separate and continues to run unit tests, lint and debug assembly.
+
+## Configure real AI, media and sync services
+
+Copy `web/config.example.js` to `web/config.js` and configure same-origin HTTPS routes:
+- `/api/assistant`: POST JSON `{ message, history, mood }`; returns `{ reply, mood? }`.
+- `/api/media/generate`: POST JSON `{ kind: image|audio|video, prompt }`; returns `{ kind, url, mimeType?, filename? }` with an HTTPS media URL.
+- `/api/memory`: GET `?since=<unix-ms>` returns `{ records: [...] }`; PUT `{ records: [...] }` persists changes for the authenticated user.
+
+An optional `getSessionToken()` function in `config.js` supplies a short-lived user session token. Never put model-provider API keys or Supabase service-role keys in client JavaScript. Server endpoints must validate input, enforce per-user access, apply rate limits, and return only user-authorized data. The adapter contracts are in `web/src/core/providers.js`; no production backend/auth provider is deployed or configured by this change.
 
 ## Run locally
 
-Use Node.js 22 and serve the folder over localhost (service workers and camera/screen APIs require a secure context):
+Requires Node.js 22. From the repository root:
 
 ```sh
-cd web
-npm test
-npm run check
-python3 -m http.server 4173
+npm --prefix web run check
+npm --prefix web test
+python3 -m http.server 4173 --directory web
 ```
 
-Open `http://localhost:4173`. For an installed PWA, deploy the `web/` directory to HTTPS. On iPhone/iPad, open the HTTPS site in Safari and choose Share → Add to Home Screen. On Android/desktop, use the browser's Install option when offered.
+Open `http://localhost:4173`. For PWA installation and camera/screen APIs, deploy to HTTPS. On iPhone/iPad, open the site in Safari and use Share → Add to Home Screen. On Android, use Chrome's Install/Add to Home Screen option. On Windows/macOS/Linux, use a supported desktop browser and its Install option.
 
-## Current limitations / next slices
+## Platform limitations and remaining release validation
 
-- This is the cross-platform client foundation, not feature parity with the Android app.
-- Authenticated cloud sync, Supabase policy/schema alignment, and conflict/retry handling need a dedicated integration slice.
-- Real AI model/API streaming, media generation services, and shared conversation history need secure backend endpoints; browser code must not embed provider secrets.
-- iOS Safari support for screen capture and speech recognition varies; capability detection and graceful fallback are intentional.
-- Android Accessibility, phone calls/SMS, app launching, and other OS-level automation remain native-app-only.
-- Validate camera, screen sharing, PWA install, and offline behavior on physical iPhone, Android, and desktop browsers before calling universal support complete.
+- iOS Safari's SpeechRecognition and screen capture availability varies by OS version and browser; the UI must fall back to typing and explain unavailable screen sharing.
+- Camera, speech and screen-share permissions require a secure context (HTTPS or localhost) and explicit user gesture.
+- Browser mode cannot perform Android Accessibility screen clicks, calls, SMS, app launch or other privileged device automation.
+- Android Room/DataStore remain the native persistence layer. A future Android sync adapter must implement the same record envelope and conflict policy; no native storage migration is performed by this web module.
+- Real assistant/media/sync functionality requires the trusted backend routes above. The current client includes secure transport contracts and UI integration, not a deployed model provider, account system or Supabase schema.
+- Physical-device validation is still required on iPhone/iPad Safari, Android Chrome, and desktop Chrome/Edge/Firefox/Safari. PWA install, offline shell, permission prompts, generated media playback/download/share and multi-device conflict behavior must be tested before claiming production universal parity.
+
+## Verification
+
+```sh
+npm --prefix web run check
+npm --prefix web test
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+```
+
+The APK artifact workflow is manual-only; Android debug assembly remains a CI verification step. Do not produce a release APK until the full planned implementation and device testing are approved.
