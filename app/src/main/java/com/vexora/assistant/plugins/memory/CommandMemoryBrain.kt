@@ -30,7 +30,8 @@ object MemorySafetyFilter {
             Regex("""\b\d{4,6}\s*(?:pin|otp)\b"""),
             Regex("""(?:password|passcode|pin|otp)\s*[:=]\s*\S+"""),
             Regex("""(?:mera|meri|mere)\s+(?:pin|password|passcode|otp)\s+(?:hai|is|:|=)?\s*\d{3,12}"""),
-            Regex("""(?:my|the)\s+(?:pin|password|passcode|otp)\s+(?:is|:|=)?\s*\d{3,12}""")
+            Regex("""(?:my|the)\s+(?:pin|password|passcode|otp)\s+(?:is|:|=)?\s*\d{3,12}"""),
+            Regex("""\b(?:pin|passcode|otp)\s+(?:is\s+)?\d{3,12}\b""")
         )
         val sensitiveAction = listOf(
             "call ", "phone ", "dial ", "place call", "send sms", "send message", "send text",
