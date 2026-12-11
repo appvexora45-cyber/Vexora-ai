@@ -36,6 +36,7 @@
           </div>
         </div>
         <div id="conversation" class="conversation" aria-live="polite" aria-label="Conversation"></div>
+        <section class="media-tools" aria-labelledby="media-tools-title"><h2 id="media-tools-title">Creative media</h2><form id="media-form"><label for="media-kind">Create</label><select id="media-kind"><option value="image">Picture</option><option value="audio">Voice / audio</option><option value="video">Video</option></select><label for="media-prompt">Describe what to create</label><textarea id="media-prompt" rows="2" maxlength="4000" placeholder="Describe your picture, voice or video…"></textarea><button id="generate-media" class="send-button" type="submit">Generate media</button></form><div id="generated-media" class="generated-media" aria-live="polite"></div><p class="sidebar-note">Requires a configured secure media-generation backend. No provider API key is stored in this browser.</p></section>
         <form id="chat-form" class="composer">
           <label class="sr-only" for="message-input">Message VEXORA</label>
           <textarea id="message-input" rows="1" placeholder="Message VEXORA…" autocomplete="off"></textarea>
@@ -50,12 +51,13 @@
         <div class="panel-heading"><h2>Memory & notes</h2><button id="close-memory" class="icon-button" type="button" aria-label="Close memory">×</button></div>
         <form id="note-form"><label for="note-input">Save a note</label><textarea id="note-input" rows="3" maxlength="4000" placeholder="Write a note…"></textarea><button class="send-button" type="submit">Save note</button></form>
         <ul id="notes-list" class="notes-list"></ul>
-        <p class="sidebar-note">Notes are stored on this device first. Cross-device sync needs a configured, authenticated sync provider.</p>
+        <button id="sync-memory" class="send-button" type="button">Sync memory</button><p class="sidebar-note">Notes are stored on this device first. Cross-device sync needs a configured, authenticated sync provider.</p>
       </aside>
     </main>
   </div>
   <dialog id="media-dialog" class="media-dialog"><div class="panel-heading"><h2 id="media-title">Live media</h2><button id="close-media" class="icon-button" type="button" aria-label="Close media">×</button></div><video id="media-preview" autoplay playsinline muted></video><p id="media-help"></p></dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="./config.js"></script>
   <script type="module" src="./src/app.js"></script>
 </body>
 </html>
