@@ -914,6 +914,11 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun prepareContactApproval(name: String): Boolean {
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            pendingContactApproval = null
+            chatError = "Contacts permission allow nahi hui. Number provide karein ya Android Settings mein Contacts permission allow karein."
+            return false
+        }
         val plugin = (application as VexoraApplication).pluginRegistry.find("phone.calls")
             as? com.vexora.assistant.plugins.phonecall.PhoneCallPlugin
         if (plugin == null) {
@@ -1255,6 +1260,7 @@ class MainActivity : FragmentActivity() {
         if (startsRecording && wakeWordEnabled) stopService(Intent(this, WakeWordService::class.java))
         val localCommand = commandRouter.execute(text)
         if (localCommand != null) {
+            pendingContactApproval = null
             val localNow = java.time.Instant.now().toString()
             val localChat = selectedChatId ?: "local-device"
             messages.add(StoredMessage("local-user-$localNow", localChat, "user", text, localNow))
