@@ -16,11 +16,11 @@ class VexoraVoiceInteractionSessionService : VoiceInteractionSessionService() {
         VexoraAssistantSession(this)
 }
 
-private class VexoraAssistantSession(context: Context) : VoiceInteractionSession(context) {
+private class VexoraAssistantSession(private val appContext: Context) : VoiceInteractionSession(appContext) {
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
-        startActivity(
-            Intent(context, MainActivity::class.java).apply {
+        appContext.startActivity(
+            Intent(appContext, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 putExtra("vexora_widget_voice", true)
             }
