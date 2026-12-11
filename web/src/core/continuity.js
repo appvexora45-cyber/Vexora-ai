@@ -19,15 +19,17 @@ async function sha256Hex(value, cryptoImpl = globalThis.crypto) {
   const digest = await cryptoImpl.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
-function makeCode(cryptoImpl = globalThis.crypto) {
-  const bytes = new Uint8Array(5);
+export function makeCode(cryptoImpl = globalThis.crypto) {
+  const bytes = new Uint8Array(10);
   cryptoImpl.getRandomValues(bytes);
   return [...bytes].map(value => (value % 36).toString(36)).join("").toUpperCase();
 }
 export function deviceId(storage, cryptoImpl = globalThis.crypto) {
   let id = storage?.getItem("vexora.continuity.device.v1");
   if (!id) {
-    const bytes = new Uint8Array(16);\n    cryptoImpl.getRandomValues(bytes);\n    id = [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
+    const bytes = new Uint8Array(16);
+    cryptoImpl.getRandomValues(bytes);
+    id = [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
     storage?.setItem("vexora.continuity.device.v1", id);
   }
   return id;
@@ -66,7 +68,7 @@ export class ContinuityClient {
     const rows = await this.request("continuity_devices", "?on_conflict=user_id,device_id", {
       method: "POST",
       headers: { Prefer: "resolution=merge-duplicates,return=representation" },
-      body: JSON.stringify([{ user_id: session.user.id, device_id: this.id, label: this.label, platform: this.platform, last_seen_at: new Date().toISOString(), revoked_at: null }])
+      body: JSON.stringify([{ user_id: session.user.id, device_id: this.id, label: this.label, platform: this.platform, last_seen_at: new Date().toISOString() }])
     });
     return rows[0] ?? { device_id: this.id };
   }
