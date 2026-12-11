@@ -117,8 +117,9 @@ const handleRequest = async (req: Request): Promise<Response> => {
   const lastText = last.parts[0].text.trim();
   if (lastText.toLowerCase() === "hello") return json({ reply: "Kya hukm hai mere aaka" });
 
-  const geminiKey = Deno.env.get("GEMINI_API_KEY");
-  if (!geminiKey) { console.error("chat.config_missing", { secret: "GEMINI_API_KEY" }); return failure("AI_PROVIDER_NOT_CONFIGURED", "AI service is not configured. Please contact the administrator.", 503); }
+  const geminiKey = Deno.env.get("GEMINI_API_KEY_LITE") ?? Deno.env.get("GEMINI_API_KEY");
+  const geminiModel = Deno.env.get("GEMINI_MODEL_LITE") || "gemini-3.5-flash-lite";
+  if (!geminiKey) { console.error("chat.config_missing", { secret: "GEMINI_API_KEY_LITE or GEMINI_API_KEY" }); return failure("AI_PROVIDER_NOT_CONFIGURED", "AI service is not configured. Please contact the administrator.", 503); }
 
   const timezone = typeof payload.timezone === "string" ? payload.timezone.slice(0, 80) : "device local timezone";
   const system = [
@@ -133,7 +134,7 @@ const handleRequest = async (req: Request): Promise<Response> => {
     ...deviceInstructions,
   ].join("\n");
   try {
-    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(geminiKey), {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent?key=${encodeURIComponent(geminiKey)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
