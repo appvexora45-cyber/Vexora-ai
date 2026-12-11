@@ -33,6 +33,51 @@ const continuityClient = authClient ? new ContinuityClient({ url: config.supabas
 let activeStream = null;
 let installPrompt = null;
 let recognition = null;
+const AI_PREF_KEY = "vexora-ai-provider-settings-v1";
+let aiSettings = (() => { try { return JSON.parse(localStorage.getItem(AI_PREF_KEY) || "{\"department\":\"chat\",\"preferred_provider\":\"auto\"}"); } catch { return { department:"chat", preferred_provider:"auto" }; } })();
+let aiProviders = [];
+
+function renderAiProviderOptions() {
+  const department = $("ai-department"), provider = $("ai-provider");
+  if (!department || !provider) return;
+  department.value = aiSettings.department === "coding" ? "coding" : "chat";
+  const compatible = aiProviders.filter(item => item.departments?.includes(department.value));
+  provider.replaceChildren(new Option("Automatic (recommended)", "auto"));
+  compatible.forEach(item => { const option = new Option(item.name + (item.active ? "" : " · key missing"), item.id); option.disabled = !item.active; provider.add(option); });
+  if (!compatible.some(item => item.id === aiSettings.preferred_provider && item.active)) aiSettings.preferred_provider = "auto";
+  provider.value = aiSettings.preferred_provider;
+}
+async function saveAiSettings() {
+  aiSettings.department = $("ai-department")?.value === "coding" ? "coding" : "chat";
+  aiSettings.preferred_provider = $("ai-provider")?.value || "auto";
+  localStorage.setItem(AI_PREF_KEY, JSON.stringify(aiSettings));
+  if (assistantClient && await authClient?.getSession()) {
+    try {
+      const result = await assistantClient.saveSettings({ department: aiSettings.department, preferredProvider: aiSettings.preferred_provider });
+      aiSettings = result.settings || aiSettings;
+      localStorage.setItem(AI_PREF_KEY, JSON.stringify(aiSettings));
+      if ($("ai-provider-status")) $("ai-provider-status").textContent = "Settings saved securely to your VEXORA account.";
+    } catch (error) {
+      if ($("ai-provider-status")) $("ai-provider-status").textContent = "Saved on this device; cloud sync pending: " + error.message;
+    }
+  } else if ($("ai-provider-status")) $("ai-provider-status").textContent = "Saved on this device. Sign in to sync settings to your account.";
+}
+async function loadAiSettings() {
+  renderAiProviderOptions();
+  if (!assistantClient || !(await authClient?.getSession())) return;
+  try {
+    const result = await assistantClient.getSettings();
+    aiProviders = Array.isArray(result.providers) ? result.providers : [];
+    aiSettings = result.settings || aiSettings;
+    localStorage.setItem(AI_PREF_KEY, JSON.stringify(aiSettings));
+    renderAiProviderOptions();
+    if ($("ai-provider-status")) $("ai-provider-status").textContent = aiProviders.filter(item => item.active).length + " providers configured on the server. Secrets are never sent to this browser.";
+  } catch (error) {
+    if ($("ai-provider-status")) $("ai-provider-status").textContent = "Using saved device settings; server registry unavailable: " + error.message;
+  }
+}
+$("ai-department")?.addEventListener("change", async () => { renderAiProviderOptions(); await saveAiSettings(); });
+$("ai-provider")?.addEventListener("change", saveAiSettings);
 
 function toast(message) {
   const el = $("toast");
@@ -292,7 +337,8 @@ async function handleMessage(raw) {
     if (session && assistantClient) {
       try {
         const history = await memory.messages(30);
-        const result = await assistantClient.sendMessage({ message: raw, history, mood: persona.mood });
+        const result = await assistantClient.sendMessage({ message: raw, history, mood: persona.mood, department: aiSettings.department, preferredProvider: aiSettings.preferred_provider });
+        if (result.provider && $("ai-provider-status")) $("ai-provider-status").textContent = "Using " + result.provider + " · " + (result.model || "model") + (result.fallbacks?.length ? " · backup route used" : "");
         reply = result.reply;
       } catch (error) {
         cloudUnavailable = true;
@@ -352,13 +398,6 @@ $("media-form").addEventListener("submit", async event => {
   try {
     const kind = $("media-kind").value;
     const prompt = $("media-prompt").value.trim();
-    if (kind === "audio") {
-      if (!capabilities.speechOutput) throw new Error("Voice output is not supported in this browser.");
-      const utterance = new SpeechSynthesisUtterance(prompt);
-      speechSynthesis.cancel(); speechSynthesis.speak(utterance);
-      toast("Speaking your text using this device's voice.");
-      return;
-    }
     if (!mediaClient) throw new Error("Media generation backend is not configured.");
     if (!(await authClient?.getSession())) throw new Error("Sign in to generate AI media.");
     const media = await mediaClient.generate({ kind, prompt });
@@ -391,6 +430,7 @@ $("media-form").addEventListener("submit", async event => {
       } catch { toast("Sharing was cancelled or is unavailable."); }
     });
     host.append(preview, download, share);
+    if (media.provider) { const meta = document.createElement("small"); meta.className = "sidebar-note"; meta.textContent = "Generated by " + media.provider + " · " + (media.model || ""); host.append(meta); }
     await memory.saveMedia(media.url, media.kind);
     await syncContinuitySession();
   } catch (error) { toast(`Media generation failed: ${error.message}`); }
@@ -545,3 +585,5 @@ async function bootstrap() {
   await syncContinuitySession();
 }
 bootstrap();
+
+void authClient?.getSession().then(session => { if (session) loadAiSettings(); else renderAiProviderOptions(); }).catch(() => renderAiProviderOptions());
