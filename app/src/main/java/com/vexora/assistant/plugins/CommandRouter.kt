@@ -279,6 +279,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
    "open_app", "list_apps", "open_system_settings", "open_wifi_settings" -> "phone.app_launcher"
    "read_screen", "tap_text", "type_text", "navigate_back", "scroll_forward" -> "phone.accessibility"
    "start_recording", "pause_recording", "resume_recording", "stop_recording", "list_recordings", "recording_action" -> "phone.recorder"
+   "create_reminder", "list_reminders", "edit_reminder", "delete_reminder" -> "phone.reminders"
    else -> null
   }
   if (pluginId != null && !registry.isEnabled(pluginId)) {
@@ -368,6 +369,12 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
 
  fun execute(raw:String):LocalCommandResult? {
   val s=norm(raw)
+  val reminderConfirmation = pending != null && s in setOf("yes","haan","han","ji haan","confirm","theek hai","set kar do","kar do","no","nahi","nahin","cancel","rehne do","جی ہاں","ہاں","نہیں")
+  val reminderCommand = reminderConfirmation || isReminderList(s) || isReminderCreate(s) ||
+   Regex("^(?:reminder|reminders)\\s+(?:delete|remove|edit|change)\\s+\\d+").containsMatchIn(s)
+  if (reminderCommand && !registry.isEnabled("phone.reminders")) {
+   return LocalCommandResult("Reminders & Alarms plugin Plugins Hub mein disabled hai. Pehle enable karein.")
+  }
   OfflineCommandBrain.plan(raw)?.let { requests ->
    val results = actionRegistry.executeSequence(requests)
    return LocalCommandResult(results.joinToString("\n") { result -> when (result) {
