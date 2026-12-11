@@ -63,6 +63,7 @@ class MainActivity : FragmentActivity() {
     private val dualTts by lazy { DualTtsEngine(applicationContext) }
     private var voiceOutputEnabled by mutableStateOf(true)
     private var voiceOutputMuted by mutableStateOf(false)
+    private var voiceLanguageTag by mutableStateOf("ur-PK")
     private val memoryPlugin by lazy { MemoryPlugin(applicationContext) }
     private val commandMemoryBrain by lazy { CommandMemoryBrain(applicationContext, memoryPlugin) }
     private val memoryEntries = mutableStateListOf<MemoryItem>()
@@ -117,6 +118,7 @@ class MainActivity : FragmentActivity() {
         pendingWakeCommand = consumeWakeWordCommand(intent)
         auth = SupabaseClient(applicationContext)
         scheduleMemorySync()
+        voiceLanguageTag = backgroundPrefs.getString("voice_language_tag", "ur-PK") ?: "ur-PK"
         wakeWordEnabled = backgroundPrefs.getBoolean("wake_word_enabled", false)
         floatingOrbEnabled = backgroundPrefs.getBoolean("floating_orb_enabled", false)
         recordingActive = getSharedPreferences("vexora_recorder_state", MODE_PRIVATE).getBoolean("recording_active", false)
@@ -185,6 +187,7 @@ class MainActivity : FragmentActivity() {
                             onDeleteChat = ::deleteChat
                         )
                         AppScreen.VOICE -> VoiceScreen(
+                            languageTag = voiceLanguageTag,
                             onClose = {
                                 screen = AppScreen.CHAT
                                 if (wakeWordEnabled && (application as VexoraApplication).pluginRegistry.isEnabled("phone.assistant_presence")) resumeWakeWordServiceIfAllowed()
@@ -226,6 +229,8 @@ class MainActivity : FragmentActivity() {
                             onFloatingOrbChange = ::updateFloatingOrbEnabled,
                             voiceOutputEnabled = voiceOutputEnabled,
                             voiceOutputMuted = voiceOutputMuted,
+                            voiceLanguageTag = voiceLanguageTag,
+                            onVoiceLanguageChange = { tag -> voiceLanguageTag = tag; backgroundPrefs.edit().putString("voice_language_tag", tag).apply() },
                             onVoiceOutputEnabledChange = { voiceOutputEnabled = it; dualTts.setEnabled(it) },
                             onVoiceOutputMutedChange = { voiceOutputMuted = it; dualTts.setMuted(it) },
                             onVoiceOutputStop = { dualTts.stop() }
