@@ -38,6 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.json.JSONArray
 import java.time.Instant
 import com.vexora.assistant.core.continuity.DeviceContinuityRepository
 import com.vexora.assistant.core.continuity.RemoteActionCoordinator
