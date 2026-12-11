@@ -1,0 +1,56 @@
+import { assert, assertEquals, assertRejects } from "jsr:@std/assert";
+import { getProviderRegistry, routeChat } from "./provider-registry.ts";
+
+const emptyTools = { functionDeclarations: [] };
+const messages = [{ role: "user", parts: [{ text: "Hello" }] }];
+const system = "You are VEXORA.";
+
+function setSecret(name: string, value: string | null) {
+  if (value === null) Deno.env.delete(name);
+  else Deno.env.set(name, value);
+}
+
+Deno.test("Gemini's two key slots stay one provider and fail over to OpenAI", async () => {
+  const names = ["GEMINI_API_KEY_LITE", "GEMINI_API_KEY_2", "VEXORA_AI_OPENAI_3"];
+  const old = names.map(name => Deno.env.get(name) ?? null);
+  const originalFetch = globalThis.fetch;
+  let geminiCalls = 0;
+  try {
+    setSecret(names[0], "test-gemini-one");
+    setSecret(names[1], "test-gemini-two");
+    setSecret(names[2], "test-openai");
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("generativelanguage.googleapis.com")) {
+        geminiCalls++;
+        return new Response(JSON.stringify({ error: { message: "rate limited" } }), { status: 429 });
+      }
+      return new Response(JSON.stringify({ output_text: "OpenAI backup reply" }), { status: 200 });
+    }) as typeof fetch;
+    const result = await routeChat({ department: "chat", preferredProvider: "auto", system, messages, tools: emptyTools });
+    assertEquals(geminiCalls, 2);
+    assertEquals(result.provider, "openai");
+    assertEquals(result.reply, "OpenAI backup reply");
+    assertEquals(result.fallbacks.length, 2);
+    const google = getProviderRegistry().find(item => item.id === "google");
+    assert(google?.active);
+    assertEquals(google?.secret_names.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    names.forEach((name, index) => setSecret(name, old[index]));
+  }
+});
+
+Deno.test("coding department rejects chat-only providers instead of cross-department fallback", async () => {
+  const old = Deno.env.get("GROQ_API_KEY_4") ?? null;
+  try {
+    setSecret("GROQ_API_KEY_4", "test-groq");
+    await assertRejects(
+      () => routeChat({ department: "coding", preferredProvider: "groq", system, messages, tools: emptyTools }),
+      Error,
+      "not compatible"
+    );
+  } finally {
+    setSecret("GROQ_API_KEY_4", old);
+  }
+});
