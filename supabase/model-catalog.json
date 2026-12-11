@@ -1,0 +1,172 @@
+{
+  "schema_version": 1,
+  "total_slots": 15,
+  "selection_policy": "Only entries with status=configured and enabled=true may be shown as selectable. Reserved slots are intentionally empty until a provider, model ID, server-side secret name, and adapter are implemented and tested.",
+  "slots": [
+    {
+      "slot": 1,
+      "id": "model-slot-01",
+      "status": "configured",
+      "enabled": true,
+      "provider": "google",
+      "display_name": "Gemini Flash",
+      "model_id": "gemini-2.5-flash",
+      "secret_name": "GEMINI_API_KEY",
+      "adapter": "gemini-generate-content"
+    },
+    {
+      "slot": 2,
+      "id": "model-slot-02",
+      "status": "reserved",
+      "enabled": false,
+      "provider": null,
+      "display_name": null,
+      "model_id": null,
+      "secret_name": null,
+      "adapter": null
+    },
+    {
+      "slot": 3,
+      "id": "model-slot-03",
+      "status": "reserved",
+      "enabled": false,
+      "provider": null,
+      "display_name": null,
+      "model_id": null,
+      "secret_name": null,
+      "adapter": null
+    },
+    {
+      "slot": 4,
+      "id": "model-slot-04",
+      "status": "reserved",
+      "enabled": false,
+      "provider": null,
+      "display_name": null,
+      "model_id": null,
+      "secret_name": null,
+      "adapter": null
+    },
+    {
+      "slot": 5,
+      "id": "model-slot-05",
+      "status": "reserved",
+      "enabled": false,
+      "provider": null,
+      "display_name": null,
+      "model_id": null,
+      "secret_name": null,
+      "adapter": null
+    },
+    {
+      "slot": 6,
+      "id": "model-slot-06",
+      "status": "reserved",
+      "enabled": false,
+      "provider": null,
+      "display_name": null,
+      "model_id": null,
+      "secret_name": null,
+      "adapter": null
+    },
+    {
+      "slot": 7,
+      "id": "model-slot-07",
+      "status": "reserved",
+      "enabled": false,
+      "provider": null,
+      "display_name": null,
+      "model_id": null,
+      "secret_name": null,
+      "adapter": null
+    },
+    {
+      "slot": 8,
+      "id": "model-slot-08",
+      "status": "reserved",
+      "enabled": false,
+      "provider": null,
+      "display_name": null,
+      "model_id": null,
+      "secret_name": null,
+      "adapter": null
+    },
+    {
+      "slot": 9,
+      "id": "model-slot-09",
+      "status": "reserved",
+      "enabled": false,
+      "provider": null,
+      "display_name": null,
+      "model_id": null,
+      "secret_name": null,
+      "adapter": null
+    },
+    {
+      "slot": 10,
+      "id": "model-slot-10",
+      "status": "reserved",
+      "enabled": false,
+      "provider": null,
+      "display_name": null,
+      "model_id": null,
+      "secret_name": null,
+      "adapter": null
+    },
+    {
+      "slot": 11,
+      "id": "model-slot-11",
+      "status": "reserved",
+      "enabled": false,
+      "provider": null,
+      "display_name": null,
+      "model_id": null,
+      "secret_name": null,
+      "adapter": null
+    },
+    {
+      "slot": 12,
+      "id": "model-slot-12",
+      "status": "reserved",
+      "enabled": false,
+      "provider": null,
+      "display_name": null,
+      "model_id": null,
+      "secret_name": null,
+      "adapter": null
+    },
+    {
+      "slot": 13,
+      "id": "model-slot-13",
+      "status": "reserved",
+      "enabled": false,
+      "provider": null,
+      "display_name": null,
+      "model_id": null,
+      "secret_name": null,
+      "adapter": null
+    },
+    {
+      "slot": 14,
+      "id": "model-slot-14",
+      "status": "reserved",
+      "enabled": false,
+      "provider": null,
+      "display_name": null,
+      "model_id": null,
+      "secret_name": null,
+      "adapter": null
+    },
+    {
+      "slot": 15,
+      "id": "model-slot-15",
+      "status": "reserved",
+      "enabled": false,
+      "provider": null,
+      "display_name": null,
+      "model_id": null,
+      "secret_name": null,
+      "adapter": null
+    }
+  ]
+}
