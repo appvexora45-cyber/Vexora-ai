@@ -28,6 +28,22 @@ class RecorderPlugin(private val context: Context) {
         }
     }
 
+    fun pause(): String {
+        val state = context.getSharedPreferences("vexora_recorder_state", Context.MODE_PRIVATE)
+        if (!state.getBoolean("recording_active", false)) return "Abhi koi recording active nahi hai."
+        if (state.getBoolean("recording_paused", false)) return "Recording pehle se pause hai."
+        context.startService(Intent(context, RecorderService::class.java).setAction(RecorderService.ACTION_PAUSE))
+        return "Recording pause karne ki request bhej di hai."
+    }
+
+    fun resume(): String {
+        val state = context.getSharedPreferences("vexora_recorder_state", Context.MODE_PRIVATE)
+        if (!state.getBoolean("recording_active", false)) return "Abhi koi recording active nahi hai."
+        if (!state.getBoolean("recording_paused", false)) return "Recording pehle se chal rahi hai."
+        context.startService(Intent(context, RecorderService::class.java).setAction(RecorderService.ACTION_RESUME))
+        return "Recording resume karne ki request bhej di hai."
+    }
+
     fun stop(): String {
         context.startService(
             Intent(context, RecorderService::class.java).setAction(RecorderService.ACTION_STOP)
