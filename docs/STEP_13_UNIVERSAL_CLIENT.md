@@ -1,32 +1,40 @@
-# Step 13 — Universal VEXORA client
+# Step 13 — Universal VEXORA client and Supabase backend
 
 The browser/PWA client lives in `web/` and is isolated from the Kotlin Android application and its Step 1–12 modules.
 
 ## Implemented client foundation
 
-- Responsive phone, tablet, foldable-width and desktop layout.
-- PWA manifest, install affordances and versioned offline app-shell caching.
-- Runtime detection for iOS/iPadOS (including touch iPadOS reporting as Mac), Android browsers and desktop browsers.
-- Explicit browser-only fallback: Android Accessibility, native app launching, SMS/calls and other privileged OS actions are not exposed as browser capabilities.
-- Local-first IndexedDB storage with localStorage fallback for notes, bounded conversation history and mood/language/voice preferences.
-- Pluggable memory sync transport contract with authenticated HTTP adapter, incremental pull, batched push and last-write-wins merge. The backend must enforce authentication, user ownership, encryption at rest and row-level authorization. No service key is shipped to the browser.
-- Persona and command starter engine, speech synthesis and optional SpeechRecognition.
-- Permission-gated camera and screen-share previews with media-track cleanup.
-- Optional assistant endpoint integration with local fallback, plus picture/audio/video generation preview, download and share workflows through a trusted backend.
-- Node test suite and CI workflow for web syntax/core tests; Android CI remains separate and continues to run unit tests, lint and debug assembly.
+- Responsive phone, tablet, foldable-width and desktop layout, PWA manifest and offline app-shell caching.
+- iOS/iPadOS, Android browser/native-bridge and desktop capability detection with safe fallbacks for Android-only actions.
+- Local-first IndexedDB storage with localStorage fallback for notes, bounded conversation history and preferences.
+- Supabase email/password sign-up, sign-in, token refresh and sign-out using the project's public publishable key.
+- Authenticated browser chat requests to the `chat` Edge Function; Gemini credentials remain server-side.
+- Authenticated image/video generation through the `media` Edge Function. Browser voice preview uses Web Speech synthesis; audio-file generation is not enabled by the current media function.
+- Cross-device memory sync through `public.universal_memory_records`, with authenticated-user ownership, RLS policies and explicit Data API grants.
+- Permission-gated camera and screen-share previews, speech input/output, plus browser-only safe fallbacks.
+- Node tests and CI syntax checks. Android CI continues to run tests, lint and debug assembly separately.
 
-## Configure real AI, media and sync services
+## Supabase project
 
-Copy `web/config.example.js` to `web/config.js` and configure same-origin HTTPS routes:
-- `/api/assistant`: POST JSON `{ message, history, mood }`; returns `{ reply, mood? }`.
-- `/api/media/generate`: POST JSON `{ kind: image|audio|video, prompt }`; returns `{ kind, url, mimeType?, filename? }` with an HTTPS media URL.
-- `/api/memory`: GET `?since=<unix-ms>` returns `{ records: [...] }`; PUT `{ records: [...] }` persists changes for the authenticated user.
+The VEXORA AI project is `rykwytouxvwbguhoebiq` in `ap-south-1`. The web client configuration in `web/config.js` contains only the HTTPS project URL and a public publishable key. It contains no Gemini key, Supabase secret key, or service-role key.
 
-An optional `getSessionToken()` function in `config.js` supplies a short-lived user session token. Never put model-provider API keys or Supabase service-role keys in client JavaScript. Server endpoints must validate input, enforce per-user access, apply rate limits, and return only user-authorized data. The adapter contracts are in `web/src/core/providers.js`; no production backend/auth provider is deployed or configured by this change.
+Database table:
+- `public.universal_memory_records`: per-user browser notes, conversation records and preferences.
+- Primary key: `(user_id, id)`; JSON record payload and update timestamps support cross-device merge.
+- RLS is enabled. SELECT/INSERT/UPDATE/DELETE policies restrict every row to `auth.uid() = user_id`.
+- Authenticated Data API grants are explicit because new public tables are not automatically exposed by current Supabase defaults.
+
+Existing `chats`, `messages`, and `memory_entries` tables and the existing `chat`, `media`, and `vexora-ai` Edge Functions were inspected and preserved.
+
+## Required server-side configuration
+
+The Edge Functions expect a Gemini provider secret named `GEMINI_API_KEY` in Supabase Edge Function secrets. This secret must be configured in Supabase Dashboard and must never be copied into `web/config.js`, Android resources, or GitHub source. The current connected Supabase tools do not expose secret-management or function-invocation actions, so the secret's live availability and provider requests cannot be verified from this code workflow.
+
+Supabase Auth email confirmation and leaked-password protection should be reviewed in the Dashboard. The project advisor currently reports leaked-password protection disabled.
 
 ## Run locally
 
-Requires Node.js 22. From the repository root:
+Requires Node.js 22:
 
 ```sh
 npm --prefix web run check
@@ -34,23 +42,13 @@ npm --prefix web test
 python3 -m http.server 4173 --directory web
 ```
 
-Open `http://localhost:4173`. For PWA installation and camera/screen APIs, deploy to HTTPS. On iPhone/iPad, open the site in Safari and use Share → Add to Home Screen. On Android, use Chrome's Install/Add to Home Screen option. On Windows/macOS/Linux, use a supported desktop browser and its Install option.
+Open `http://localhost:4173`. Supabase Auth, Edge Functions, PWA installation, camera and screen-share APIs require HTTPS when deployed.
 
-## Platform limitations and remaining release validation
+## Remaining production validation
 
-- iOS Safari's SpeechRecognition and screen capture availability varies by OS version and browser; the UI must fall back to typing and explain unavailable screen sharing.
-- Camera, speech and screen-share permissions require a secure context (HTTPS or localhost) and explicit user gesture.
-- Browser mode cannot perform Android Accessibility screen clicks, calls, SMS, app launch or other privileged device automation.
-- Android Room/DataStore remain the native persistence layer. A future Android sync adapter must implement the same record envelope and conflict policy; no native storage migration is performed by this web module.
-- Real assistant/media/sync functionality requires the trusted backend routes above. The current client includes secure transport contracts and UI integration, not a deployed model provider, account system or Supabase schema.
-- Physical-device validation is still required on iPhone/iPad Safari, Android Chrome, and desktop Chrome/Edge/Firefox/Safari. PWA install, offline shell, permission prompts, generated media playback/download/share and multi-device conflict behavior must be tested before claiming production universal parity.
-
-## Verification
-
-```sh
-npm --prefix web run check
-npm --prefix web test
-./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
-```
-
-The APK artifact workflow is manual-only; Android debug assembly remains a CI verification step. Do not produce a release APK until the full planned implementation and device testing are approved.
+- Configure/confirm `GEMINI_API_KEY` in Supabase Edge Function secrets; test signed-in chat, image generation and video generation with a real account.
+- Configure Auth email/redirect URLs for the deployed web origin and verify email-confirmation behavior.
+- Test sign-up/sign-in/sign-out, token refresh, memory sync and user-to-user isolation on two browsers/devices.
+- Physical-device validation remains required on iPhone/iPad Safari, Android Chrome and desktop browsers. iOS speech recognition and screen sharing vary by OS/browser.
+- Browser mode cannot perform Android Accessibility clicks, calls, SMS, app launch or privileged OS automation.
+- No release APK is generated in this step. Android debug assembly is CI verification only; the final APK remains deferred until the planned implementation and device tests are complete.
