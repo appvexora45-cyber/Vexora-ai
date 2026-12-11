@@ -116,3 +116,17 @@ test("explicitly rejected Supabase refresh token clears the cached session", asy
   assert.equal(await auth.getSession(), null);
   assert.equal(storage.getItem("vexora.supabase.session.v1"), null);
 });
+
+test("Supabase universal memory sync skips media history records", async () => {
+  let requestCount = 0;
+  const adapter = new SupabaseMemorySyncAdapter({
+    url: "https://project.supabase.co",
+    publishableKey: "sb_publishable_public",
+    auth: { getSession: async () => ({ access_token: "jwt", user: { id: "user-1" } }) },
+    fetchImpl: async () => { requestCount++; return new Response("", { status: 201 }); }
+  });
+  assert.equal(await adapter.pushChanges([
+    { id: "media-1", ownerId: "user-1", kind: "media", url: "https://cdn.example.test/a.png" }
+  ]), true);
+  assert.equal(requestCount, 0);
+});
