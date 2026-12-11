@@ -45,7 +45,9 @@ fun ContinuityScreen(
     var pairCode by remember { mutableStateOf("") }
     var dropKind by remember { mutableStateOf("note") }
     var dropValue by remember { mutableStateOf("") }
-    val kinds = listOf("note", "command", "link", "image", "voice", "video", "media")\n    var remoteAction by remember { mutableStateOf("read_screen") }\n    var remoteArgument by remember { mutableStateOf("") }
+    val kinds = listOf("note", "command", "link", "image", "voice", "video", "media")
+    var remoteAction by remember { mutableStateOf("read_screen") }
+    var remoteArgument by remember { mutableStateOf("") }
 
     ScreenFrame {
         ScreenHeader("Device Drop & Sync", "Phone • iPhone • Laptop", onBack)
@@ -109,7 +111,8 @@ fun ContinuityScreen(
                         Text(device.label, color = VexoraColors.TextPrimary)
                         Text("${device.platform} • ${device.lastSeen}", color = VexoraColors.TextSecondary, fontSize = 10.sp)
                     }
-                    Column {\n                        TextButton(onClick = { onRequestRemoteAction(device.id, remoteAction, remoteArgument) }) { Text("Request", color = VexoraColors.Cyan) }\n                        TextButton(onClick = { onRevoke(device.id) }) { Text("Revoke", color = VexoraColors.Error) }\n                    }
+                    Column {
+                        TextButton(onClick = { onRequestRemoteAction(device.id, remoteAction, remoteArgument) }) { Text("Request", color = VexoraColors.Cyan) }\n                        TextButton(onClick = { onRevoke(device.id) }) { Text("Revoke", color = VexoraColors.Error) }\n                    }
                 }
             }
         }
