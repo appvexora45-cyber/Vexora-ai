@@ -14,7 +14,7 @@
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="./" aria-label="VEXORA home"><span class="brand-mark">V</span><span>VEXORA <small>UNIVERSAL AI</small></span></a>
-      <div class="top-actions"><span id="platform-label" class="platform-label">Checking device…</span><button id="memory-toggle" class="quiet-button" type="button">Memory</button><button id="install-button" class="quiet-button" hidden>Install</button></div>
+      <div class="top-actions"><span id="platform-label" class="platform-label">Checking device…</span><button id="memory-toggle" class="quiet-button" type="button">Memory</button><details id="auth-menu" class="auth-menu"><summary id="auth-summary">Sign in</summary><form id="auth-form"><label for="auth-email">Email</label><input id="auth-email" type="email" autocomplete="email" required maxlength="254"><label for="auth-password">Password</label><input id="auth-password" type="password" autocomplete="current-password" minlength="8" required maxlength="128"><div class="auth-buttons"><button id="sign-in" class="send-button" type="button">Sign in</button><button id="sign-up" class="quiet-button" type="button">Create account</button></div><button id="sign-out" class="quiet-button" type="button" hidden>Sign out</button><p id="auth-help" class="sidebar-note">Sign in to enable cloud AI and cross-device memory.</p></form></details><button id="install-button" class="quiet-button" hidden>Install</button></div>
     </header>
     <main class="layout">
       <aside class="sidebar">
