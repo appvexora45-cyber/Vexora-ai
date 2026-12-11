@@ -186,7 +186,6 @@ class MainActivity : FragmentActivity() {
                             },
                             onCommand = { command ->
                                 screen = AppScreen.CHAT
-                                if (wakeWordEnabled && (application as VexoraApplication).pluginRegistry.isEnabled("phone.assistant_presence")) resumeWakeWordServiceIfAllowed()
                                 handleVoiceCommand(command)
                             },
                             onPresenceState = { mode ->
