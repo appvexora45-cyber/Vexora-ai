@@ -42,20 +42,52 @@ class PhoneCallPlugin(context: Context) : VexoraPlugin {
         val intent = if (PhoneCallPermissionPolicy.mode(allowed) == PhoneCallMode.DIRECT_CALL) Intent(Intent.ACTION_CALL, Uri.fromParts("tel", value, null)) else Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", value, null))
         return launch(intent, if (allowed) "Call request phone app ko de di." else "CALL_PHONE permission nahi hai; safe Dialer fallback khol diya.")
     }
+    fun resolveContactCandidates(name: String): List<ContactMatch> {
+        val value = name.trim()
+        if (value.isBlank() || ContextCompat.checkSelfPermission(app, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return emptyList()
+        val found = runCatching {
+            app.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+                ),
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
+                arrayOf("%$value%"),
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC"
+            )?.use { cursor ->
+                buildList {
+                    val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                    val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                    while (cursor.moveToNext()) {
+                        val displayName = cursor.getString(nameIndex).orEmpty().trim()
+                        val number = validNumber(cursor.getString(numberIndex).orEmpty()) ?: continue
+                        if (displayName.isNotBlank()) add(ContactMatch(displayName, number))
+                    }
+                }
+            }.orEmpty()
+        }.getOrDefault(emptyList())
+        return ContactMatchPolicy.matchingCandidates(value, found)
+    }
+
     fun callContact(name: String): PluginResult {
         val value = name.trim()
         if (value.isBlank()) return PluginResult.Failure("CONTACT_REQUIRED", "Contact ka naam batayein.")
         if (ContextCompat.checkSelfPermission(app, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
             return PluginResult.PermissionRequired(listOf(PluginPermission("Contacts", Manifest.permission.READ_CONTACTS, true, "Contact name ko phone number mein dhoondne ke liye.")), "Contact search ke liye Contacts permission chahiye. Ya phone number dein.")
         }
-        val number = runCatching {
-            app.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
-                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?", arrayOf("%$value%"),
-                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC")?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0) else null
+        return when (val match = ContactMatchPolicy.resolve(value, resolveContactCandidates(value))) {
+            ContactMatchResolution.NotFound -> PluginResult.Failure("CONTACT_NOT_FOUND", "Contact nahi mila: $value")
+            is ContactMatchResolution.Ambiguous -> PluginResult.Failure(
+                "CONTACT_AMBIGUOUS",
+                "Is naam ke multiple contacts mile: " + match.matches.joinToString("; ") { "${it.displayName} (••••${it.number.takeLast(4)})" } +
+                    ". Meherbani karke contact ka poora naam batayein."
+            )
+            is ContactMatchResolution.Resolved -> when (val result = call(match.contact.number)) {
+                is PluginResult.Success -> result.copy(message = "${match.contact.displayName} (${match.contact.number}) ke liye: ${result.message}")
+                else -> result
             }
-        }.getOrNull()
-        return if (number.isNullOrBlank()) PluginResult.Failure("CONTACT_NOT_FOUND", "Contact nahi mila: $value") else call(number)
+        }
     }
     private fun validNumber(raw: String): String? = raw.trim().takeIf { it.isNotBlank() && it.length <= 32 && it.matches(Regex("[+0-9() .-]+")) }
     private fun launch(intent: Intent, message: String): PluginResult = try {
