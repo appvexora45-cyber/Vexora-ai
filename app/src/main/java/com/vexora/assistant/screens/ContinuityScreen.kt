@@ -112,7 +112,9 @@ fun ContinuityScreen(
                         Text("${device.platform} • ${device.lastSeen}", color = VexoraColors.TextSecondary, fontSize = 10.sp)
                     }
                     Column {
-                        TextButton(onClick = { onRequestRemoteAction(device.id, remoteAction, remoteArgument) }) { Text("Request", color = VexoraColors.Cyan) }\n                        TextButton(onClick = { onRevoke(device.id) }) { Text("Revoke", color = VexoraColors.Error) }\n                    }
+                        TextButton(onClick = { onRequestRemoteAction(device.id, remoteAction, remoteArgument) }) { Text("Request", color = VexoraColors.Cyan) }
+                        TextButton(onClick = { onRevoke(device.id) }) { Text("Revoke", color = VexoraColors.Error) }
+                    }
                 }
             }
         }
