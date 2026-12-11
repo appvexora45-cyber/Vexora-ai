@@ -1,4 +1,4 @@
-const CACHE_NAME = "vexora-web-shell-v1";
+const CACHE_NAME = "vexora-web-shell-v2";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -12,6 +12,8 @@ const APP_SHELL = [
   "./src/core/storage.js",
   "./src/core/media.js",
   "./src/core/providers.js",
+  "./src/core/auth.js",
+  "./src/core/supabase-memory.js",
   "./config.js"
 ];
 
