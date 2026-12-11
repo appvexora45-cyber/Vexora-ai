@@ -9,7 +9,7 @@ export class SupabaseMemorySyncAdapter {
   async headers(extra = {}) {
     const session = await this.auth.getSession();
     if (!session?.access_token || !session?.user?.id) throw new Error("Sign in to sync VEXORA memory.");
-    return { apikey: this.key, Authorization: "Bearer " + session.access_token, "Content-Type": "application/json", ...extra, "x-vexora-user-id": session.user.id };
+    return { apikey: this.key, Authorization: "Bearer " + session.access_token, "Content-Type": "application/json", ...extra };
   }
   async pullChanges(since = 0) {
     const sinceDate = new Date(Math.max(0, Number(since) || 0)).toISOString();
