@@ -170,6 +170,13 @@ class DeviceContinuityRepository(context: Context) {
         return rows.optJSONObject(0)?.optString("id").orEmpty()
     }
 
+    fun latestSessionState(session: AuthSession): JSONObject? {
+        register(session)
+        return JSONArray(request(session,
+            "/rest/v1/continuity_session_snapshots?select=active_chat_id,mood,messages,media_history,updated_at,version&user_id=eq.${session.userId}&limit=1",
+            "GET")).optJSONObject(0)
+    }
+
     fun syncSessionState(session: AuthSession, activeChatId: String?, messages: JSONArray) {
         register(session)
         val existing = JSONArray(request(session,
