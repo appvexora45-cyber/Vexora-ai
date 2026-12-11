@@ -201,7 +201,7 @@ class LiveMediaActivity : FragmentActivity() {
             pauseVisionButton?.text = if (paused) "Resume Vision Analysis" else "Pause Vision Analysis"
             status.text = if (paused) "Vision paused. New frames are masked and cleared." else "Vision resumed. Capture a new frame or continue screen sharing."
         }
-        root.addView(pauseVisionButton)
+        pauseVisionButton?.let { root.addView(it) }
         root.addView(actionButton("Close live media") { finish() })
 
         scroll.addView(root)
