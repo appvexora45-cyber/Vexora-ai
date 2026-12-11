@@ -10,7 +10,9 @@ const APP_SHELL = [
   "./src/core/persona.js",
   "./src/core/commands.js",
   "./src/core/storage.js",
-  "./src/core/media.js"
+  "./src/core/media.js",
+  "./src/core/providers.js",
+  "./config.js"
 ];
 
 self.addEventListener("install", event => {
