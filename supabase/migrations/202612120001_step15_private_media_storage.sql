@@ -23,52 +23,37 @@ for select to authenticated
 using (
   bucket_id = 'vexora-private-media'
   and (storage.foldername(name))[1] = (select auth.uid())::text
-  and exists (
-    select 1 from public.continuity_devices d
-    where d.user_id = (select auth.uid())
-      and d.device_id = (storage.foldername(name))[2]
-      and d.revoked_at is null
-  )
+  and exists (select 1 from public.continuity_devices d
+    where d.user_id = (select auth.uid()) and d.device_id = (storage.foldername(name))[2] and d.revoked_at is null)
 );
 create policy "VEXORA media owner insert" on storage.objects
 for insert to authenticated
 with check (
   bucket_id = 'vexora-private-media'
   and (storage.foldername(name))[1] = (select auth.uid())::text
-  and exists (
-    select 1 from public.continuity_devices d
-    where d.user_id = (select auth.uid())
-      and d.device_id = (storage.foldername(name))[2]
-      and d.revoked_at is null
-  )
+  and exists (select 1 from public.continuity_devices d
+    where d.user_id = (select auth.uid()) and d.device_id = (storage.foldername(name))[2] and d.revoked_at is null)
 );
 create policy "VEXORA media owner update" on storage.objects
 for update to authenticated
 using (
   bucket_id = 'vexora-private-media'
   and (storage.foldername(name))[1] = (select auth.uid())::text
-  and exists (
-    select 1 from public.continuity_devices d
-    where d.user_id = (select auth.uid())
-      and d.device_id = (storage.foldername(name))[2]
-      and d.revoked_at is null
-  )
+  and exists (select 1 from public.continuity_devices d
+    where d.user_id = (select auth.uid()) and d.device_id = (storage.foldername(name))[2] and d.revoked_at is null)
 )
 with check (
   bucket_id = 'vexora-private-media'
   and (storage.foldername(name))[1] = (select auth.uid())::text
-  and exists (
-    select 1 from public.continuity_devices d
-    where d.user_id = (select auth.uid())
-      and d.device_id = (storage.foldername(name))[2]
-      and d.revoked_at is null
-  )
+  and exists (select 1 from public.continuity_devices d
+    where d.user_id = (select auth.uid()) and d.device_id = (storage.foldername(name))[2] and d.revoked_at is null)
 );
 create policy "VEXORA media owner delete" on storage.objects
 for delete to authenticated
 using (
   bucket_id = 'vexora-private-media'
   and (storage.foldername(name))[1] = (select auth.uid())::text
+  and exists (select 1 from public.continuity_devices d
+    where d.user_id = (select auth.uid()) and d.device_id = (storage.foldername(name))[2] and d.revoked_at is null)
 );
-
-comment on bucket storage.buckets is 'VEXORA private media bucket: user/device-scoped objects; issue signed URLs only after authenticated ownership checks.';
+comment on bucket storage.buckets is 'VEXORA private media bucket: user/device-scoped objects; signed URLs are issued only after authenticated ownership checks.';

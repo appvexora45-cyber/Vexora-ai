@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPrivateMediaUrl, uploadPrivateMedia } from "../src/core/private-media.js";
+import { createPrivateMediaUrl, downloadPrivateMedia, uploadPrivateMedia } from "../src/core/private-media.js";
 
 const auth = { getSession: async () => ({ user: { id: "user-123" } }), getAccessToken: async () => "jwt" };
 
-test("private media upload uses owner/device-scoped object path and short-lived URL", async () => {
+test("private media upload uses owner/device-scoped path and short-lived URL", async () => {
   const calls = [];
   const fetchImpl = async (url, options) => {
     calls.push({ url, options });
-    return calls.length === 1 ? new Response("", { status: 200 }) : Response.json({ signedURL: "/object/sign/private/token" });
+    return calls.length === 1 ? new Response("", { status: 200 }) : Response.json({ signedURL: "/storage/v1/object/sign/private/token" });
   };
   const result = await uploadPrivateMedia({
     url: "https://example.supabase.co", publishableKey: "public", auth, deviceId: "device-123",
@@ -17,16 +17,46 @@ test("private media upload uses owner/device-scoped object path and short-lived 
   });
   assert.equal(result.stored, true);
   assert.equal(result.objectPath, "user-123/device-123/file-123.png");
-  assert.equal(result.signedUrl, "https://example.supabase.co/object/sign/private/token");
+  assert.equal(result.signedUrl, "https://example.supabase.co/storage/v1/object/sign/private/token");
   assert.match(calls[0].url, /user-123\/device-123\/file-123\.png$/);
   assert.equal(JSON.parse(calls[1].options.body).expiresIn, 300);
 });
 
-test("signed URL refresh rejects another user's object path", async () => {
-  await assert.rejects(createPrivateMediaUrl({
+test("signed URL refresh rejects foreign users, malformed paths, and traversal", async () => {
+  for (const objectPath of ["other-user/device-123/file.png", "user-123/../file.png", "user-123/device-123/a/b.png"]) {
+    await assert.rejects(createPrivateMediaUrl({
+      url: "https://example.supabase.co", publishableKey: "public", auth, objectPath,
+      fetchImpl: async () => { throw new Error("must not fetch"); }
+    }));
+  }
+});
+
+test("signed URL lifetime is capped at fifteen minutes", async () => {
+  let ttl;
+  await createPrivateMediaUrl({
     url: "https://example.supabase.co", publishableKey: "public", auth,
-    objectPath: "other-user/device-123/file.png", fetchImpl: async () => { throw new Error("must not fetch"); }
-  }), /does not belong/);
+    objectPath: "user-123/device-123/file.png",
+    expiresIn: 99999,
+    fetchImpl: async (_url, options) => { ttl = JSON.parse(options.body).expiresIn; return Response.json({ signedURL: "/signed/file" }); }
+  });
+  assert.equal(ttl, 900);
+});
+
+test("download refreshes a signed URL and returns private bytes", async () => {
+  const calls = [];
+  const result = await downloadPrivateMedia({
+    url: "https://example.supabase.co", publishableKey: "public", auth,
+    objectPath: "user-123/device-123/file.png",
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return calls.length === 1
+        ? Response.json({ signedURL: "/signed/file" })
+        : new Response(new Blob(["private image"], { type: "image/png" }), { status: 200 });
+    }
+  });
+  assert.equal(result.blob.size, 13);
+  assert.equal(result.mimeType, "image/png");
+  assert.equal(calls[1].url, "https://example.supabase.co/signed/file");
 });
 
 test("network loss queues the binary locally without exposing a public URL", async () => {

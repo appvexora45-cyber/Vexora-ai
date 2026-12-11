@@ -1,32 +1,32 @@
 # Step 15 — Release & Real-Device Testing Runbook
 
-This runbook separates CI evidence from checks that require a configured Supabase project, physical devices, or browser installations. Do not mark a manual check complete from a CI pass.
+This guide separates CI evidence from checks that require a configured Supabase project, physical devices, or browser installations. Do not mark a manual check complete from a CI pass.
 
 ## 1. Apply backend changes
 
 1. Confirm the target Supabase project reference before running any command.
-2. Apply migrations in order, including `202612120001_step15_private_media_storage.sql`, with the Supabase CLI or SQL editor.
+2. Apply migrations in order, including `202612120001_step15_private_media_storage.sql`, using the Supabase CLI or SQL editor.
 3. Deploy the existing `chat` and `media` Edge Functions after reviewing their environment requirements.
 4. Set `GEMINI_API_KEY` as a Supabase project secret. Never put it in `web/config.js`, Android resources, source control, or browser storage.
 5. Run `SUPABASE_PROJECT_REF=... SUPABASE_DB_URL=... bash scripts/verify-release-security.sh`.
-6. In Supabase Dashboard, verify Authentication → Settings → Password Security → leaked-password protection is enabled. This setting cannot be reliably read through the public client API.
+6. In Supabase Dashboard, verify Authentication → Settings → Password Security → leaked-password protection is enabled.
 7. Verify Edge Function logs contain no request bodies, tokens, signed URLs, or secret values.
 
 ## 2. Android debug APK
 
-1. Open the Step 15 pull request and wait for Android unit tests, lint, and assembleDebug to pass.
+1. Open the Step 15 pull request and wait for Android unit tests, lint, assembleDebug, and artifact upload to pass.
 2. Open the successful `VEXORA Android source checks` run → Artifacts → `VEXORA-debug-apk`.
-3. Download and install the APK on Android 8.0+; test on Pixel/AOSP and at least one Samsung/Xiaomi/OPPO/Vivo device.
+3. Install the APK on Android 8.0+; test Pixel/AOSP and at least one Samsung/Xiaomi/OPPO/Vivo device.
 4. Exercise permission denial then recovery for camera, microphone, notifications, phone, SMS, and Accessibility. Confirm no action bypasses explicit confirmation/biometric or device PIN.
 5. Test portrait/landscape, split-screen, tablet, and fold/unfold transitions; verify keyboard, navigation, and error states.
-6. Test release signing only in a protected release workflow with `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` environment variables. In CI, decode a protected `ANDROID_KEYSTORE_BASE64` secret to a temporary runner file and set `ANDROID_KEYSTORE_PATH` to that file. Do not commit keystores or passwords.
+6. For a signed release, add GitHub Actions secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Run the Android workflow manually with `build_release=true`. The workflow decodes the keystore to a temporary runner file; no keystore is committed.
 
 ## 3. iPhone / iPad PWA
 
 1. Deploy `web/` to HTTPS with only the Supabase project URL and publishable key configured.
 2. Open the deployed site in Safari, sign in, then Share → Add to Home Screen.
 3. Verify safe-area layout, keyboard/viewport resizing, offline app-shell behavior, camera/microphone permission denial and recovery.
-4. Verify screen capture only where Safari exposes it; do not claim Android Accessibility or native app-control parity on iOS.
+4. Verify screen capture only where Safari exposes it; Android Accessibility and native phone control are not available to an iOS PWA.
 
 ## 4. Desktop PWA
 
@@ -41,7 +41,7 @@ Use two physical devices signed into the same test account, plus a separate acco
 1. Register both devices and pair with a one-time code; confirm the code expires after five minutes and cannot be replayed.
 2. Approve a remote action on the target using biometric or device PIN. Repeat with denial/cancel and confirm no action executes.
 3. Revoke device B from device A; verify B cannot read inbox, download media, refresh signed URLs, or issue remote actions.
-4. Upload image, voice, and video files from A. Confirm objects are private and stored under the authenticated user/device path.
+4. Upload image, voice, and video files. Confirm objects are private and stored under the authenticated user/device path.
 5. Refresh a signed URL after expiry; attempt to refresh another user's path and expect denial.
 6. Go offline, queue a media transfer, reconnect, and verify retry without duplicate delivery or cross-account leakage.
 7. Edit the same conversation from both devices while offline; reconnect and inspect deterministic merge/conflict behavior and retained messages.
