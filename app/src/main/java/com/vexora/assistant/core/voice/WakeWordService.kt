@@ -35,6 +35,7 @@ class WakeWordService : Service(), RecognitionListener {
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
     private var paused = false
+    private var manuallyPaused = false
     private var lastWakeAt = 0L
     private var notificationWakeCommand: String? = null
     private var notificationOpenVoice = false
@@ -43,32 +44,43 @@ class WakeWordService : Service(), RecognitionListener {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        paused = presencePrefs.getBoolean("wake_word_paused", false)
+        manuallyPaused = presencePrefs.getBoolean("wake_word_manually_paused", false)
+        paused = manuallyPaused || presencePrefs.getBoolean("wake_word_paused", false)
         startForeground(NOTIFICATION_ID, serviceNotification("Starting microphone…"))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                presencePrefs.edit().putBoolean("wake_word_enabled", false).putBoolean("wake_word_paused", false).apply()
+                manuallyPaused = false
+                presencePrefs.edit().putBoolean("wake_word_enabled", false).putBoolean("wake_word_paused", false).putBoolean("wake_word_manually_paused", false).apply()
                 stopListening()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
             }
             ACTION_PAUSE -> {
+                manuallyPaused = true
                 paused = true
-                presencePrefs.edit().putBoolean("wake_word_paused", true).apply()
+                presencePrefs.edit().putBoolean("wake_word_paused", true).putBoolean("wake_word_manually_paused", true).apply()
                 stopListening()
                 updateNotification("Paused — tap Resume to listen again")
                 return START_STICKY
             }
             ACTION_RESUME -> {
+                manuallyPaused = false
                 paused = false
-                presencePrefs.edit().putBoolean("wake_word_enabled", true).putBoolean("wake_word_paused", false).apply()
+                presencePrefs.edit().putBoolean("wake_word_enabled", true).putBoolean("wake_word_paused", false).putBoolean("wake_word_manually_paused", false).apply()
                 startListening()
             }
-            null -> if (!paused) startListening()
+            ACTION_RESUME_AFTER_COMMAND -> {
+                if (!manuallyPaused && presencePrefs.getBoolean("wake_word_enabled", false)) {
+                    paused = false
+                    presencePrefs.edit().putBoolean("wake_word_paused", false).apply()
+                    startListening()
+                }
+            }
+            null -> if (!paused && !manuallyPaused) startListening()
         }
         return START_STICKY
     }
@@ -133,12 +145,18 @@ class WakeWordService : Service(), RecognitionListener {
         notificationWakeCommand = command.takeIf { it.isNotBlank() }
         notificationOpenVoice = command.isBlank()
         updateNotification(if (command.isBlank()) "Wake word detected — tap to open voice assistant" else "Command received — tap to open VEXORA")
-        val launch = Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            if (command.isBlank()) putExtra(EXTRA_OPEN_VOICE, true) else putExtra(EXTRA_WAKE_COMMAND, command)
+        // Android 10+ can block background activity launches. Keep the command
+        // in the foreground-service notification's content PendingIntent instead.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            val launch = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                if (command.isBlank()) putExtra(EXTRA_OPEN_VOICE, true) else putExtra(EXTRA_WAKE_COMMAND, command)
+            }
+            runCatching { startActivity(launch) }
+                .onFailure { updateNotification("Wake word suna. VEXORA kholne ke liye notification tap karein.") }
+        } else {
+            updateNotification("Wake word suna. Command review aur approve karne ke liye notification tap karein.")
         }
-        runCatching { startActivity(launch) }
-            .onFailure { updateNotification("Wake word heard. Tap notification to open VEXORA.") }
     }
 
     override fun onError(error: Int) {
@@ -157,8 +175,17 @@ class WakeWordService : Service(), RecognitionListener {
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 .setOnAudioFocusChangeListener { change ->
                     if (change <= AudioManager.AUDIOFOCUS_LOSS_TRANSIENT && listening) {
-                        stopListening()
-                        updateNotification("Paused because another app needs audio focus")
+                        listening = false
+                        handler.removeCallbacksAndMessages(null)
+                        runCatching { recognizer?.cancel() }
+                        runCatching { recognizer?.destroy() }
+                        recognizer = null
+                        updateNotification("Doosri app audio use kar rahi hai; audio focus wapas aane par resume hoga.")
+                    } else if (change == AudioManager.AUDIOFOCUS_GAIN && !manuallyPaused &&
+                        presencePrefs.getBoolean("wake_word_enabled", false)) {
+                        paused = false
+                        abandonAudioFocus()
+                        startListening()
                     }
                 }
                 .setWillPauseWhenDucked(true)
@@ -249,6 +276,7 @@ class WakeWordService : Service(), RecognitionListener {
         const val ACTION_STOP = "com.vexora.assistant.action.STOP_WAKE_WORD"
         const val ACTION_PAUSE = "com.vexora.assistant.action.PAUSE_WAKE_WORD"
         const val ACTION_RESUME = "com.vexora.assistant.action.RESUME_WAKE_WORD"
+        const val ACTION_RESUME_AFTER_COMMAND = "com.vexora.assistant.action.RESUME_WAKE_WORD_AFTER_COMMAND"
         const val EXTRA_OPEN_VOICE = "vexora_widget_voice"
         const val EXTRA_WAKE_COMMAND = "vexora_wake_command"
         private const val CHANNEL_ID = "vexora_wake_word"

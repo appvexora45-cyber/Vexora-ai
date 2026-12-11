@@ -17,9 +17,9 @@ class MemoryPlugin(context: Context) {
 
     suspend fun search(session: AuthSession, query: String) = repository.search(session, query)
     suspend fun list(session: AuthSession) = repository.list(session)
-    suspend fun edit(session: AuthSession, id: String, content: String) = repository.edit(session, id, content)
-    suspend fun delete(session: AuthSession, id: String) = repository.delete(session, id)
-    suspend fun deleteAll(session: AuthSession) = repository.deleteAll(session)
+    suspend fun edit(session: AuthSession, id: String, content: String, syncRemote: Boolean = true) = repository.edit(session, id, content, syncRemote)
+    suspend fun delete(session: AuthSession, id: String, syncRemote: Boolean = true) = repository.delete(session, id, syncRemote)
+    suspend fun deleteAll(session: AuthSession, syncRemote: Boolean = true) = repository.deleteAll(session, syncRemote)
     suspend fun relevantContext(session: AuthSession, query: String) = repository.relevantContext(session, query)
     suspend fun sync(session: AuthSession) = repository.sync(session)
 

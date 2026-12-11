@@ -60,3 +60,47 @@ test("Supabase memory adapter scopes writes to the authenticated user and pulls 
   assert.equal(calls[1].options.headers.Authorization, "Bearer jwt");
   assert.match(calls[1].url, /on_conflict=user_id%2Cid|on_conflict=user_id,id/);
 });
+
+
+test("expired session is preserved when refresh fails because the network is unavailable", async () => {
+  const storage = memoryStorage();
+  const cached = {
+    access_token: "expired-access",
+    refresh_token: "still-valid-refresh",
+    expires_at: 1,
+    user: { id: "user-1" }
+  };
+  storage.setItem("vexora.supabase.session.v1", JSON.stringify(cached));
+  const auth = new SupabaseAuthClient({
+    url: "https://project.supabase.co",
+    publishableKey: "sb_publishable_public",
+    storage,
+    fetchImpl: async () => { throw new TypeError("Failed to fetch"); }
+  });
+
+  assert.deepEqual(await auth.getSession(), cached);
+  assert.notEqual(storage.getItem("vexora.supabase.session.v1"), null);
+});
+
+test("explicitly rejected refresh token clears the cached session", async () => {
+  const storage = memoryStorage();
+  storage.setItem("vexora.supabase.session.v1", JSON.stringify({
+    access_token: "expired-access",
+    refresh_token: "revoked-refresh",
+    expires_at: 1,
+    user: { id: "user-1" }
+  }));
+  const auth = new SupabaseAuthClient({
+    url: "https://project.supabase.co",
+    publishableKey: "sb_publishable_public",
+    storage,
+    fetchImpl: async () => ({
+      ok: false,
+      status: 400,
+      json: async () => ({ error: "invalid_grant", message: "Refresh token is invalid" })
+    })
+  });
+
+  assert.equal(await auth.getSession(), null);
+  assert.equal(storage.getItem("vexora.supabase.session.v1"), null);
+});

@@ -18,6 +18,13 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+class SupabaseHttpException(val statusCode: Int, val serverCode: String, message: String) : IllegalStateException(message) {
+    val isRefreshTokenRejected: Boolean
+        get() = statusCode in 400..401 && serverCode.lowercase() in setOf("invalid_grant", "refresh_token_not_found", "refresh_token_already_used")
+}
+
+class SupabaseNetworkException(message: String, cause: Throwable) : IllegalStateException(message, cause)
+
 data class AuthSession(
     val accessToken: String,
     val refreshToken: String,
@@ -155,12 +162,17 @@ class SupabaseClient(private val context: Context) {
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             val json = runCatching { JSONObject(text) }.getOrElse { JSONObject() }
-            if (code !in 200..299) throw IllegalStateException(mapAuthError(code, json))
+            if (code !in 200..299) {
+                val serverCode = json.optString("error_code").ifBlank {
+                    json.optString("code").ifBlank { json.optString("error") }
+                }
+                throw SupabaseHttpException(code, serverCode, mapAuthError(code, json))
+            }
             return json
         } catch (e: java.net.UnknownHostException) {
-            throw IllegalStateException("Internet band hai. Connection check karke dobara koshish karein.")
+            throw SupabaseNetworkException("Internet band hai. Connection check karke dobara koshish karein.", e)
         } catch (e: java.net.SocketTimeoutException) {
-            throw IllegalStateException("Server ka jawab der se aa raha hai. Dobara koshish karein.")
+            throw SupabaseNetworkException("Server ka jawab der se aa raha hai. Dobara koshish karein.", e)
         } finally {
             connection.disconnect()
         }
