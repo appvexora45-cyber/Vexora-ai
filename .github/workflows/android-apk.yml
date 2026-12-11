@@ -2,10 +2,6 @@ name: VEXORA Android APK
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main, step-11-offline-brain, step-12-screen-operator]
-  pull_request:
-    branches: [main]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
