@@ -159,7 +159,13 @@ const handleRequest = async (req: Request): Promise<Response> => {
     const reply = parts.map((p: { text?: string }) => p.text ?? "").join("").trim();
     if (!reply) { console.error("chat.gemini_empty_response", { finishReason: result?.candidates?.[0]?.finishReason, promptFeedback: result?.promptFeedback }); return failure("AI_EMPTY_RESPONSE", "Gemini se khaali jawab mila. Dobara poochhein.", 503, true); }
     return json({ reply });
-  } catch {
-    return json({ error: "Internet ya Gemini connection mein masla hai. Connection check karke dobara koshish karein." }, 503);
+  } catch (error) {
+    const timedOut = error instanceof DOMException && error.name === "TimeoutError";
+    console.error("chat.gemini_request_failed", detail(error));
+    return failure(timedOut ? "AI_PROVIDER_TIMEOUT" : "AI_PROVIDER_NETWORK_ERROR", timedOut ? "Gemini response timed out. Please retry." : "Gemini connection failed temporarily. Please retry.", timedOut ? 504 : 503, true);
+  }
+  } catch (error) {
+    console.error("chat.unhandled_exception", { requestId, ...detail(error) });
+    return json({ error: "VEXORA chat hit an internal error. Please retry shortly.", code: "INTERNAL_CHAT_ERROR", retryable: true, request_id: requestId }, 500);
   }
 });
