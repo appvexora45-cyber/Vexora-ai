@@ -15,13 +15,13 @@
 - Pairing is account-scoped; it is not anonymous device enrollment. Both devices must sign into the same authenticated Supabase user. The client device ID is not hardware-backed, so this association is not a device-bound security credential.
 - The remote-action table is a request queue, not an execution channel. A row's status is never treated as biometric approval. The receiving native device must call RemoteActionCoordinator with its real Step 7 security plugin adapter and a persistent atomic replay guard.
 - Do not add a browser path that executes Android device commands. The browser may create requests only.
-- Drop stores text or HTTPS URLs, not raw media bytes. Use private Supabase Storage objects and short-lived signed URLs before sending private media.
+- Step 15 adds private Supabase Storage binary upload/download for image, voice, and video objects, owner/device-scoped object paths, short-lived signed URLs, and encrypted offline queues on Android and Web/PWA. Continuity records retain object paths rather than long-lived public URLs.
 - Supabase RLS limits rows to the authenticated owner. For production multi-device revocation, device-bound authentication or a server-verified device credential is required; a client-provided device ID alone is not a security boundary.
 
 ## Remaining production validation
 
 - Real-device validation on two authenticated devices is still required, including offline/online replay, expired and reused pairing codes, device revocation, and biometric/PIN denial.
-- Drop media currently carries HTTPS URLs; private Supabase Storage upload/download and short-lived signed URL issuance are not implemented by the composer.
+- Step 15 implements private binary media upload/download and short-lived signed URL issuance in the Android and Web/PWA continuity flows. Live-project RLS, expiry, revocation, and cross-account tests remain required.
 - iPhone support is through the Step 13 PWA. A separate native iOS application is not part of this branch.
 - Confirm Supabase Auth leaked-password protection and production security settings in the project dashboard before public release.
 - CI does not apply database migrations automatically. Both Step 14 migrations were applied to the connected VEXORA-ai Supabase project and the tables/RLS policies were verified.
@@ -36,4 +36,4 @@
 
 ## Important status
 
-The Android and web implementation is wired in this branch: native pairing/Drop UI, encrypted Android offline queue, session snapshot restore/sync, and locally Step 7-gated remote action requests are connected. End-to-end completion still depends on passing final Android CI and physical multi-device validation; private binary media transfer and native iOS remain out of scope.
+The Android and web implementation is wired in this branch: native pairing/Drop UI, encrypted Android offline queue, session snapshot restore/sync, locally Step 7-gated remote action requests, and Step 15 private binary media transfer are connected. End-to-end completion still depends on passing final Android CI and physical multi-device validation; private binary media transfer and native iOS remain out of scope.
