@@ -40,22 +40,22 @@ begin
   if jsonb_typeof(p_media_history) <> 'array' or jsonb_array_length(p_media_history) > 50
     or octet_length(p_media_history::text) > 65536 then raise exception 'Invalid media history'; end if;
   if exists (
-    select 1 from jsonb_array_elements(p_messages) m
-    where coalesce(m->>'id','') = '' or coalesce(m->>'role','') not in ('user','assistant')
-      or length(coalesce(m->>'content','')) > 12000
+    select 1 from jsonb_array_elements(p_messages) as m(item)
+    where coalesce(m.item->>'id','') = '' or coalesce(m.item->>'role','') not in ('user','assistant')
+      or length(coalesce(m.item->>'content','')) > 12000
   ) then raise exception 'Invalid conversation message'; end if;
   if exists (
-    select 1 from jsonb_array_elements(p_media_history) m
-    where coalesce(m->>'url','') !~ '^https://'
+    select 1 from jsonb_array_elements(p_media_history) as m(item)
+    where coalesce(m.item->>'url','') !~ '^https://'
   ) then raise exception 'Media history must contain HTTPS URLs'; end if;
 
   insert into public.continuity_session_snapshots(user_id, device_id, active_chat_id, mood, messages, media_history)
   values (
     v_user_id, p_device_id, p_active_chat_id, p_mood,
     (select coalesce(jsonb_agg(item order by item->>'created_at'), '[]'::jsonb)
-      from (select distinct on (m->>'id') m as item
-        from jsonb_array_elements(p_messages) m
-        order by m->>'id', m->>'created_at' desc) dedup),
+      from (select distinct on (m.item->>'id') m.item as item
+        from jsonb_array_elements(p_messages) as m(item)
+        order by m.item->>'id', m->>'created_at' desc) dedup),
     p_media_history
   )
   on conflict (user_id) do update set
@@ -65,17 +65,17 @@ begin
     messages = (
       select coalesce(jsonb_agg(item order by item->>'created_at'), '[]'::jsonb)
       from (
-        select distinct on (m->>'id') m as item
-        from jsonb_array_elements(public.continuity_session_snapshots.messages || excluded.messages) m
-        order by m->>'id', m->>'created_at' desc
+        select distinct on (m.item->>'id') m.item as item
+        from jsonb_array_elements(public.continuity_session_snapshots.messages || excluded.messages) as m(item)
+        order by m.item->>'id', m->>'created_at' desc
       ) dedup
     ),
     media_history = (
       select coalesce(jsonb_agg(item order by item->>'created_at'), '[]'::jsonb)
       from (
-        select distinct on (m->>'id') m as item
-        from jsonb_array_elements(public.continuity_session_snapshots.media_history || excluded.media_history) m
-        order by m->>'id', m->>'created_at' desc
+        select distinct on (m.item->>'id') m.item as item
+        from jsonb_array_elements(public.continuity_session_snapshots.media_history || excluded.media_history) as m(item)
+        order by m.item->>'id', m->>'created_at' desc
       ) dedup
     ),
     updated_at = now(),
