@@ -22,13 +22,18 @@ export class SupabaseMemorySyncAdapter {
     if (!response.ok) throw new Error("Memory download failed (" + response.status + ").");
     const rows = await response.json();
     if (!Array.isArray(rows)) throw new Error("Supabase returned an invalid memory response.");
-    return rows.map(row => ({ ...row.record, synced: true }));
+    const session = await this.auth.getSession();
+    if (!session?.user?.id) throw new Error("Sign in to sync VEXORA memory.");
+    return rows.map(row => ({ ...row.record, ownerId: session.user.id, synced: true }));
   }
   async pushChanges(records) {
     if (!Array.isArray(records) || records.length > 1000) throw new TypeError("Sync batch must contain at most 1000 records.");
     if (!records.length) return true;
     const session = await this.auth.getSession();
     if (!session?.user?.id) throw new Error("Sign in to sync VEXORA memory.");
+    if (records.some(record => record.ownerId !== session.user.id)) {
+      throw new Error("Local memory kisi doosre ya local-only account ki hai; upload rok diya gaya.");
+    }
     const rows = records.map(record => ({
       user_id: session.user.id,
       id: String(record.id),
