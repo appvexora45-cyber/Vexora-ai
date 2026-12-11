@@ -13,6 +13,7 @@ class ShortTermMemoryPolicyTest {
         assertTrue(MemorySafetyFilter.isSensitive("mera pin 1234"))
         assertTrue(MemorySafetyFilter.isSensitive("meri PIN hai ۴۵۶۷"))
         assertTrue(MemorySafetyFilter.isSensitive("bank account 123456789"))
+        assertTrue(MemorySafetyFilter.isSensitive("pin 1234"))
     }
     @Test fun allowsOrdinaryCommands() {
         assertFalse(MemorySafetyFilter.isSensitive("Open WhatsApp"))
