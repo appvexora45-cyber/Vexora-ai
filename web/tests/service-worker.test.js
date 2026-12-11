@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
 async function loadWorker({ cachedShell = null, fetchImpl = async () => { throw new Error("offline"); } } = {}) {
-  const source = await readFile(new URL("../sw.js", import.meta.url), "utf8");
+  const source = await readFile(new globalThis.URL("../sw.js", import.meta.url), "utf8");
   const handlers = {};
   const records = new Map();
   if (cachedShell) records.set("./index.html", cachedShell);
@@ -24,12 +24,12 @@ async function loadWorker({ cachedShell = null, fetchImpl = async () => { throw 
     skipWaiting: () => {},
     addEventListener: (name, handler) => { handlers[name] = handler; }
   };
-  vm.runInNewContext(source, { self, caches, fetch: fetchImpl, URL, Response, Promise });
+  vm.runInNewContext(source, { self, caches, fetch: fetchImpl, URL: globalThis.URL, Response: globalThis.Response, Promise: globalThis.Promise });
   return { handlers };
 }
 
 test("offline navigation falls back to the cached app shell", async () => {
-  const worker = await loadWorker({ cachedShell: new Response("cached app shell") });
+  const worker = await loadWorker({ cachedShell: new globalThis.Response("cached app shell") });
   let pending;
   worker.handlers.fetch({
     request: { method: "GET", url: "https://vexora.test/chat", mode: "navigate" },
