@@ -81,6 +81,7 @@ function renderCapabilities() {
 }
 async function refreshContinuityInbox() {
   if (!continuityClient || !(await authClient?.getSession())) return;
+  await flushBrowserMediaQueue();
   try {
     const items = await continuityClient.inbox();
     const list = $("drop-inbox");

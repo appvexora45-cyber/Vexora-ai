@@ -120,10 +120,6 @@ export class ContinuityClient {
       body: JSON.stringify({ consumed_at: new Date().toISOString(), paired_device_id: this.id })
     });
     if (consumed.length !== 1) throw new Error("Pairing code was already used. Create a new code.");
-    await this.request("continuity_devices", "?device_id=eq." + invite.source_device_id, {
-      method: "PATCH", headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ last_seen_at: new Date().toISOString() })
-    });
     return { paired: true, sourceDeviceId: invite.source_device_id };
   }
   readOfflineQueue() {
@@ -141,7 +137,7 @@ export class ContinuityClient {
     if (parts.length !== 3 || parts[0] !== session.user.id || parts[1] !== this.id || !/^[A-Za-z0-9_.-]{1,128}$/.test(parts[2])) {
       throw new Error("Private media path does not belong to this signed-in device.");
     }
-    if (!/^(image\\/(jpeg|png|webp)|audio\\/(webm|mp4|mpeg)|video\\/(mp4|webm))$/.test(String(mimeType ?? ""))) {
+    if (!/^(image\/(jpeg|png|webp)|audio\/(webm|mp4|mpeg)|video\/(mp4|webm))$/.test(String(mimeType ?? ""))) {
       throw new TypeError("Unsupported private media MIME type.");
     }
     const item = { id: randomId(this.crypto), user_id: session.user.id, source_device_id: this.id,
@@ -156,7 +152,7 @@ export class ContinuityClient {
       });
       return rows[0];
     } catch (error) {
-      if (!(error instanceof TypeError) && !/\\((?:5|429)\\d{2}\\)/.test(error.message)) throw error;
+      if (!(error instanceof TypeError) && !/\((?:5|429)\d{2}\)/.test(error.message)) throw error;
       const queue = this.readOfflineQueue(); queue.push(item); this.writeOfflineQueue(queue); return { queued: true };
     }
   }
@@ -283,9 +279,9 @@ export class ContinuityClient {
   }
   async revokeDevice(targetDeviceId) {
     if (targetDeviceId === this.id) throw new Error("Use sign out to remove this device.");
-    return this.request("continuity_devices", "?device_id=eq." + encodeURIComponent(targetDeviceId), {
-      method: "PATCH", headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ revoked_at: new Date().toISOString() })
+    await this.register();
+    return this.request("rpc/revoke_continuity_device", "", {
+      method: "POST", body: JSON.stringify({ p_target_device_id: targetDeviceId })
     });
   }
 }
