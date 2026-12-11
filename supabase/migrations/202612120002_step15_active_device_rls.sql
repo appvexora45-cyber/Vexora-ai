@@ -112,8 +112,6 @@ using (
   bucket_id = 'vexora-private-media'
   and (storage.foldername(name))[1] = (select auth.uid())::text
   and public.vexora_has_active_device()
-  and exists (select 1 from public.continuity_devices d
-    where d.user_id = (select auth.uid()) and d.device_id = (storage.foldername(name))[2] and d.revoked_at is null)
 );
 create policy "VEXORA media owner insert" on storage.objects
 for insert to authenticated
