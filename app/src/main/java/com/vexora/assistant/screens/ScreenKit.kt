@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -23,7 +26,9 @@ fun ScreenFrame(content: @Composable ColumnScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(VexoraColors.Background)) {
         Column(
             Modifier.widthIn(max = minOf(maxWidth, 760.dp)).fillMaxSize().align(Alignment.TopCenter)
-                .padding(horizontal = VexoraSpacing.ScreenHorizontal),
+                .padding(horizontal = VexoraSpacing.ScreenHorizontal)
+                .verticalScroll(rememberScrollState())
+                .imePadding(),
             content = content
         )
     }
