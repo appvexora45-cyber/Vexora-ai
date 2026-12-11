@@ -62,7 +62,6 @@ test("music intent accepts a natural language request", () => {
   assert.match(dispatchCommand(parseCommand("Suggest music for work"), persona), /playlist|music|instrumental/i);
 });
 
-
 test("browser memory records stay partitioned by signed-in account", async () => {
   const values = new Map();
   let id = 0;
@@ -84,10 +83,10 @@ test("browser memory records stay partitioned by signed-in account", async () =>
   assert.deepEqual((await store.notes()).map(note => note.content), ["B private note"]);
 });
 
-
 test("failed remote sync never marks local records as synced", async () => {
   const writes = [];
   const store = {
+    ownerId: "user-1",
     list: async () => [{ id: "local-1", kind: "note", content: "offline note", updatedAt: 1, synced: false, ownerId: "user-1" }],
     put: async record => { writes.push(record); return true; }
   };
@@ -101,4 +100,41 @@ test("failed remote sync never marks local records as synced", async () => {
 
 test("sync refuses to run without an authenticated adapter contract", async () => {
   await assert.rejects(() => syncStore({ list: async () => [] }, null), /authenticated sync adapter/);
+});
+
+test("explicit remote rejection keeps every local record unsynced", async () => {
+  const writes = [];
+  const store = {
+    ownerId: "user-1",
+    list: async () => [{ id: "note-1", content: "keep offline", updatedAt: 1, synced: false }],
+    put: async record => { writes.push(record); return true; }
+  };
+  const adapter = { pullChanges: async () => [], pushChanges: async () => false };
+  await assert.rejects(() => syncStore(store, adapter), /not accepted/);
+  assert.deepEqual(writes, []);
+});
+
+test("account switch during remote sync aborts before writing under the new owner", async () => {
+  const writes = [];
+  const store = {
+    ownerId: "user-a",
+    list: async () => [{ id: "private-a", content: "user A", updatedAt: 1, synced: false }],
+    put: async record => { writes.push(record); return true; }
+  };
+  const adapter = {
+    pullChanges: async () => { store.ownerId = "user-b"; return []; },
+    pushChanges: async () => { throw new Error("must not push after account switch"); }
+  };
+  await assert.rejects(() => syncStore(store, adapter), /owner changed/);
+  assert.deepEqual(writes, []);
+});
+
+test("local persistence failure is reported instead of silently claiming sync success", async () => {
+  const store = {
+    ownerId: "user-1",
+    list: async () => [{ id: "note-1", content: "note", updatedAt: 1, synced: true }],
+    put: async () => false
+  };
+  const adapter = { pullChanges: async () => [], pushChanges: async () => true };
+  await assert.rejects(() => syncStore(store, adapter), /Local memory sync state could not be saved/);
 });
