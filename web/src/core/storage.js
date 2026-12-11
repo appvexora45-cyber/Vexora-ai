@@ -1,7 +1,7 @@
 const DB_NAME = "vexora-universal";
 const STORE = "records";
 const FALLBACK_KEY = "vexora.records.v1";
-const SENSITIVE_VALUE = /(?:password|passcode|secret key|api key|otp|cvv|cvc)\\s*[:=]\\s*\\S+|\\b\\d{12,19}\\b/i;
+const SENSITIVE_VALUE = /(?:password|passcode|secret key|api key|otp|cvv|cvc)\s*[:=]\s*\S+|\b\d{12,19}\b/i;
 
 export function mergeRecords(local = [], remote = []) {
   const byId = new Map();
