@@ -115,55 +115,17 @@ const handleRequest = async (req: Request): Promise<Response> => {
     catch { return failure("AI_SETTINGS_UNAVAILABLE", "AI settings filhaal load nahi ho sakin.", 503, true); }
   }
   if (action === "save_settings") {
-    const department = payload.department === "coding" ? "coding" : payload.department === "chat" ? "chat" : "";
-    const preferredProvider = typeof payload.preferred_provider === "string" ? payload.preferred_provider : "auto";
-    const allowed = getProviderRegistry().find(p => p.id === preferredProvider);
-    if (!department || (preferredProvider !== "auto" && (!allowed || !allowed.departments.includes(department)))) {
-      return failure("INVALID_AI_SELECTION", "Selected AI provider is not compatible with this department.", 400);
-    }
-    if (!serviceKey) return failure("AI_SETTINGS_UNAVAILABLE", "AI settings storage is not configured.", 503);
-    try {
-      const response = await fetch(preferencesUrl + "?on_conflict=user_id", {
-        method: "POST",
-        headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
-        body: JSON.stringify({ user_id: userId, department, preferred_provider: preferredProvider, updated_at: new Date().toISOString() }),
-        signal: AbortSignal.timeout(8000)
-      });
-      if (!response.ok) throw new Error("AI settings could not be saved.");
-      return json({ saved: true, settings: { department, preferred_provider: preferredProvider } });
-    } catch {
-      return failure("AI_SETTINGS_SAVE_FAILED", "AI settings save nahi ho sakin. Dobara koshish karein.", 503, true);
-    }
-  }
-
-  if (!Array.isArray(payload.messages) || payload.messages.length < 1 || payload.messages.length > 30) {
-    return json({ error: "Chat history invalid hai." }, 400);
-  }
-  const messages: { role: string; parts: { text: string }[] }[] = [];
-  for (const entry of payload.messages) {
-    if (!entry || typeof entry !== "object") return json({ error: "Message format invalid hai." }, 400);
-    const m = entry as Record<string, unknown>;
-    if ((m.role !== "user" && m.role !== "assistant") || typeof m.content !== "string" || !m.content.trim() || m.content.length > 12000) {
-      return json({ error: "Message format invalid hai." }, 400);
-    }
-    messages.push({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] });
-  }
-  const relevantMemories = Array.isArray(payload.relevant_memories)
-    ? payload.relevant_memories.filter((item): item is string => typeof item === "string" && item.length <= 1400).slice(0, 6)
-    : [];
-  const last = messages[messages.length - 1];
-  if (last.role !== "user") return json({ error: "Last message must be from the user." }, 400);
-  const lastText = last.parts[0].text.trim();
-  if (lastText.toLowerCase() === "hello") return json({ reply: "Kya hukm hai mere aaka" });
-
-  let preferences: any = { department: "chat", preferred_provider: "auto" };
-  try { preferences = await readPreferences(); } catch { /* Use request defaults when preferences are unavailable. */ }
-  const department = payload.department === "coding" || payload.department === "chat"
+    const department = payload.department === "coding" || payload.department === "chat"
     ? payload.department
     : (preferences.department === "coding" ? "coding" : "chat");
   const preferredProvider = typeof payload.preferred_provider === "string"
     ? payload.preferred_provider
     : String(preferences.preferred_provider ?? "auto");
+  const lastUserText = [...messages].reverse().find((item:any)=>item.role==="user")?.parts?.map((part:any)=>part.text).join(" ") ?? "";
+  const lowerPrompt = lastUserText.toLowerCase();
+  const isCodeFix = /\b(fix|debug|bug|error|crash|repair|patch|lint|typecheck|failing test)\b/.test(lowerPrompt);
+  const isDeepTask = lastUserText.length > 900 || /\b(analy[sz]e|architecture|compare|research|reason|step by step|review|design a system|deep dive)\b/.test(lowerPrompt);
+  const taskMode = department === "coding" ? (isCodeFix ? "code_fix" : "deep") : (isDeepTask ? "deep" : "quick");
   const timezone = typeof payload.timezone === "string" ? payload.timezone.slice(0, 80) : "device local timezone";
   const system = [
     "You are VEXORA, a helpful personal AI assistant.",
@@ -175,13 +137,14 @@ const handleRequest = async (req: Request): Promise<Response> => {
       ? ["Relevant saved memories (only these were matched locally):", ...relevantMemories.map((m) => "- " + m)]
       : ["No relevant saved memories were found for this question."]),
     ...(department === "coding" ? [
-      "You are operating in VEXORA Coding Department. Produce correct, secure, tested code. Include complete files or patches when asked, identify assumptions, and never claim tests passed unless they were run."
+      "You are operating in VEXORA Coding Department. Produce correct, secure, tested code. Include complete implementations or patches when asked, identify assumptions, and never claim tests passed unless they were run.",
+      taskMode === "code_fix" ? "This is a code-fixing task. Diagnose the root cause, make the smallest safe correction, and include a regression test when possible." : "This is a coding task. Prefer clear architecture, maintainability, and executable examples."
     ] : []),
     ...deviceInstructions,
   ].join("\n");
   try {
-    const result = await routeChat({ department, preferredProvider, system, messages, tools: deviceTools[0] });
-    if (result.function_call) return json({ function_call: result.function_call, provider: result.provider, model: result.model, fallbacks: result.fallbacks });
+    const result = await routeChat({ department, preferredProvider, taskMode, system, messages, tools: deviceTools[0] });
+    if (result.function_call) return json({ function_call: result.function_call, provider: result.provider, model: result.model, task_mode: taskMode, fallbacks: result.fallbacks });
     return json({ reply: result.reply, provider: result.provider, model: result.model, fallbacks: result.fallbacks });
   } catch (error) {
     const attempts = (error as any)?.attempts ?? [];
