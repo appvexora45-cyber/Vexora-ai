@@ -5,7 +5,7 @@ This guide separates CI evidence from checks that require a configured Supabase 
 ## 1. Apply backend changes
 
 1. Confirm the target Supabase project reference before running any command.
-2. Apply migrations in order, including `202612120001_step15_private_media_storage.sql` followed by `202612120002_step15_active_device_rls.sql`, using the Supabase CLI or SQL editor.
+2. Apply migrations in order: `202612120001_step15_private_media_storage.sql`, `202612120002_step15_active_device_rls.sql`, then `202612120003_step15_session_snapshot_retention.sql`, using the Supabase CLI or SQL editor.
 3. Deploy the existing `chat` and `media` Edge Functions after reviewing their environment requirements.
 4. Set `GEMINI_API_KEY` as a Supabase project secret. Never put it in `web/config.js`, Android resources, source control, or browser storage.
 5. Run `SUPABASE_PROJECT_REF=... SUPABASE_DB_URL=... bash scripts/verify-release-security.sh`. Confirm the Edge Function runtime provides the built-in `SUPABASE_SERVICE_ROLE_KEY`; it is used only server-side to enforce video-job ownership.
