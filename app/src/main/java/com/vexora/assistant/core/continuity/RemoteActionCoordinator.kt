@@ -1,5 +1,7 @@
 package com.vexora.assistant.core.continuity
 
+import org.json.JSONObject
+
 data class RemoteActionEnvelope(
     val id: String,
     val targetDeviceId: String,
@@ -16,6 +18,24 @@ sealed interface RemoteActionResult {
     data object Unsupported : RemoteActionResult
     data object Replay : RemoteActionResult
     data class Failed(val reason: String) : RemoteActionResult
+    private fun validArguments(actionName: String, raw: String): Boolean {
+        val args = runCatching { JSONObject(raw) }.getOrNull() ?: return false
+        val keys = args.keys().asSequence().toSet()
+        return when (actionName) {
+            "open_app" -> {
+                val app = args.optString("app").trim()
+                keys == setOf("app") && app.length in 1..80 &&
+                    app.matches(Regex("[\\p{L}\\p{N} ._+\\-]+"))
+            }
+            "tap_text", "type_text" -> {
+                val text = args.optString("text").trim()
+                keys == setOf("text") && text.length in 1..500 &&
+                    runCatching { ContinuityPayloadPolicy.payload("command", text) }.isSuccess
+            }
+            else -> keys.isEmpty()
+        }
+    }
+
 }
 
 fun interface LocalStep7Approval {
@@ -39,8 +59,8 @@ class RemoteActionCoordinator(
     private val nowMillis: () -> Long = System::currentTimeMillis
 ) {
     private val allowed = setOf(
-        "open_app", "set_torch", "read_screen", "tap_text", "type_text",
-        "navigate_back", "scroll_forward", "continue_session"
+        "open_app", "read_screen", "tap_text", "type_text",
+        "navigate_back", "scroll_forward"
     )
 
     suspend fun dispatch(
@@ -53,10 +73,10 @@ class RemoteActionCoordinator(
         if (request.targetDeviceId != localDeviceId) return RemoteActionResult.WrongDevice
         if (request.expiresAtEpochMillis <= nowMillis()) return RemoteActionResult.Expired
         if (request.expiresAtEpochMillis > nowMillis() + 2 * 60_000L) return RemoteActionResult.Expired
-        if (request.id.isBlank() || request.argumentsJson.length > 16_384 || request.actionName !in allowed) {
+        if (request.id.isBlank() || request.argumentsJson.length > 16_384 || request.actionName !in allowed || !validArguments(request.actionName, request.argumentsJson)) {
             return RemoteActionResult.Unsupported
         }
-        val approved = try { approval.authenticate(request.actionName) } catch (_: Exception) { false }
+        val approved = try { approval.authenticate(request.actionName + " · " + request.argumentsJson.take(120)) } catch (_: Exception) { false }
         if (!approved) return RemoteActionResult.Rejected
         val firstDelivery = try { replayGuard.consumeOnce(request.id) } catch (_: Exception) { false }
         if (!firstDelivery) return RemoteActionResult.Replay
