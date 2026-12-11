@@ -47,10 +47,10 @@ begin
   insert into public.continuity_session_snapshots(user_id, device_id, active_chat_id, mood, messages, media_history)
   values (
     v_user_id, p_device_id, p_active_chat_id, p_mood,
-    (select coalesce(jsonb_agg(item order by item->>'created_at'), '[]'::jsonb)
+    (select coalesce(jsonb_agg(item order by item->>'created_at' asc nulls last), '[]'::jsonb)
       from (select distinct on (m.item->>'id') m.item as item
         from jsonb_array_elements(p_messages) as m(item)
-        order by m.item->>'id', m.item->>'created_at' desc) dedup),
+        order by m.item->>'id', m.item->>'created_at' desc nulls last) dedup),
     p_media_history
   )
   on conflict (user_id) do update set
@@ -58,28 +58,28 @@ begin
     active_chat_id = coalesce(excluded.active_chat_id, public.continuity_session_snapshots.active_chat_id),
     mood = excluded.mood,
     messages = (
-      select coalesce(jsonb_agg(item order by item->>'created_at'), '[]'::jsonb)
+      select coalesce(jsonb_agg(item order by item->>'created_at' asc nulls last), '[]'::jsonb)
       from (
         select item
         from (
           select distinct on (m.item->>'id') m.item as item
           from jsonb_array_elements(public.continuity_session_snapshots.messages || excluded.messages) as m(item)
-          order by m.item->>'id', m.item->>'created_at' desc
+          order by m.item->>'id', m.item->>'created_at' desc nulls last
         ) dedup
-        order by item->>'created_at' desc
+        order by item->>'created_at' desc nulls last
         limit 50
       ) recent
     ),
     media_history = (
-      select coalesce(jsonb_agg(item order by item->>'created_at'), '[]'::jsonb)
+      select coalesce(jsonb_agg(item order by item->>'created_at' asc nulls last), '[]'::jsonb)
       from (
         select item
         from (
           select distinct on (m.item->>'id') m.item as item
           from jsonb_array_elements(public.continuity_session_snapshots.media_history || excluded.media_history) as m(item)
-          order by m.item->>'id', m.item->>'created_at' desc
+          order by m.item->>'id', m.item->>'created_at' desc nulls last
         ) dedup
-        order by item->>'created_at' desc
+        order by item->>'created_at' desc nulls last
         limit 50
       ) recent
     ),
