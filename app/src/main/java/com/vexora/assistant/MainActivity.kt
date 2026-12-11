@@ -596,6 +596,7 @@ class MainActivity : FragmentActivity() {
                     executeFunctionReply(raw)
                 } else {
                     chatError = "Security verification nahi hui. Action cancel kar diya."
+                    pendingContactApproval = null
                     chatBusy = false
                     finishWakeWordCommand()
                 }
