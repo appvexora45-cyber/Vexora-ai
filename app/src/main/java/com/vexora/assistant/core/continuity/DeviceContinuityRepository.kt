@@ -162,6 +162,10 @@ class DeviceContinuityRepository(context: Context) {
 
     fun requestRemoteAction(session: AuthSession, targetDeviceId: String, actionName: String, arguments: JSONObject = JSONObject()): String {
         require(targetDeviceId.isNotBlank() && targetDeviceId != deviceId) { "Choose another paired device." }
+        val activeDevices = devices(session)
+        require((0 until activeDevices.length()).any { activeDevices.optJSONObject(it)?.optString("device_id") == targetDeviceId }) {
+            "Target device is not active or has been revoked."
+        }
         require(actionName in setOf("open_app", "read_screen", "tap_text", "type_text", "navigate_back", "scroll_forward")) { "Unsupported remote action." }
         val rows = JSONArray(request(session, "/rest/v1/continuity_remote_actions", "POST",
             JSONArray().put(JSONObject().put("user_id", session.userId).put("source_device_id", deviceId)
@@ -287,9 +291,18 @@ class DeviceContinuityRepository(context: Context) {
 
     private fun randomCode(): String {
         val alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-        val bytes = ByteArray(10)
-        SecureRandom().nextBytes(bytes)
-        return bytes.map { alphabet[(it.toInt() and 0xff) % alphabet.length] }.joinToString("")
+        val random = SecureRandom()
+        val code = StringBuilder(10)
+        while (code.length < 10) {
+            val bytes = ByteArray(16)
+            random.nextBytes(bytes)
+            for (byte in bytes) {
+                val value = byte.toInt() and 0xff
+                if (value < 252) code.append(alphabet[value % alphabet.length])
+                if (code.length == 10) break
+            }
+        }
+        return code.toString()
     }
 
     private fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
