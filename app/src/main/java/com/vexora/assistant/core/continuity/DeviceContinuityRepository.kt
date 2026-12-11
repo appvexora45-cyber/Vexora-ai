@@ -26,7 +26,7 @@ object ContinuityPayloadPolicy {
     private val kinds = setOf("note", "command", "link", "image", "voice", "video", "media")
     private val sensitive = Regex("""(?:password|passcode|secret(?: key)?|api key|otp|cvv|cvc)\s*[:=]\s*\S+|\b\d{12,19}\b""", RegexOption.IGNORE_CASE)
 
-    fun payload(kind: String, value: String): JSONObject {
+    fun payload(kind: String, value: String): Map<String, String> {
         require(kind in kinds) { "Unsupported handoff type." }
         val clean = value.trim()
         require(clean.isNotEmpty() && clean.length <= 4000) { "Drop content is empty or too large." }
@@ -34,10 +34,10 @@ object ContinuityPayloadPolicy {
         return if (kind in setOf("link", "image", "voice", "video", "media")) {
             val uri = java.net.URI(clean)
             require(uri.scheme.equals("https", true) && !uri.host.isNullOrBlank()) { "Handoff media must use an HTTPS URL." }
-            JSONObject().put("url", uri.toASCIIString())
+            mapOf("url" to uri.toASCIIString())
         } else {
             require(clean.length <= if (kind == "command") 2000 else 4000) { "Drop content is too large." }
-            JSONObject().put("text", clean)
+            mapOf("text" to clean)
         }
     }
 }
@@ -96,7 +96,7 @@ class DeviceContinuityRepository(context: Context) {
 
     /** Returns true when sent or safely queued for replay after connectivity returns. */
     fun sendDrop(session: AuthSession, kind: String, value: String, targetDeviceId: String? = null): Boolean {
-        val payload = ContinuityPayloadPolicy.payload(kind, value)
+        val payload = JSONObject().apply { ContinuityPayloadPolicy.payload(kind, value).forEach { (key, content) -> put(key, content) } }
         val row = JSONObject().put("user_id", session.userId).put("source_device_id", deviceId)
             .put("kind", kind).put("payload", payload)
         if (targetDeviceId != null) row.put("target_device_id", targetDeviceId)
