@@ -35,7 +35,8 @@ fun SettingsScreen(
     onVoiceLanguageChange: (String) -> Unit,
     onVoiceOutputEnabledChange: (Boolean) -> Unit,
     onVoiceOutputMutedChange: (Boolean) -> Unit,
-    onVoiceOutputStop: () -> Unit
+    onVoiceOutputStop: () -> Unit,
+    onContinuity: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val security = remember { SecurityPlugin(context) }
@@ -65,6 +66,16 @@ fun SettingsScreen(
                     onClick = onSetDefaultAssistant,
                     enabled = !isDefaultAssistant
                 )
+            }
+        }
+
+        SectionCard(Modifier.padding(bottom = 10.dp)) {
+            Column {
+                Text("DEVICES & CONTINUITY", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text("Apne trusted devices pair karein, active devices manage karein aur private media drops ko review karein.", color = VexoraColors.TextSecondary, fontSize = 11.sp)
+                Spacer(Modifier.height(8.dp))
+                VexoraPrimaryButton(text = "MANAGE CONNECTED DEVICES", onClick = onContinuity)
             }
         }
 
