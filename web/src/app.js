@@ -69,7 +69,10 @@ function renderCapabilities() {
     li.textContent = `${ok ? "✓" : "—"} ${label}`;
     return li;
   }));
-  $("connection-status").textContent = navigator.onLine ? "Online · local-first" : "Offline · local mode";
+  const signedIn = Boolean(authClient?.readSession()?.access_token);
+  $("connection-status").textContent = signedIn
+    ? (navigator.onLine ? "Supabase connected · online" : "Offline · local memory available")
+    : (navigator.onLine ? "Online · local-first" : "Offline · local mode");
   for (const hint of capabilityGuidance(capabilities)) console.info(hint);
 }
 async function handleMessage(raw) {
@@ -119,7 +122,6 @@ $("sync-memory").addEventListener("click", async () => {
 });
 $("media-form").addEventListener("submit", async event => {
   event.preventDefault();
-  if (!mediaClient) return toast("Media generation backend is not configured yet.");
   const button = $("generate-media");
   button.disabled = true; button.textContent = "Generating…";
   try {
@@ -132,6 +134,7 @@ $("media-form").addEventListener("submit", async event => {
       toast("Speaking your text using this device's voice.");
       return;
     }
+    if (!mediaClient) throw new Error("Media generation backend is not configured.");
     if (!(await authClient?.getSession())) throw new Error("Sign in to generate AI media.");
     const media = await mediaClient.generate({ kind, prompt });
     const host = $("generated-media"); host.replaceChildren();
@@ -228,10 +231,11 @@ async function refreshAuthUI() {
     ? (navigator.onLine ? "Supabase connected · online" : "Offline · local memory available")
     : (navigator.onLine ? "Online · local mode" : "Offline · local mode");
 }
+$("auth-form").addEventListener("submit", event => { event.preventDefault(); $("sign-in").click(); });
 $("sign-in").addEventListener("click", async () => {
   if (!authClient) return toast("Supabase configuration is missing.");
   const email = $("auth-email").value.trim(), password = $("auth-password").value;
-  try { await authClient.signIn(email, password); $("auth-menu").open = false; await refreshAuthUI(); toast("VEXORA account signed in."); }
+  try { await authClient.signIn(email, password); $("auth-password").value = ""; $("auth-menu").open = false; await refreshAuthUI(); toast("VEXORA account signed in."); }
   catch (error) { toast("Sign in failed: " + error.message); }
 });
 $("sign-up").addEventListener("click", async () => {
@@ -240,7 +244,7 @@ $("sign-up").addEventListener("click", async () => {
   if (password.length < 8) return toast("Use a password with at least 8 characters.");
   try {
     const result = await authClient.signUp(email, password);
-    if (result.access_token) { $("auth-menu").open = false; toast("VEXORA account created."); }
+    if (result.access_token) { $("auth-password").value = ""; $("auth-menu").open = false; toast("VEXORA account created."); }
     else toast("Account created. Check your email to confirm, then sign in.");
     await refreshAuthUI();
   } catch (error) { toast("Sign up failed: " + error.message); }
