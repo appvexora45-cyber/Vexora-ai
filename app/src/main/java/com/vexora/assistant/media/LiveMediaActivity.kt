@@ -192,19 +192,15 @@ class LiveMediaActivity : FragmentActivity() {
             status.text = "Screen sharing stopped."
         })
 
-        val pauseVisionButton = actionButton(
+        var pauseVisionButton: Button? = null
+        pauseVisionButton = actionButton(
             if (VisionFrameStore.isPaused()) "Resume Vision Analysis" else "Pause Vision Analysis"
         ) {
             val paused = !VisionFrameStore.isPaused()
             VisionFrameStore.setPaused(paused)
-            pauseVisionButtonLabel@ run {
-                // Keep the control label synchronized with the current privacy state.
-                root.findViewWithTag<Button>("vexora-pause-vision")?.text =
-                    if (paused) "Resume Vision Analysis" else "Pause Vision Analysis"
-            }
+            pauseVisionButton?.text = if (paused) "Resume Vision Analysis" else "Pause Vision Analysis"
             status.text = if (paused) "Vision paused. New frames are masked and cleared." else "Vision resumed. Capture a new frame or continue screen sharing."
         }
-        pauseVisionButton.tag = "vexora-pause-vision"
         root.addView(pauseVisionButton)
         root.addView(actionButton("Close live media") { finish() })
 
