@@ -575,6 +575,10 @@ class MainActivity : FragmentActivity() {
                 }
                 val active = withContext(Dispatchers.IO) { auth.validSession() }
                 val uploaded = withContext(Dispatchers.IO) { continuityRepository.uploadPrivateMedia(active, bytes, mime) }
+                if (uploaded.optBoolean("queued")) {
+                    continuityStatus = "Private media encrypted and queued on this device. It will upload after reconnect."
+                    return@launch
+                }
                 val objectPath = uploaded.getString("object_path")
                 withContext(Dispatchers.IO) { continuityRepository.sendPrivateMediaDrop(active, kind, objectPath, mime) }
                 continuityStatus = "Private $kind media uploaded and shared with your active devices."
@@ -605,7 +609,8 @@ class MainActivity : FragmentActivity() {
                     "video/webm" -> "webm"
                     else -> "mp4"
                 }
-                val file = java.io.File(cacheDir, "vexora-private-media-${System.currentTimeMillis()}.$extension")
+                val mediaDir = java.io.File(cacheDir, "continuity-media").apply { mkdirs() }
+                val file = java.io.File(mediaDir, "vexora-private-media-${System.currentTimeMillis()}.$extension")
                 withContext(Dispatchers.IO) { file.writeBytes(bytes) }
                 val contentUri = androidx.core.content.FileProvider.getUriForFile(
                     this@MainActivity, "${BuildConfig.APPLICATION_ID}.fileprovider", file
@@ -627,6 +632,7 @@ class MainActivity : FragmentActivity() {
             try {
                 val result = withContext(Dispatchers.IO) {
                     val active = auth.validSession()
+                    continuityRepository.flushOfflinePrivateMedia(active)
                     continuityRepository.flushOfflineDrops(active)
                     val inbox = continuityRepository.inbox(active)
                     val devices = continuityRepository.devices(active)

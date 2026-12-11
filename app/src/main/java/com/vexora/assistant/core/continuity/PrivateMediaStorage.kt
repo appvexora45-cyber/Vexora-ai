@@ -40,14 +40,14 @@ class PrivateMediaStorage(
         require(deviceId.matches(Regex("[A-Za-z0-9_-]{1,128}"))) { "Device id is invalid." }
         val objectPath = "${session.userId}/$deviceId/${UUID.randomUUID()}.$extension"
         requestBinary(session, "/storage/v1/object/$bucket/$objectPath", "POST", mimeType, bytes)
-        val signed = createSignedUrl(session, objectPath, 300)
+        val signed = runCatching { createSignedUrl(session, objectPath, 300) }.getOrNull()
         return JSONObject()
             .put("bucket", bucket)
             .put("object_path", objectPath)
             .put("mime_type", mimeType)
             .put("size", bytes.size)
-            .put("signed_url", signed.getString("signed_url"))
-            .put("expires_at", signed.getString("expires_at"))
+            .put("signed_url", signed?.optString("signed_url").orEmpty())
+            .put("expires_at", signed?.optString("expires_at").orEmpty())
     }
 
     fun createSignedUrl(session: AuthSession, objectPath: String, expiresInSeconds: Int = 300): JSONObject {
@@ -79,7 +79,7 @@ class PrivateMediaStorage(
             val status = connection.responseCode
             val text = (if (status in 200..299) connection.inputStream else connection.errorStream)
                 ?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) throw IOException("Private media Storage request failed ($status).")
+            if (status !in 200..299) throw IllegalStateException("Private media Storage request failed ($status).")
             return JSONObject(text)
         } finally { connection.disconnect() }
     }
@@ -94,7 +94,7 @@ class PrivateMediaStorage(
                 connection.outputStream.use { it.write(bytes) }
             }
             val status = connection.responseCode
-            if (status !in 200..299) throw IOException("Private media Storage request failed ($status).")
+            if (status !in 200..299) throw IllegalStateException("Private media Storage request failed ($status).")
             if (method == "POST") return ByteArray(0)
             val output = ByteArrayOutputStream()
             connection.inputStream.use { input ->
