@@ -60,8 +60,10 @@ class DeviceContinuityRepository(context: Context) {
             .put("label", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL.take(60))
             .put("platform", "android")
             .put("last_seen_at", Instant.now().toString()))
-        request(session, "/rest/v1/continuity_devices?on_conflict=user_id,device_id", "POST", body.toString(),
-            "resolution=merge-duplicates,return=representation")
+        val rows = JSONArray(request(session, "/rest/v1/continuity_devices?on_conflict=user_id,device_id", "POST", body.toString(),
+            "resolution=merge-duplicates,return=representation"))
+        val registered = rows.optJSONObject(0) ?: throw IOException("Device registration returned no row.")
+        if (!registered.isNull("revoked_at")) throw IllegalStateException("This device was revoked. Pair it again from an active device.")
         return deviceId
     }
 
