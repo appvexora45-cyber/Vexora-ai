@@ -145,7 +145,7 @@ const handleRequest = async (req: Request): Promise<Response> => {
   try {
     const result = await routeChat({ department, preferredProvider, taskMode, system, messages, tools: deviceTools[0] });
     if (result.function_call) return json({ function_call: result.function_call, provider: result.provider, model: result.model, task_mode: taskMode, fallbacks: result.fallbacks });
-    return json({ reply: result.reply, provider: result.provider, model: result.model, fallbacks: result.fallbacks });
+    return json({ reply: result.reply, provider: result.provider, model: result.model, task_mode: taskMode, fallbacks: result.fallbacks });
   } catch (error) {
     const attempts = (error as any)?.attempts ?? [];
     console.error("chat.no_compatible_provider", { department, preferredProvider, attempts });

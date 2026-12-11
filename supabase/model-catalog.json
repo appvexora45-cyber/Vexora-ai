@@ -59,7 +59,9 @@
       "slots": [
         1,
         2
-      ]
+      ],
+      "deep_priority": 3,
+      "coding_role": "coding_model"
     },
     {
       "provider": "openai",
@@ -78,17 +80,19 @@
         "coding": "gpt-6-luna"
       },
       "priority": {
-        "chat": 2,
+        "chat": 8,
         "coding": 2
       },
       "backup_order": {
-        "chat": 2,
+        "chat": 8,
         "coding": 2
       },
       "free_tier": "No general free API tier is assumed; usage may be billable.",
       "slots": [
         3
-      ]
+      ],
+      "deep_priority": 1,
+      "coding_role": "coding_model"
     },
     {
       "provider": "groq",
@@ -105,15 +109,16 @@
         "chat": "openai/gpt-oss-120b"
       },
       "priority": {
-        "chat": 3
+        "chat": 2
       },
       "backup_order": {
-        "chat": 3
+        "chat": 2
       },
       "free_tier": "Developer-tier rate limits and model availability vary; check Groq console.",
       "slots": [
         4
-      ]
+      ],
+      "deep_priority": 6
     },
     {
       "provider": "sambanova",
@@ -130,15 +135,16 @@
         "chat": "GLM-5.3"
       },
       "priority": {
-        "chat": 4
+        "chat": 5
       },
       "backup_order": {
-        "chat": 4
+        "chat": 5
       },
       "free_tier": "Model access and usage limits depend on current SambaCloud account terms.",
       "slots": [
         5
-      ]
+      ],
+      "deep_priority": 5
     },
     {
       "provider": "openrouter",
@@ -157,17 +163,19 @@
         "coding": "openai/gpt-oss-120b"
       },
       "priority": {
-        "chat": 5,
+        "chat": 6,
         "coding": 4
       },
       "backup_order": {
-        "chat": 5,
+        "chat": 6,
         "coding": 4
       },
       "free_tier": "Free model variants and provider availability are dynamic; do not assume a free route.",
       "slots": [
         6
-      ]
+      ],
+      "deep_priority": 4,
+      "coding_role": "code_fixer"
     },
     {
       "provider": "cloudflare",
@@ -185,15 +193,16 @@
         "chat": "@cf/openai/gpt-oss-120b"
       },
       "priority": {
-        "chat": 6
+        "chat": 4
       },
       "backup_order": {
-        "chat": 6
+        "chat": 4
       },
       "free_tier": "Workers AI uses account quotas and model pricing; verify account limits.",
       "slots": [
         7
-      ]
+      ],
+      "deep_priority": 7
     },
     {
       "provider": "cohere",
@@ -218,7 +227,8 @@
       "free_tier": "Trial access is limited; Command A+ may be billable depending on account.",
       "slots": [
         8
-      ]
+      ],
+      "deep_priority": 8
     },
     {
       "provider": "deepseek",
@@ -237,17 +247,19 @@
         "coding": "deepseek-v4-pro"
       },
       "priority": {
-        "chat": 8,
+        "chat": 3,
         "coding": 3
       },
       "backup_order": {
-        "chat": 8,
+        "chat": 3,
         "coding": 3
       },
       "free_tier": "API usage is account/credit based; no free quota is assumed.",
       "slots": [
         9
-      ]
+      ],
+      "deep_priority": 2,
+      "coding_role": "coding_model"
     },
     {
       "provider": "pollinations",
@@ -329,7 +341,7 @@
     {
       "slot": 1,
       "id": "model-slot-01",
-      "status": "configured",
+      "status": "registered",
       "enabled": true,
       "provider": "google",
       "display_name": "Gemini Flash",
@@ -339,7 +351,7 @@
     {
       "slot": 2,
       "id": "model-slot-02",
-      "status": "configured",
+      "status": "registered",
       "enabled": true,
       "provider": "google",
       "display_name": "Gemini Flash Backup",
@@ -349,7 +361,7 @@
     {
       "slot": 3,
       "id": "model-slot-03",
-      "status": "configured",
+      "status": "registered",
       "enabled": true,
       "provider": "openai",
       "display_name": "OpenAI GPT-6 Luna",
@@ -359,7 +371,7 @@
     {
       "slot": 4,
       "id": "model-slot-04",
-      "status": "configured",
+      "status": "registered",
       "enabled": true,
       "provider": "groq",
       "display_name": "Groq GPT-OSS 120B",
@@ -369,7 +381,7 @@
     {
       "slot": 5,
       "id": "model-slot-05",
-      "status": "configured",
+      "status": "registered",
       "enabled": true,
       "provider": "sambanova",
       "display_name": "SambaNova GLM-5.3",
@@ -379,7 +391,7 @@
     {
       "slot": 6,
       "id": "model-slot-06",
-      "status": "configured",
+      "status": "registered",
       "enabled": true,
       "provider": "openrouter",
       "display_name": "OpenRouter Auto",
@@ -389,7 +401,7 @@
     {
       "slot": 7,
       "id": "model-slot-07",
-      "status": "configured",
+      "status": "registered",
       "enabled": true,
       "provider": "cloudflare",
       "display_name": "Cloudflare GPT-OSS 120B",
@@ -399,7 +411,7 @@
     {
       "slot": 8,
       "id": "model-slot-08",
-      "status": "configured",
+      "status": "registered",
       "enabled": true,
       "provider": "cohere",
       "display_name": "Cohere Command A+",
@@ -409,7 +421,7 @@
     {
       "slot": 9,
       "id": "model-slot-09",
-      "status": "configured",
+      "status": "registered",
       "enabled": true,
       "provider": "deepseek",
       "display_name": "DeepSeek V4 Flash",
@@ -419,7 +431,7 @@
     {
       "slot": 10,
       "id": "model-slot-10",
-      "status": "configured",
+      "status": "registered",
       "enabled": true,
       "provider": "pollinations",
       "display_name": "Pollinations Flux Schnell",
@@ -429,7 +441,7 @@
     {
       "slot": 11,
       "id": "model-slot-11",
-      "status": "configured",
+      "status": "registered",
       "enabled": true,
       "provider": "agnes",
       "display_name": "Agnes Video",
@@ -439,7 +451,7 @@
     {
       "slot": 12,
       "id": "model-slot-12",
-      "status": "configured",
+      "status": "registered",
       "enabled": true,
       "provider": "fish_audio",
       "display_name": "Fish Audio S3 Pro Free",
