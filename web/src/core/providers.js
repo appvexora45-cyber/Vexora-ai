@@ -65,7 +65,7 @@ export class MediaGenerationClient {
     let url;
     try { url = new URL(data.url, globalThis.location?.origin ?? "https://localhost"); }
     catch { throw new Error("Media provider returned an invalid URL."); }
-    if (url.protocol !== "https:" && url.hostname !== "localhost") throw new Error("Generated media must be served over HTTPS.");
+    if ((url.protocol !== "https:" && url.hostname !== "localhost") || url.username || url.password) throw new Error("Generated media must be served over HTTPS without embedded credentials.");
     if (!ALLOWED_MEDIA.has(data.kind ?? kind)) throw new Error("Media provider returned an unsupported media type.");
     return { kind: data.kind ?? kind, url: url.href, mimeType: String(data.mimeType ?? ""), filename: String(data.filename ?? `vexora-${kind}`) };
   }
