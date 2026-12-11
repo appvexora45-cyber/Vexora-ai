@@ -30,6 +30,26 @@
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
 
+        <service
+            android:name=".core.voice.VexoraVoiceInteractionService"
+            android:label="VEXORA"
+            android:permission="android.permission.BIND_VOICE_INTERACTION"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/vexora_voice_interaction_service" />
+        </service>
+        <service
+            android:name=".core.voice.VexoraVoiceInteractionSessionService"
+            android:permission="android.permission.BIND_VOICE_INTERACTION"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionSessionService" />
+            </intent-filter>
+        </service>
         <activity android:name=".media.LiveVoiceActivity" android:exported="false" />
         <activity android:name=".media.LiveMediaActivity" android:exported="false" />
         <service android:name=".media.ScreenShareService" android:exported="false" android:foregroundServiceType="mediaProjection" />
