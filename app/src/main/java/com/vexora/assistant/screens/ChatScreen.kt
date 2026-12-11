@@ -59,7 +59,7 @@ fun ChatScreen(
     }
     LaunchedEffect(messages.size, busy, error) {
         val count = messages.size + (if (busy) 1 else 0) + (if (error != null) 1 else 0)
-        if (count > 0) messageListState.animateScrollToItem(count - 1)
+        if (messages.isNotEmpty() && count > 0) messageListState.animateScrollToItem(count - 1)
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(VexoraColors.Background)) {
