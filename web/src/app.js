@@ -1,12 +1,18 @@
 import { detectPlatform, capabilityGuidance } from "./core/platform.js";
 import { MoodPersonaEngine } from "./core/persona.js";
 import { parseCommand, dispatchCommand } from "./core/commands.js";
-import { BrowserMemoryStore } from "./core/storage.js";
+import { BrowserMemoryStore, syncStore } from "./core/storage.js";
+import { AssistantApiClient, MediaGenerationClient, HttpMemorySyncAdapter } from "./core/providers.js";
 import { openCamera, shareScreen, stopMedia } from "./core/media.js";
 
 const $ = id => document.getElementById(id);
 const persona = new MoodPersonaEngine();
 const memory = new BrowserMemoryStore();
+const config = window.VEXORA_CONFIG ?? {};
+const tokenProvider = typeof config.getSessionToken === "function" ? config.getSessionToken : undefined;
+const assistantClient = config.assistantEndpoint ? new AssistantApiClient({ endpoint: config.assistantEndpoint, tokenProvider }) : null;
+const mediaClient = config.mediaGenerationEndpoint ? new MediaGenerationClient({ endpoint: config.mediaGenerationEndpoint, tokenProvider }) : null;
+const syncAdapter = config.memorySyncEndpoint ? new HttpMemorySyncAdapter({ endpoint: config.memorySyncEndpoint, tokenProvider }) : null;
 const capabilities = detectPlatform();
 let activeStream = null;
 let installPrompt = null;
@@ -82,7 +88,7 @@ $("memory-toggle").addEventListener("click", async () => {
   await renderNotes();
 });
 $("close-memory").addEventListener("click", () => { $("memory-panel").hidden = true; });
-$("note-form").addEventListener("submit", async event => {
+$("sync-memory").addEventListener("click", async () => {\n  if (!syncAdapter) return toast("Cloud sync is not configured. Local memory remains available.");\n  try { await syncStore(memory, syncAdapter); await renderNotes(); toast("Memory sync completed."); }\n  catch (error) { toast(`Memory sync failed: ${error.message}`); }\n});\n$("media-form").addEventListener("submit", async event => {\n  event.preventDefault();\n  if (!mediaClient) return toast("Media generation backend is not configured yet.");\n  const button = $("generate-media");\n  button.disabled = true; button.textContent = "Generating…";\n  try {\n    const media = await mediaClient.generate({ kind: $("media-kind").value, prompt: $("media-prompt").value });\n    const host = $("generated-media"); host.replaceChildren();\n    const preview = document.createElement(media.kind === "image" ? "img" : media.kind === "video" ? "video" : "audio");\n    preview.src = media.url; preview.controls = media.kind !== "image"; preview.alt = media.kind === "image" ? "Generated VEXORA media" : "";\n    if (media.kind === "video") preview.playsInline = true;\n    const download = document.createElement("a"); download.href = media.url; download.download = media.filename; download.textContent = "Download media"; download.rel = "noopener";\n    const share = document.createElement("button"); share.type = "button"; share.className = "quiet-button"; share.textContent = "Share";\n    share.addEventListener("click", async () => { try { if (navigator.share) await navigator.share({ title: "VEXORA generated media", url: media.url }); else { await navigator.clipboard.writeText(media.url); toast("Media link copied."); } } catch { toast("Sharing was cancelled or is unavailable."); } });\n    host.append(preview, download, share);\n  } catch (error) { toast(`Media generation failed: ${error.message}`); }\n  finally { button.disabled = false; button.textContent = "Generate media"; }\n});\n$("note-form").addEventListener("submit", async event => {
   event.preventDefault();
   const saved = await memory.saveNote($("note-input").value);
   if (!saved) return toast("Note could not be saved. Check browser storage permissions.");
