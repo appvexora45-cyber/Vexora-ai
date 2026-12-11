@@ -7,7 +7,7 @@ Audit baseline: Step 14 commit `9f656613f2a0c5d9a5cba11bb69ec06c1b669990` plus S
 | 1. Modular Android + adaptive UI | Compose app, module build files, shared screen kit and theme | Implemented in source; Android build/lint CI is the relevant gate | Tablet/foldable/split-screen and OEM layout checks on devices |
 | 2. Plugin API, registry, hub | `VexoraPlugin.kt`, `PluginRegistry.kt`, Plugins Hub screen/controller | Implemented; plugin registry and hub tests exist | Permission state/toggle behavior across installed OEMs |
 | 3. Torch | `plugins/torch` | Implemented; included in Android CI | Physical flash availability/torch conflicts |
-| 4. Reminder/alarm | `plugins/reminder` receivers and boot restore | Implemented in source | Exact alarm permission, reboot and OEM battery restrictions |
+| 4. Reminder/alarm | `ReminderVexoraPlugin` registered as `phone.reminders`; local persistence, receivers and boot restore | Create/list/edit/delete tools are registered; command routing respects Plugins Hub enable state | Exact alarm permission, reboot and OEM battery restrictions |
 | 5. Voice recorder | `RecorderVexoraPlugin`, registered as `phone.recorder`; `RecorderPlugin.kt`, `RecorderService.kt` | Start/pause/resume/stop/list/play/rename/share/delete tools are registered and parser tests cover pause/resume | Mic privacy indicator, interruptions, storage and playback on devices |
 | 6. Persistent memory | Room memory database/repository, DataStore/local store, sync worker | Implemented in source; memory tests exist | Migration/reboot/offline conflict tests on real install |
 | 7. Biometric/PIN security | Security plugin and remote-action approval adapter | Implemented in source; contract tests exist | Hardware biometric, lockout and PIN fallback on target devices |
@@ -18,7 +18,7 @@ Audit baseline: Step 14 commit `9f656613f2a0c5d9a5cba11bb69ec06c1b669990` plus S
 | 12. Screen operator | Accessibility service, node matcher and workflow engine | Source and tests present | OEM accessibility tree differences, cancellation latency and user-consent behavior |
 | 13. Universal JARVIS PWA | `web/`, manifest, service worker, HUD app and platform capability checks | Web lint, syntax and Node tests pass on CI | Safari/iOS permission gaps, desktop browser and PWA install checks; no native iOS app |
 | 14. Device continuity | Pairing, session snapshots, remote actions, encrypted offline Drop queue | Source and security tests present | Real two-device replay, revocation, biometric denial and offline merge tests |
-| 15. Release hardening | Private Storage migration, Android and Web binary upload/download, encrypted offline queues, short-lived signed URL helpers, active-device RLS, CI artifact and release-signing workflow, security script/runbook | Web CI passes; Android CI must pass through APK artifact upload | Android raw-binary media integration, live Supabase migration/secret checks, leaked-password dashboard check, device-bound attestation/session binding, physical device and signed release validation |
+| 15. Release hardening | Private Storage migration, Android and Web binary upload/download, encrypted offline queues, short-lived signed URL helpers, active-device RLS, CI artifact and release-signing workflow, security script/runbook | Web CI passes; Android CI must pass through APK artifact upload | Live Supabase migration/secret checks, leaked-password dashboard check, device-bound attestation/session binding, physical device and signed release validation |
 
 ## Important platform boundaries
 
