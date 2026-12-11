@@ -66,7 +66,7 @@ async function callProvider(p:Provider,department:Department,system:string,messa
   if(p.adapter==="cohere") {
     const response=await fetch(p.endpoint,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
       body:JSON.stringify({model,messages:[{role:"system",content:system},...messages.map(m=>({role:m.role==="model"?"assistant":m.role,content:m.parts.map(x=>x.text).join("")}))],
-        tools:tools.functionDeclarations.map(fn=>({type:"function",function:{name:fn.name,description:fn.description,parameters:fn.parameters}})),max_tokens:1600}),
+        tools:tools.functionDeclarations.map(fn=>({type:"function",function:{name:fn.name,description:fn.description,parameters:normalizeSchema(fn.parameters)}})),max_tokens:1600}),
       signal:AbortSignal.timeout(35000)});
     const data=await response.json().catch(()=>({}));
     if(!response.ok) throw new ProviderHttpError(response.status,String(data?.message??"Cohere request failed."));
@@ -99,9 +99,20 @@ function retryable(error:unknown) {
   if(error instanceof ProviderHttpError) return error.status===408||error.status===409||error.status===425||error.status===429||error.status===401||error.status===403||error.status===404||error.status>=500;
   return true;
 }
+const mediaProviders = [
+  {id:"pollinations",label:"Pollinations",secretNames:["POLLINATIONS_API_KEY_10"],endpoint:"https://gen.pollinations.ai/image/{prompt}",models:{image:"black-forest-labs/flux.1-schnell"},departments:["image"],priority:{image:1},freeTier:"Per-key budget, permissions and expiry apply."},
+  {id:"agnes",label:"Agnes AI",secretNames:["AGNES_API_KEY_11"],endpoint:"https://apihub.agnes-ai.com/v1/videos",models:{video:"agnes-video-2.5-flash"},departments:["video"],priority:{video:1},freeTier:"Limited-time free 720P offer; queue availability can vary."},
+  {id:"fish_audio",label:"Fish Audio",secretNames:["FISH_AUDIO_API_KEY_12"],endpoint:"https://api.fish.audio/v1/tts",models:{voice:"s3-pro-free"},departments:["voice"],priority:{voice:1},freeTier:"Free API model; no latency or uptime guarantee."}
+];
 export function getProviderRegistry() {
-  return providers.map(p=>({id:p.id,name:p.label,secret_names:p.secretNames,model_ids:p.models,departments:Object.keys(p.priority),
-    endpoint:p.endpoint,active:hasSecrets(p),status:hasSecrets(p)?"active":"inactive",free_tier:p.freeTier,priority:p.priority}));
+  const chat = providers.map(p=>({id:p.id,name:p.label,secret_names:p.secretNames,model_ids:p.models,departments:Object.keys(p.priority),
+    endpoint:p.endpoint,active:hasSecrets(p),status:hasSecrets(p)?"active":"inactive",free_tier:p.freeTier,priority:p.priority,backup_order:p.priority}));
+  const media = mediaProviders.map(p=>{
+    const active=p.secretNames.every(name=>!!secret(name));
+    return {id:p.id,name:p.label,secret_names:p.secretNames,model_ids:p.models,departments:p.departments,endpoint:p.endpoint,
+      active,status:active?"active":"inactive",free_tier:p.freeTier,priority:p.priority,backup_order:p.priority};
+  });
+  return [...chat,...media];
 }
 export async function routeChat({department="chat",preferredProvider="auto",system,messages,tools}:{department:Department;preferredProvider?:string;system:string;messages:ChatMessage[];tools:ToolDecl}) {
   const allowed=providers.filter(p=>p.priority[department]!==undefined).sort((a,b)=>(a.priority[department]??999)-(b.priority[department]??999));
