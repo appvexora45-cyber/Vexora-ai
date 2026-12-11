@@ -39,8 +39,8 @@ class PrivateMediaStorage(
         val extension = extensions[mimeType] ?: throw IllegalArgumentException("Unsupported private media type.")
         require(deviceId.matches(Regex("[A-Za-z0-9_-]{1,128}"))) { "Device id is invalid." }
         val objectPath = "${session.userId}/$deviceId/${UUID.randomUUID()}.$extension"
-        requestBinary(session, "/storage/v1/object/$bucket/$objectPath", "POST", mimeType, bytes)
-        val signed = runCatching { createSignedUrl(session, objectPath, 300) }.getOrNull()
+        requestBinary(session, deviceId, "/storage/v1/object/$bucket/$objectPath", "POST", mimeType, bytes)
+        val signed = runCatching { createSignedUrl(session, objectPath, deviceId, 300) }.getOrNull()
         return JSONObject()
             .put("bucket", bucket)
             .put("object_path", objectPath)
@@ -50,11 +50,11 @@ class PrivateMediaStorage(
             .put("expires_at", signed?.optString("expires_at").orEmpty())
     }
 
-    fun createSignedUrl(session: AuthSession, objectPath: String, expiresInSeconds: Int = 300): JSONObject {
+    fun createSignedUrl(session: AuthSession, objectPath: String, deviceId: String, expiresInSeconds: Int = 300): JSONObject {
         PrivateMediaPathPolicy.validate(session.userId, objectPath)
         val ttl = expiresInSeconds.coerceIn(60, 900)
         val body = JSONObject().put("expiresIn", ttl).toString()
-        val response = requestJson(session, "/storage/v1/object/sign/$bucket/$objectPath", "POST", body)
+        val response = requestJson(session, deviceId, "/storage/v1/object/sign/$bucket/$objectPath", "POST", body)
         val raw = response.optString("signedURL").ifBlank { response.optString("signedUrl") }
         require(raw.isNotBlank()) { "Supabase Storage did not return a signed URL." }
         val signedUrl = URL(URL(baseUrl), raw)
@@ -66,13 +66,13 @@ class PrivateMediaStorage(
             .put("expires_at", Instant.now().plusSeconds(ttl.toLong()).toString())
     }
 
-    fun download(session: AuthSession, objectPath: String): ByteArray {
+    fun download(session: AuthSession, objectPath: String, deviceId: String): ByteArray {
         PrivateMediaPathPolicy.validate(session.userId, objectPath)
-        return requestBinary(session, "/storage/v1/object/authenticated/$bucket/$objectPath", "GET", null, null)
+        return requestBinary(session, deviceId, "/storage/v1/object/authenticated/$bucket/$objectPath", "GET", null, null)
     }
 
-    private fun requestJson(session: AuthSession, path: String, method: String, body: String): JSONObject {
-        val connection = openConnection(session, path, method, "application/json")
+    private fun requestJson(session: AuthSession, deviceId: String, path: String, method: String, body: String): JSONObject {
+        val connection = openConnection(session, deviceId, path, method, "application/json")
         try {
             connection.doOutput = true
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
@@ -84,8 +84,8 @@ class PrivateMediaStorage(
         } finally { connection.disconnect() }
     }
 
-    private fun requestBinary(session: AuthSession, path: String, method: String, mimeType: String?, bytes: ByteArray?): ByteArray {
-        val connection = openConnection(session, path, method, mimeType ?: "application/octet-stream")
+    private fun requestBinary(session: AuthSession, deviceId: String, path: String, method: String, mimeType: String?, bytes: ByteArray?): ByteArray {
+        val connection = openConnection(session, deviceId, path, method, mimeType ?: "application/octet-stream")
         try {
             if (bytes != null) {
                 connection.doOutput = true
@@ -112,13 +112,14 @@ class PrivateMediaStorage(
         } finally { connection.disconnect() }
     }
 
-    private fun openConnection(session: AuthSession, path: String, method: String, contentType: String) =
+    private fun openConnection(session: AuthSession, deviceId: String, path: String, method: String, contentType: String) =
         (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 15_000
             readTimeout = 60_000
             setRequestProperty("apikey", publishableKey)
             setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+            setRequestProperty("x-vexora-device-id", deviceId)
             setRequestProperty("Content-Type", contentType)
         }
 }

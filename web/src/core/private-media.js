@@ -154,17 +154,18 @@ export async function uploadPrivateMedia({
     return { stored: false, queued: true, objectPath, kind, size: blob.size, mimeType: blob.type };
   }
   if (!uploaded.ok) throw new Error(`Private media upload failed (${uploaded.status}).`);
-  const signed = await createPrivateMediaUrl({ url: base, publishableKey, auth, objectPath, fetchImpl, bucket, expiresIn });
+  const signed = await createPrivateMediaUrl({ url: base, publishableKey, auth, objectPath, deviceId: device, fetchImpl, bucket, expiresIn });
   return { stored: true, bucket, objectPath, signedUrl: signed.signedUrl, expiresAt: signed.expiresAt, kind, size: blob.size, mimeType: blob.type };
 }
 
 export async function createPrivateMediaUrl({
-  url, publishableKey, auth, objectPath, fetchImpl = globalThis.fetch,
+  url, publishableKey, auth, objectPath, deviceId, fetchImpl = globalThis.fetch,
   bucket = DEFAULT_BUCKET, expiresIn = 300
 } = {}) {
   const session = await auth?.getSession?.();
   const userId = safeSegment(session?.user?.id, "user id");
   const path = validatedObjectPath(objectPath, userId);
+  const device = safeSegment(deviceId, "device id");
   const token = await auth.getAccessToken();
   if (!token) throw new Error("Sign in to access private media.");
   const base = secureBase(url);
@@ -172,7 +173,7 @@ export async function createPrivateMediaUrl({
   const ttl = Math.max(60, Math.min(Number(expiresIn) || 300, MAX_SIGNED_URL_SECONDS));
   const response = await fetchImpl(`${base}/storage/v1/object/sign/${bucket}/${path}`, {
     method: "POST",
-    headers: { apikey: publishableKey, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    headers: { apikey: publishableKey, Authorization: `Bearer ${token}`, "Content-Type": "application/json", "x-vexora-device-id": device },
     body: JSON.stringify({ expiresIn: ttl })
   });
   if (!response.ok) throw new Error(`Private media URL refresh failed (${response.status}).`);

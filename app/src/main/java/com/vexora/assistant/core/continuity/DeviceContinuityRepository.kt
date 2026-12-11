@@ -152,12 +152,12 @@ class DeviceContinuityRepository(context: Context) {
 
     fun createPrivateMediaUrl(session: AuthSession, objectPath: String, expiresInSeconds: Int = 300): JSONObject {
         register(session)
-        return privateMediaStorage.createSignedUrl(session, objectPath, expiresInSeconds)
+        return privateMediaStorage.createSignedUrl(session, objectPath, deviceId, expiresInSeconds)
     }
 
     fun downloadPrivateMedia(session: AuthSession, objectPath: String): ByteArray {
         register(session)
-        return privateMediaStorage.download(session, objectPath)
+        return privateMediaStorage.download(session, objectPath, deviceId)
     }
 
     fun createPairingCode(session: AuthSession): Pair<String, Long> {
@@ -366,6 +366,7 @@ class DeviceContinuityRepository(context: Context) {
             readTimeout = 20_000
             setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
             setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+            setRequestProperty("x-vexora-device-id", deviceId)
             setRequestProperty("Content-Type", "application/json")
             if (prefer != null) setRequestProperty("Prefer", prefer)
             if (body != null) doOutput = true

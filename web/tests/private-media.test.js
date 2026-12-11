@@ -35,7 +35,7 @@ test("signed URL lifetime is capped at fifteen minutes", async () => {
   let ttl;
   await createPrivateMediaUrl({
     url: "https://example.supabase.co", publishableKey: "public", auth,
-    objectPath: "user-123/device-123/file.png",
+    objectPath: "user-123/device-123/file.png", deviceId: "device-123",
     expiresIn: 99999,
     fetchImpl: async (_url, options) => { ttl = JSON.parse(options.body).expiresIn; return Response.json({ signedURL: "/signed/file" }); }
   });
@@ -46,7 +46,7 @@ test("download refreshes a signed URL and returns private bytes", async () => {
   const calls = [];
   const result = await downloadPrivateMedia({
     url: "https://example.supabase.co", publishableKey: "public", auth,
-    objectPath: "user-123/device-123/file.png",
+    objectPath: "user-123/device-123/file.png", deviceId: "device-123",
     fetchImpl: async (url, options) => {
       calls.push({ url, options });
       return calls.length === 1

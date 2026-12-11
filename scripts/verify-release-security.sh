@@ -37,7 +37,8 @@ begin
   if not exists (select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='VEXORA media owner insert') then raise exception 'Missing private media insert policy'; end if;
   if not exists (select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='VEXORA media owner update') then raise exception 'Missing private media update policy'; end if;
   if not exists (select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='VEXORA media owner delete') then raise exception 'Missing private media delete policy'; end if;
-  if not exists (select 1 from pg_policies where schemaname='public' and tablename='continuity_devices' and policyname='Devices are private to their owner') then raise exception 'Missing continuity device RLS policy'; end if;
+  if to_regprocedure('public.vexora_has_active_device()') is null then raise exception 'Missing active-device RLS helper'; end if;
+  if to_regprocedure('public.revoke_continuity_device(text)') is null then raise exception 'Missing guarded device revocation RPC'; end if;
 end $$;
 SQL
 

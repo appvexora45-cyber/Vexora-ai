@@ -68,7 +68,7 @@ export class ContinuityClient {
   async headers(extra = {}) {
     const token = await this.auth.getAccessToken();
     if (!token) throw new Error("Sign in to use VEXORA device continuity.");
-    return { apikey: this.key, Authorization: "Bearer " + token, "Content-Type": "application/json", ...extra };
+    return { apikey: this.key, Authorization: "Bearer " + token, "Content-Type": "application/json", "x-vexora-device-id": this.id, ...extra };
   }
   async request(table, query = "", options = {}) {
     const response = await this.fetchImpl(this.url + "/rest/v1/" + table + query, {
