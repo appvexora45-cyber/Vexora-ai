@@ -70,6 +70,7 @@ class MainActivity : FragmentActivity() {
     private val commandRouter by lazy { CommandRouter(applicationContext, (application as VexoraApplication).pluginRegistry) }
     private var pendingDeviceCommand: String? = null
     private var pendingFunctionReply: String? = null
+    private var pendingContactApproval: com.vexora.assistant.plugins.phonecall.ContactMatch? = null
     private val devicePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val functionReply = pendingFunctionReply
         if (functionReply != null) {
@@ -526,7 +527,9 @@ class MainActivity : FragmentActivity() {
         val args = call?.optJSONObject("args") ?: org.json.JSONObject()
         return when (name) {
             "place_call" -> "Call ${args.optString("number").take(32)}? Fingerprint/PIN se approve karein."
-            "call_contact" -> "Contact ${args.optString("name").take(32)} ko call karna hai?"
+            "call_contact" -> pendingContactApproval?.let {
+                "Contact ${it.displayName} (${it.number}) ko call karna hai?"
+            } ?: "Contact ${args.optString("name").take(32)} ko call karna hai?"
             "send_sms" -> "SMS to ${args.optString("number").take(24)}: ${args.optString("message").take(48)}"
             "read_screen" -> "Current app screen ka visible text read karna hai?"
             "tap_text" -> "Screen par '${args.optString("text").take(40)}' tap karna hai?"
@@ -541,7 +544,46 @@ class MainActivity : FragmentActivity() {
             raw.contains("place_call") || raw.contains("dial_phone") || raw.contains("send_sms") || raw.contains("compose_sms") || raw.contains("call_contact") || raw.contains("read_screen") || raw.contains("tap_text") || raw.contains("type_text") || raw.contains("navigate_back") || raw.contains("scroll_forward") || raw.contains("open_system_settings") || raw.contains("open_wifi_settings")
     }
 
+    private fun prepareContactApproval(name: String): Boolean {
+        val plugin = (application as VexoraApplication).pluginRegistry.find("phone.calls")
+            as? com.vexora.assistant.plugins.phonecall.PhoneCallPlugin
+        if (plugin == null) {
+            chatError = "Phone Calls plugin available nahi."
+            return false
+        }
+        val matches = plugin.resolveContactCandidates(name)
+        return when (val result = com.vexora.assistant.plugins.phonecall.ContactMatchPolicy.resolve(name, matches)) {
+            com.vexora.assistant.plugins.phonecall.ContactMatchResolution.NotFound -> {
+                pendingContactApproval = null
+                chatError = "Contact nahi mila: $name. Contacts permission aur saved contact name check karein."
+                false
+            }
+            is com.vexora.assistant.plugins.phonecall.ContactMatchResolution.Ambiguous -> {
+                pendingContactApproval = null
+                chatError = "Multiple contacts mile: " + result.matches.joinToString("; ") {
+                    "${it.displayName} (••••${it.number.takeLast(4)})"
+                } + ". Meherbani karke poora naam likhein."
+                false
+            }
+            is com.vexora.assistant.plugins.phonecall.ContactMatchResolution.Resolved -> {
+                pendingContactApproval = result.contact
+                true
+            }
+        }
+    }
+
     private fun executeFunctionReply(raw: String, skipPermissionCheck: Boolean = false) {
+        val permission = if (skipPermissionCheck) null else commandRouter.requiredPermissionForFunction(raw)
+        if (permission != null && checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+            pendingFunctionReply = raw
+            chatError = "Device action ke liye permission maangi ja rahi hai."
+            devicePermissionLauncher.launch(permission)
+            return
+        }
+        val functionCall = runCatching { org.json.JSONObject(raw.removePrefix("__VEXORA_FUNCTION__")) }.getOrNull()
+        if (functionCall?.optString("name") == "call_contact" && approvedFunctionReply != raw) {
+            if (!prepareContactApproval(functionCall.optJSONObject("args")?.optString("name").orEmpty())) return
+        }
         if (isSensitiveFunctionReply(raw) && approvedFunctionReply != raw) {
             securityPlugin.authenticate(
                 this,
@@ -559,16 +601,10 @@ class MainActivity : FragmentActivity() {
             }
             return
         }
-        val permission = if (skipPermissionCheck) null else commandRouter.requiredPermissionForFunction(raw)
-        if (permission != null && checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
-            pendingFunctionReply = raw
-            chatError = "Device action ke liye permission maangi ja rahi hai."
-            devicePermissionLauncher.launch(permission)
-            return
-        }
         if (raw.contains("start_recording") && wakeWordEnabled) stopService(Intent(this, WakeWordService::class.java))
         val result = commandRouter.executeFunctionReply(raw)
         if (approvedFunctionReply == raw) approvedFunctionReply = null
+        pendingContactApproval = null
         if (raw.contains("start_recording")) recordingActive = true
         if (raw.contains("stop_recording")) { recordingActive = false; resumeWakeWordServiceIfAllowed() }
         val chatId = selectedChatId
@@ -819,15 +855,6 @@ class MainActivity : FragmentActivity() {
         if (chatBusy) { finishWakeWordCommand(); return }
         commandMemoryBrain.recordCommand(text)
         if (listOf("i prefer", "i like", "mujhe pasand", "meri preference", "مجھے پسند").any { text.contains(it, true) }) commandMemoryBrain.recordPreference(text)
-        if (!secureCommandApproved && isSensitiveCommand(text)) {
-            authenticateSensitiveAction { secureCommandApproved = true; sendMessage(text, skipPermissionCheck); secureCommandApproved = false }
-            return
-        }
-        if (commandRouter.isVisionCommand(text)) {
-            executeVisionMessage(text)
-            return
-        }
-        if (handleExplicitRemember(text)) return
         val requiredPermission = if (skipPermissionCheck) null else commandRouter.requiredPermission(text)
         if (requiredPermission != null && checkSelfPermission(requiredPermission) != PackageManager.PERMISSION_GRANTED) {
             pendingDeviceCommand = text
@@ -835,6 +862,25 @@ class MainActivity : FragmentActivity() {
             chatError = "Command chalane ke liye permission maangi ja rahi hai."
             return
         }
+        val contactCommand = com.vexora.assistant.plugins.CommandIntentParser.parseSequence(text)
+            ?.filterIsInstance<com.vexora.assistant.plugins.ParsedDeviceCommand.CallContact>()?.firstOrNull()
+        if (contactCommand != null && !prepareContactApproval(contactCommand.name)) return
+        if (!secureCommandApproved && isSensitiveCommand(text)) {
+            val subtitle = pendingContactApproval?.let {
+                "Resolved contact: ${it.displayName} (${it.number}). Call karne ke liye fingerprint ya phone PIN se approve karein."
+            } ?: "Sensitive action: ${text.take(140)}. Fingerprint ya phone PIN se approve karein."
+            authenticateSensitiveAction(subtitle = subtitle) {
+                secureCommandApproved = true
+                sendMessage(text, skipPermissionCheck)
+                secureCommandApproved = false
+            }
+            return
+        }
+        if (commandRouter.isVisionCommand(text)) {
+            executeVisionMessage(text)
+            return
+        }
+        if (handleExplicitRemember(text)) return
         val startsRecording = text.contains("recording shuru", true) || text.contains("start recording", true) || text.contains("record karo", true) || text.contains("ریکارڈنگ شروع")
         val stopsRecording = text.contains("recording band", true) || text.contains("stop recording", true) || text.contains("ریکارڈنگ بند")
         if (startsRecording && wakeWordEnabled) stopService(Intent(this, WakeWordService::class.java))
