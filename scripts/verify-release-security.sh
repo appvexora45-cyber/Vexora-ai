@@ -40,6 +40,15 @@ begin
   if not exists (select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='VEXORA media owner delete') then raise exception 'Missing private media delete policy'; end if;
   if to_regprocedure('public.vexora_has_active_device()') is null then raise exception 'Missing active-device RLS helper'; end if;
   if to_regprocedure('public.revoke_continuity_device(text)') is null then raise exception 'Missing guarded device revocation RPC'; end if;
+  if to_regprocedure('public.sync_continuity_session_state(text,text,text,jsonb,jsonb)') is null then raise exception 'Missing bounded session snapshot sync RPC'; end if;
+  if not exists (select 1 from pg_constraint
+    where conrelid='public.continuity_session_snapshots'::regclass
+      and conname='continuity_session_snapshots_messages_check'
+      and pg_get_constraintdef(oid) like '%1048576%') then raise exception 'Session message snapshot size limit is not updated'; end if;
+  if not exists (select 1 from pg_constraint
+    where conrelid='public.continuity_session_snapshots'::regclass
+      and conname='continuity_session_snapshots_media_history_check'
+      and pg_get_constraintdef(oid) like '%1048576%') then raise exception 'Session media snapshot size limit is not updated'; end if;
   if not exists (select 1 from pg_policies where schemaname='public' and tablename='continuity_devices' and policyname='Active device reads devices') then raise exception 'Missing active-device read policy'; end if;
   if not exists (select 1 from pg_policies where schemaname='public' and tablename='continuity_drop_items' and policyname='Drop items require active device') then raise exception 'Missing active-device Drop policy'; end if;
   if not exists (select 1 from pg_policies where schemaname='public' and tablename='continuity_remote_actions' and policyname='Remote actions require active device') then raise exception 'Missing active-device remote-action policy'; end if;
