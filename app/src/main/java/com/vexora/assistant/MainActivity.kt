@@ -1415,6 +1415,7 @@ class MainActivity : FragmentActivity() {
                 chatError = error.message ?: "Live Vision request complete nahi hui."
             } finally {
                 chatBusy = false
+                finishWakeWordCommand()
             }
         }
     }
