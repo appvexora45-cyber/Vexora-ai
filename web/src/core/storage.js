@@ -77,6 +77,16 @@ export class BrowserMemoryStore {
     return (await this.list()).filter(item => item.kind === "message" && !item.deletedAt)
       .sort((a, b) => Number(a.updatedAt) - Number(b.updatedAt)).slice(-limit);
   }
+  async saveMedia(url, kind = "media") {
+    const clean = String(url ?? "").trim();
+    if (!/^https:\/\//i.test(clean) || clean.length > 2048 || !["image", "voice", "video", "media"].includes(kind)) return false;
+    const id = this.env.crypto?.randomUUID?.() ?? `media-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    return this.put({ id, kind: "media", mediaKind: kind, url: clean, updatedAt: Date.now(), deletedAt: null, synced: false });
+  }
+  async mediaHistory(limit = 50) {
+    return (await this.list()).filter(item => item.kind === "media" && !item.deletedAt)
+      .sort((a, b) => Number(a.updatedAt) - Number(b.updatedAt)).slice(-limit);
+  }
   async savePreference(key, value) {
     if (!["mood", "language", "voice"].includes(key)) return false;
     const clean = String(value ?? "").trim();
