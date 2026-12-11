@@ -124,7 +124,7 @@ class DeviceContinuityRepository(context: Context) {
             val row = pending.optJSONObject(index) ?: continue
             if (row.optString("user_id") != session.userId || row.optString("source_device_id") != deviceId) continue
             try {
-                request(session, "/rest/v1/continuity_drop_items", "POST", JSONArray().put(row).toString(), "return=minimal")
+                request(session, "/rest/v1/continuity_drop_items?on_conflict=id", "POST", JSONArray().put(row).toString(), "resolution=ignore-duplicates,return=minimal")
                 sent++
             } catch (error: IOException) {
                 remaining.put(row)
