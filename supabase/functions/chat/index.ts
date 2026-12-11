@@ -47,6 +47,8 @@ const deviceTools = [{
     { name: "edit_reminder", description: "Change one reminder time or title. The app will ask for confirmation before saving.", parameters: { type: "OBJECT", properties: { number: { type: "INTEGER" }, title: { type: "STRING" }, delay_minutes: { type: "INTEGER" }, scheduled_at_local: { type: "STRING" } }, required: ["number"] } },
     { name: "delete_reminder", description: "Delete one reminder by its displayed list number.", parameters: { type: "OBJECT", properties: { number: { type: "INTEGER" } }, required: ["number"] } },
     { name: "start_recording", description: "Start an explicitly requested audio recording. The app shows a persistent recording notification.", parameters: { type: "OBJECT", properties: {} } },
+    { name: "pause_recording", description: "Pause the current audio recording without saving or stopping it.", parameters: { type: "OBJECT", properties: {} } },
+    { name: "resume_recording", description: "Resume a paused audio recording.", parameters: { type: "OBJECT", properties: {} } },
     { name: "stop_recording", description: "Stop the current audio recording.", parameters: { type: "OBJECT", properties: {} } },
     { name: "list_recordings", description: "List saved recordings.", parameters: { type: "OBJECT", properties: {} } },
     { name: "recording_action", description: "Play, rename, delete, or share a saved recording by list number.", parameters: { type: "OBJECT", properties: { action: { type: "STRING", enum: ["play", "rename", "delete", "share"] }, number: { type: "INTEGER" }, new_name: { type: "STRING" } }, required: ["action", "number"] } }
