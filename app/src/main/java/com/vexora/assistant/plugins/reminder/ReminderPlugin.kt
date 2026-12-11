@@ -4,13 +4,22 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.Manifest
+import com.vexora.assistant.core.plugin.PluginCategory
+import com.vexora.assistant.core.plugin.PluginExecutionContext
+import com.vexora.assistant.core.plugin.PluginPermission
+import com.vexora.assistant.core.plugin.PluginResult
+import com.vexora.assistant.core.plugin.PluginRiskLevel
+import com.vexora.assistant.core.plugin.PluginTool
+import com.vexora.assistant.core.plugin.PluginToolInput
+import com.vexora.assistant.core.plugin.VexoraPlugin
 import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
 
 data class VexoraReminder(val id: Long, val title: String, val triggerAt: Long)
 
-/** App-level reminder service facade. It will become a standalone phone plugin later. */
+/** Local reminder and alarm persistence/scheduling service. */
 class ReminderPlugin(private val context: Context) {
     private val prefs = context.getSharedPreferences("vexora_reminders", Context.MODE_PRIVATE)
     private val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -98,5 +107,79 @@ class ReminderPlugin(private val context: Context) {
 
     fun restoreAfterBoot() {
         all().filter { it.triggerAt > System.currentTimeMillis() }.forEach(::schedule)
+    }
+}
+
+
+/** Registered reminder capability exposed through the shared Plugins Hub. */
+class ReminderVexoraPlugin(context: Context) : VexoraPlugin {
+    private val reminders = ReminderPlugin(context.applicationContext)
+
+    override val id = "phone.reminders"
+    override val name = "Reminders & Alarms"
+    override val icon = "alarm-clock"
+    override val category = PluginCategory.PHONE
+    override val description = "Create, list, edit, and delete locally persisted reminders and alarms."
+    override val permissions = listOf(
+        PluginPermission(
+            name = "Exact alarms",
+            androidPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Manifest.permission.SCHEDULE_EXACT_ALARM else null,
+            required = false,
+            rationale = "Exact-alarm access improves delivery time; approximate alarms remain available when it is not granted."
+        ),
+        PluginPermission(
+            name = "Notifications",
+            androidPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null,
+            required = false,
+            rationale = "Notifications display reminder alerts."
+        )
+    )
+    override val tools = listOf(
+        PluginTool("create_reminder", "Create a local reminder", listOf(PluginToolInput("title", "Reminder title", required = true), PluginToolInput("trigger_at_epoch_ms", "Future trigger time in epoch milliseconds", required = true))),
+        PluginTool("list_reminders", "List active local reminders"),
+        PluginTool("edit_reminder", "Edit a reminder", listOf(PluginToolInput("number", "Displayed reminder number", required = true), PluginToolInput("title", "New title"), PluginToolInput("trigger_at_epoch_ms", "New future trigger time", required = true))),
+        PluginTool("delete_reminder", "Delete a reminder", listOf(PluginToolInput("number", "Displayed reminder number", required = true)), PluginRiskLevel.HIGH)
+    )
+
+    override suspend fun execute(
+        toolName: String,
+        arguments: Map<String, String>,
+        context: PluginExecutionContext
+    ): PluginResult {
+        return try {
+            val result = when (toolName) {
+                "create_reminder" -> {
+                    val at = arguments["trigger_at_epoch_ms"]?.toLongOrNull()
+                        ?: return PluginResult.Failure("INVALID_TIME", "Reminder ka valid future time dein.")
+                    reminders.add(arguments["title"].orEmpty(), at)
+                    "Reminder save ho gaya."
+                }
+                "list_reminders" -> reminders.all().takeIf { it.isNotEmpty() }
+                    ?.mapIndexed { index, item -> "${index + 1}. ${item.title} — ${item.triggerAt}" }
+                    ?.joinToString("\n") ?: "Koi active reminder nahi hai."
+                "edit_reminder" -> {
+                    val item = reminders.all().getOrNull((arguments["number"]?.toIntOrNull() ?: 0) - 1)
+                        ?: return PluginResult.Failure("NOT_FOUND", "Is number ka reminder nahi mila.")
+                    val at = arguments["trigger_at_epoch_ms"]?.toLongOrNull()
+                        ?: return PluginResult.Failure("INVALID_TIME", "Reminder ka valid future time dein.")
+                    if (reminders.update(item.id, arguments["title"].orEmpty(), at) == null) {
+                        return PluginResult.Failure("UPDATE_FAILED", "Reminder update nahi ho saka.")
+                    }
+                    "Reminder update ho gaya."
+                }
+                "delete_reminder" -> {
+                    val item = reminders.all().getOrNull((arguments["number"]?.toIntOrNull() ?: 0) - 1)
+                        ?: return PluginResult.Failure("NOT_FOUND", "Is number ka reminder nahi mila.")
+                    if (!reminders.delete(item.id)) return PluginResult.Failure("DELETE_FAILED", "Reminder delete nahi ho saka.")
+                    "Reminder delete kar diya: ${item.title}."
+                }
+                else -> return PluginResult.Failure("UNKNOWN_TOOL", "Reminder tool nahi mila: $toolName")
+            }
+            PluginResult.Success(result)
+        } catch (error: IllegalArgumentException) {
+            PluginResult.Failure("INVALID_REMINDER", error.message ?: "Reminder details invalid hain.")
+        } catch (error: Exception) {
+            PluginResult.Failure("REMINDER_FAILED", error.message ?: "Reminder schedule nahi ho saka.")
+        }
     }
 }
