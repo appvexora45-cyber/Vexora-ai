@@ -12,7 +12,7 @@
 
 ## Security boundaries
 
-- Pairing is account-scoped; it is not anonymous device enrollment. Both devices must sign into the same authenticated Supabase user.
+- Pairing is account-scoped; it is not anonymous device enrollment. Both devices must sign into the same authenticated Supabase user. The client device ID is not hardware-backed, so this association is not a device-bound security credential.
 - The remote-action table is a request queue, not an execution channel. A row's status is never treated as biometric approval. The receiving native device must call RemoteActionCoordinator with its real Step 7 security plugin adapter and a persistent atomic replay guard.
 - Do not add a browser path that executes Android device commands. The browser may create requests only.
 - Drop stores text or HTTPS URLs, not raw media bytes. Use private Supabase Storage objects and short-lived signed URLs before sending private media.
@@ -20,12 +20,12 @@
 
 ## Remaining integration / validation
 
-- Wire the Android repository, persistent replay guard, foreground approval UI and Step 7 biometric/PIN adapter into the native app before enabling remote-action execution.
-- Add Android native Drop send/receive UI and durable local offline queue replay.
+- Wire the Android repository, persistent replay guard and Step 7 biometric/PIN adapter into MainActivity with a foreground approval UI and lifecycle trigger; the repository and adapter are implemented but not yet exposed through app screens.
+- Add Android native Drop send/receive UI and schedule durable local offline queue replay; the encrypted repository queue is implemented but no screen/worker currently invokes it.
 - Add iOS native integration if a native iOS app is shipped; the current iPhone path is the Step 13 PWA.
 - Synchronize active chat/session continuation and mood/persona state, not only the existing Step 13 memory records.
 - Add private Storage upload/download for image, voice and video media.
-- Apply the migration to Supabase production after reviewing it; CI does not apply production database changes automatically.
+- Migration has been applied to the connected VEXORA-ai Supabase project; verify the target environment before production release. CI does not apply database migrations automatically.
 - Test two real devices, including browser refresh, offline/online replay, expired/reused pairing codes, revoked sessions, and biometric/PIN denial.
 
 ## Manual browser test
