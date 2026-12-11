@@ -182,7 +182,7 @@ test("Supabase push uses the same account snapshot for ownership and authorizati
     }
   });
   await assert.rejects(
-    () => adapter.pushChanges([{ id: "private-a", ownerId: "user-a", updatedAt: 1 }]),
+    () => adapter.pushChanges([{ id: "private-a", kind: "note", ownerId: "user-a", updatedAt: 1 }]),
     /account changed/
   );
   assert.equal(requestBody[0].user_id, "user-a");
