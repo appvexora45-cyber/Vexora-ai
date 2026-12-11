@@ -2,17 +2,28 @@ import { detectPlatform, capabilityGuidance } from "./core/platform.js";
 import { MoodPersonaEngine } from "./core/persona.js";
 import { parseCommand, dispatchCommand } from "./core/commands.js";
 import { BrowserMemoryStore, syncStore } from "./core/storage.js";
-import { AssistantApiClient, MediaGenerationClient, HttpMemorySyncAdapter } from "./core/providers.js";
+import { AssistantApiClient, MediaGenerationClient } from "./core/providers.js";
+import { SupabaseAuthClient } from "./core/auth.js";
+import { SupabaseMemorySyncAdapter } from "./core/supabase-memory.js";
 import { openCamera, shareScreen, stopMedia } from "./core/media.js";
 
 const $ = id => document.getElementById(id);
 const persona = new MoodPersonaEngine();
 const memory = new BrowserMemoryStore();
 const config = window.VEXORA_CONFIG ?? {};
-const tokenProvider = typeof config.getSessionToken === "function" ? config.getSessionToken : undefined;
-const assistantClient = config.assistantEndpoint ? new AssistantApiClient({ endpoint: config.assistantEndpoint, tokenProvider }) : null;
-const mediaClient = config.mediaGenerationEndpoint ? new MediaGenerationClient({ endpoint: config.mediaGenerationEndpoint, tokenProvider }) : null;
-const syncAdapter = config.memorySyncEndpoint ? new HttpMemorySyncAdapter({ endpoint: config.memorySyncEndpoint, tokenProvider }) : null;
+const authClient = config.supabaseUrl && config.supabasePublishableKey
+  ? new SupabaseAuthClient({ url: config.supabaseUrl, publishableKey: config.supabasePublishableKey })
+  : null;
+const tokenProvider = authClient ? () => authClient.getAccessToken() : undefined;
+const assistantClient = authClient && config.assistantEndpoint
+  ? new AssistantApiClient({ endpoint: config.assistantEndpoint, tokenProvider, publishableKey: config.supabasePublishableKey })
+  : null;
+const mediaClient = authClient && config.mediaGenerationEndpoint
+  ? new MediaGenerationClient({ endpoint: config.mediaGenerationEndpoint, tokenProvider, publishableKey: config.supabasePublishableKey })
+  : null;
+const syncAdapter = authClient
+  ? new SupabaseMemorySyncAdapter({ url: config.supabaseUrl, publishableKey: config.supabasePublishableKey, auth: authClient })
+  : null;
 const capabilities = detectPlatform();
 let activeStream = null;
 let installPrompt = null;
@@ -63,7 +74,20 @@ function renderCapabilities() {
 }
 async function handleMessage(raw) {
   const command = parseCommand(raw);
-  const reply = dispatchCommand(command, persona);
+  let reply = "";
+  if (command.type === "chat" && assistantClient && authClient) {
+    const session = await authClient.getSession();
+    if (session) {
+      try {
+        const history = await memory.messages(30);
+        const result = await assistantClient.sendMessage({ message: raw, history, mood: persona.mood });
+        reply = result.reply;
+      } catch (error) {
+        toast("Cloud AI unavailable: " + error.message);
+      }
+    }
+  }
+  if (!reply) reply = dispatchCommand(command, persona);
   if (!reply) return;
   await addMessage("assistant", reply);
   await memory.savePreference("mood", persona.mood);
@@ -89,8 +113,8 @@ $("memory-toggle").addEventListener("click", async () => {
 });
 $("close-memory").addEventListener("click", () => { $("memory-panel").hidden = true; });
 $("sync-memory").addEventListener("click", async () => {
-  if (!syncAdapter) return toast("Cloud sync is not configured. Local memory remains available.");
-  try { await syncStore(memory, syncAdapter); await renderNotes(); toast("Memory sync completed."); }
+  if (!syncAdapter || !(await authClient?.getSession())) return toast("Sign in to sync your VEXORA memory.");
+  try { await syncStore(memory, syncAdapter); await renderNotes(); toast("Memory synced securely with Supabase."); }
   catch (error) { toast(`Memory sync failed: ${error.message}`); }
 });
 $("media-form").addEventListener("submit", async event => {
@@ -99,7 +123,17 @@ $("media-form").addEventListener("submit", async event => {
   const button = $("generate-media");
   button.disabled = true; button.textContent = "Generating…";
   try {
-    const media = await mediaClient.generate({ kind: $("media-kind").value, prompt: $("media-prompt").value });
+    const kind = $("media-kind").value;
+    const prompt = $("media-prompt").value.trim();
+    if (kind === "audio") {
+      if (!capabilities.speechOutput) throw new Error("Voice output is not supported in this browser.");
+      const utterance = new SpeechSynthesisUtterance(prompt);
+      speechSynthesis.cancel(); speechSynthesis.speak(utterance);
+      toast("Speaking your text using this device's voice.");
+      return;
+    }
+    if (!(await authClient?.getSession())) throw new Error("Sign in to generate AI media.");
+    const media = await mediaClient.generate({ kind, prompt });
     const host = $("generated-media"); host.replaceChildren();
     const preview = document.createElement(media.kind === "image" ? "img" : media.kind === "video" ? "video" : "audio");
     preview.src = media.url; preview.controls = media.kind !== "image"; preview.alt = media.kind === "image" ? "Generated VEXORA media" : "";
@@ -178,6 +212,43 @@ $("install-button").addEventListener("click", async () => {
   installPrompt = null;
   $("install-button").hidden = true;
 });
+async function refreshAuthUI() {
+  const session = await authClient?.getSession();
+  const signedIn = Boolean(session?.access_token);
+  $("auth-summary").textContent = signedIn ? (session.user?.email || "Account") : "Sign in";
+  $("auth-email").hidden = signedIn;
+  $("auth-password").hidden = signedIn;
+  $("sign-in").hidden = signedIn;
+  $("sign-up").hidden = signedIn;
+  $("sign-out").hidden = !signedIn;
+  $("auth-help").textContent = signedIn
+    ? "Cloud AI and private cross-device memory are enabled."
+    : "Sign in to enable cloud AI and cross-device memory.";
+  $("connection-status").textContent = signedIn
+    ? (navigator.onLine ? "Supabase connected · online" : "Offline · local memory available")
+    : (navigator.onLine ? "Online · local mode" : "Offline · local mode");
+}
+$("sign-in").addEventListener("click", async () => {
+  if (!authClient) return toast("Supabase configuration is missing.");
+  const email = $("auth-email").value.trim(), password = $("auth-password").value;
+  try { await authClient.signIn(email, password); $("auth-menu").open = false; await refreshAuthUI(); toast("VEXORA account signed in."); }
+  catch (error) { toast("Sign in failed: " + error.message); }
+});
+$("sign-up").addEventListener("click", async () => {
+  if (!authClient) return toast("Supabase configuration is missing.");
+  const email = $("auth-email").value.trim(), password = $("auth-password").value;
+  if (password.length < 8) return toast("Use a password with at least 8 characters.");
+  try {
+    const result = await authClient.signUp(email, password);
+    if (result.access_token) { $("auth-menu").open = false; toast("VEXORA account created."); }
+    else toast("Account created. Check your email to confirm, then sign in.");
+    await refreshAuthUI();
+  } catch (error) { toast("Sign up failed: " + error.message); }
+});
+$("sign-out").addEventListener("click", async () => {
+  try { await authClient?.signOut(); await refreshAuthUI(); toast("Signed out. Local memory remains on this device."); }
+  catch (error) { toast("Sign out failed: " + error.message); }
+});
 window.addEventListener("online", renderCapabilities);
 window.addEventListener("offline", renderCapabilities);
 window.addEventListener("keydown", event => {
@@ -188,6 +259,7 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
   navigator.serviceWorker.register("./sw.js").catch(error => console.warn("PWA offline shell unavailable:", error));
 }
 async function bootstrap() {
+  await refreshAuthUI();
   const preferences = await memory.preferences();
   if (preferences.mood) persona.setMood(preferences.mood);
   const history = await memory.messages();
