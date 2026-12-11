@@ -18,7 +18,7 @@ Audit baseline: Step 14 commit `9f656613f2a0c5d9a5cba11bb69ec06c1b669990` plus S
 | 12. Screen operator | Accessibility service, node matcher and workflow engine | Source and tests present | OEM accessibility tree differences, cancellation latency and user-consent behavior |
 | 13. Universal JARVIS PWA | `web/`, manifest, service worker, HUD app and platform capability checks | Web lint, syntax and Node tests pass on CI | Safari/iOS permission gaps, desktop browser and PWA install checks; no native iOS app |
 | 14. Device continuity | Pairing, session snapshots, remote actions, encrypted offline Drop queue | Source and security tests present | Real two-device replay, revocation, biometric denial and offline merge tests |
-| 15. Release hardening | Private Storage migration, Android and Web binary upload/download, encrypted offline queues, short-lived signed URL helpers, active-device RLS, CI artifact and release-signing workflow, security script/runbook | Web CI passes; Android CI must pass through APK artifact upload | Live Supabase migration/secret checks, leaked-password dashboard check, device-bound attestation/session binding, physical device and signed release validation |
+| 15. Release hardening | Private Storage migrations, bounded session-snapshot retention, Android and Web binary upload/download, account-scoped encrypted offline queues, short-lived signed URL helpers, active-device RLS, CI artifact and release-signing workflow, security script/runbook | Web CI passes; Android CI must pass through APK artifact upload | Live Supabase migration/secret checks, leaked-password dashboard check, device-bound attestation/session binding, physical device and signed release validation |
 
 ## Important platform boundaries
 
