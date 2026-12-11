@@ -573,10 +573,16 @@ class MainActivity : FragmentActivity() {
         syncMemories()
     }
 
+    private suspend fun sessionForMemoryOperation(): AuthSession? = withContext(Dispatchers.IO) {
+        val offline = (application as VexoraApplication).connectivityMonitor.mode.value ==
+            com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK
+        if (offline) auth.currentSession() else auth.validSession()
+    }
+
     private fun loadMemory(query: String = memoryQuery) {
         lifecycleScope.launch {
             try {
-                val active = auth.currentSession() ?: return@launch
+                val active = sessionForMemoryOperation() ?: return@launch
                 val result = withContext(Dispatchers.IO) {
                     if (query.isBlank()) memoryPlugin.list(active) else memoryPlugin.search(active, query)
                 }
@@ -664,7 +670,7 @@ class MainActivity : FragmentActivity() {
         chatBusy = true
         lifecycleScope.launch {
             try {
-                val active = auth.currentSession() ?: throw IllegalStateException("Pehle login karein.")
+                val active = withContext(Dispatchers.IO) { auth.validSession() }
                 val saved = withContext(Dispatchers.IO) { memoryPlugin.remember(active, content, "explicit") }
                 val reply = if (saved) "Theek hai, maine yeh baat date aur time ke saath memory mein save kar li hai."
                     else "Yeh baat save nahi ki. Password, PIN, OTP aur bank details memory mein save nahi hotin."
@@ -816,7 +822,7 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             try {
                 val chatId = withContext(Dispatchers.IO) {
-                    val activeSession = auth.currentSession() ?: auth.validSession()
+                    val activeSession = auth.validSession()
                     memoryPlugin.captureConversation(activeSession, text)
                     val chat = existingChatId?.let { id -> knownChats.firstOrNull { it.id == id } }
                         ?: chatRepository.createChat(activeSession, text.take(48))
@@ -908,7 +914,7 @@ class MainActivity : FragmentActivity() {
                     return@launch
                 }
                 val chatId = withContext(Dispatchers.IO) {
-                    val active = auth.currentSession() ?: auth.validSession()
+                    val active = auth.validSession()
                     val chat = existingChatId?.let { id -> knownChats.firstOrNull { it.id == id } }
                         ?: chatRepository.createChat(active, text.take(48))
                     chatRepository.addMessage(active, chat.id, "user", text)
