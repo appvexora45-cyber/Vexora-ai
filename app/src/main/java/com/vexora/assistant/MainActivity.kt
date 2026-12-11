@@ -725,6 +725,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handleVoiceCommand(command: String) {
+        wakeWordCommandInProgress = true
         if (commandRouter.isCancelScreenAutomationCommand(command)) {
             chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi screen automation active nahi hai."
             finishWakeWordCommand()
@@ -732,7 +733,6 @@ class MainActivity : FragmentActivity() {
         }
         // Until speaker verification is installed, never treat speech-to-text as identity.
         // Require the phone owner to approve voice-originated commands with biometrics/PIN.
-        wakeWordCommandInProgress = true
         authenticateSensitiveAction(
             action = {
                 secureCommandApproved = true
