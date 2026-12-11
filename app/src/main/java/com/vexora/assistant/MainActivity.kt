@@ -75,8 +75,8 @@ class MainActivity : FragmentActivity() {
         if (functionReply != null) {
             pendingFunctionReply = null
             if (granted) executeFunctionReply(functionReply)
-            else if (functionReply.contains("send_sms")) {
-                chatError = "SEND_SMS permission deny hui; SMS composer fallback khol raha hoon."
+            else if (functionReply.contains("send_sms") || functionReply.contains("place_call") || functionReply.contains("call_contact")) {
+                chatError = "Permission nahi mili; safe Dialer ya SMS composer fallback use kar raha hoon."
                 executeFunctionReply(functionReply, skipPermissionCheck = true)
             } else {
                 chatError = "Device action ke liye permission allow nahi hui."
@@ -88,7 +88,10 @@ class MainActivity : FragmentActivity() {
         val command = pendingDeviceCommand
         pendingDeviceCommand = null
         if (granted && command != null) sendMessage(command)
-        else if (!granted) {
+        else if (!granted && command != null && isPhoneOrSmsCommand(command)) {
+            chatError = "Permission nahi mili; safe Dialer ya SMS composer fallback use kar raha hoon."
+            sendMessage(command, skipPermissionCheck = true)
+        } else if (!granted) {
             chatError = "Is command ke liye permission zaroori hai. Settings se permission allow karein."
             finishWakeWordCommand()
         }
@@ -779,7 +782,15 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun sendMessage(text: String) {
+    private fun isPhoneOrSmsCommand(text: String): Boolean =
+        com.vexora.assistant.plugins.CommandIntentParser.parseSequence(text)?.any {
+            it is com.vexora.assistant.plugins.ParsedDeviceCommand.Dial ||
+                it is com.vexora.assistant.plugins.ParsedDeviceCommand.CallContact ||
+                it is com.vexora.assistant.plugins.ParsedDeviceCommand.SendSms ||
+                it is com.vexora.assistant.plugins.ParsedDeviceCommand.ComposeSms
+        } == true
+
+    private fun sendMessage(text: String, skipPermissionCheck: Boolean = false) {
         if (text.isBlank()) return
         if (text.trim().lowercase(java.util.Locale.ROOT) in setOf("repeat last workflow", "run last workflow", "repeat last task")) {
             val routine = commandMemoryBrain.latestWorkflow()
@@ -795,7 +806,7 @@ class MainActivity : FragmentActivity() {
         commandMemoryBrain.recordCommand(text)
         if (listOf("i prefer", "i like", "mujhe pasand", "meri preference", "مجھے پسند").any { text.contains(it, true) }) commandMemoryBrain.recordPreference(text)
         if (!secureCommandApproved && isSensitiveCommand(text)) {
-            authenticateSensitiveAction { secureCommandApproved = true; sendMessage(text); secureCommandApproved = false }
+            authenticateSensitiveAction { secureCommandApproved = true; sendMessage(text, skipPermissionCheck); secureCommandApproved = false }
             return
         }
         if (commandRouter.isVisionCommand(text)) {
@@ -803,7 +814,7 @@ class MainActivity : FragmentActivity() {
             return
         }
         if (handleExplicitRemember(text)) return
-        val requiredPermission = commandRouter.requiredPermission(text)
+        val requiredPermission = if (skipPermissionCheck) null else commandRouter.requiredPermission(text)
         if (requiredPermission != null && checkSelfPermission(requiredPermission) != PackageManager.PERMISSION_GRANTED) {
             pendingDeviceCommand = text
             devicePermissionLauncher.launch(requiredPermission)
