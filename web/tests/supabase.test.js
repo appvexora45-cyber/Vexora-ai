@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { SupabaseAuthClient } from "../src/core/auth.js";
+import { SupabaseMemorySyncAdapter } from "../src/core/supabase-memory.js";
+
+function memoryStorage() {
+  const values = new Map();
+  return {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key)
+  };
+}
+
+test("Supabase auth signs in with publishable key and persists a refreshable session", async () => {
+  const storage = memoryStorage();
+  let call;
+  const auth = new SupabaseAuthClient({
+    url: "https://project.supabase.co",
+    publishableKey: "sb_publishable_public",
+    storage,
+    fetchImpl: async (url, options) => {
+      call = { url, options };
+      return { ok: true, json: async () => ({
+        access_token: "access",
+        refresh_token: "refresh",
+        expires_in: 3600,
+        user: { id: "user-1", email: "vexora@example.com" }
+      }) };
+    }
+  });
+  const session = await auth.signIn("vexora@example.com", "correct horse battery");
+  assert.equal(session.access_token, "access");
+  assert.match(call.url, /grant_type=password/);
+  assert.equal(call.options.headers.apikey, "sb_publishable_public");
+  assert.equal(await auth.getAccessToken(), "access");
+});
+
+test("Supabase memory adapter scopes writes to the authenticated user and pulls records", async () => {
+  const calls = [];
+  const auth = { getSession: async () => ({ access_token: "jwt", user: { id: "user-1" } }) };
+  const adapter = new SupabaseMemorySyncAdapter({
+    url: "https://project.supabase.co",
+    publishableKey: "sb_publishable_public",
+    auth,
+    fetchImpl: async (url, options = {}) => {
+      calls.push({ url, options });
+      if (!options.method || options.method === "GET") {
+        return { ok: true, json: async () => [{ record: { id: "note-1", kind: "note", content: "Hello", updatedAt: 10 } }] };
+      }
+      return { ok: true, json: async () => [] };
+    }
+  });
+  const records = await adapter.pullChanges(0);
+  assert.equal(records[0].synced, true);
+  await adapter.pushChanges([{ id: "note-1", kind: "note", content: "Hello", updatedAt: 10 }]);
+  const upload = JSON.parse(calls[1].options.body);
+  assert.equal(upload[0].user_id, "user-1");
+  assert.equal(upload[0].id, "note-1");
+  assert.equal(calls[1].options.headers.Authorization, "Bearer jwt");
+  assert.match(calls[1].url, /on_conflict=user_id%2Cid|on_conflict=user_id,id/);
+});
