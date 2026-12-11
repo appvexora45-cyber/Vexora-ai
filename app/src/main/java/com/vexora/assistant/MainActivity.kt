@@ -427,6 +427,28 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun syncContinuitySession(chatId: String, chatMessages: List<StoredMessage>) {
+        val snapshot = JSONArray()
+        chatMessages.takeLast(50).forEach { message ->
+            if (message.role !in setOf("user", "assistant")) return@forEach
+            if (message.content.length > 2000 ||
+                runCatching { com.vexora.assistant.core.continuity.ContinuityPayloadPolicy.payload("command", message.content) }.isFailure
+            ) return@forEach
+            snapshot.put(JSONObject()
+                .put("id", message.id)
+                .put("role", message.role)
+                .put("content", message.content)
+                .put("created_at", message.createdAt))
+        }
+        lifecycleScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    continuityRepository.syncSessionState(auth.validSession(), chatId, snapshot)
+                }
+            }.onFailure { continuityStatus = "Session sync pending: " + (it.message ?: "network unavailable") }
+        }
+    }
+
     private fun createContinuityPairingCode() {
         if (continuityBusy) return
         continuityBusy = true
@@ -712,6 +734,7 @@ class MainActivity : FragmentActivity() {
                     chatRepository.listMessages(auth.validSession(), chatId)
                 }
                 messages.clear(); messages.addAll(refreshed)
+                syncContinuitySession(chatId, refreshed)
                 dualTts.speak(result.reply)
                 loadChats()
             } catch (e: Exception) {
@@ -1018,6 +1041,7 @@ class MainActivity : FragmentActivity() {
                 }
                 messages.clear()
                 messages.addAll(refreshed)
+                syncContinuitySession(chatId, refreshed)
                 refreshed.lastOrNull { it.role == "assistant" }?.content?.let(dualTts::speak)
                 chatError = null
                 loadChats()
@@ -1072,6 +1096,7 @@ class MainActivity : FragmentActivity() {
                 }
                 messages.clear()
                 messages.addAll(refreshed)
+                syncContinuitySession(chatId, refreshed)
                 dualTts.speak(reply)
                 loadChats()
             } catch (error: Exception) {
