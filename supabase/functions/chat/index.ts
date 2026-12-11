@@ -161,11 +161,11 @@ const handleRequest = async (req: Request): Promise<Response> => {
     return json({ reply });
   } catch (error) {
     const timedOut = error instanceof DOMException && error.name === "TimeoutError";
-    console.error("chat.gemini_request_failed", detail(error));
+    console.error("chat.gemini_request_failed", errorDetail(error));
     return failure(timedOut ? "AI_PROVIDER_TIMEOUT" : "AI_PROVIDER_NETWORK_ERROR", timedOut ? "Gemini response timed out. Please retry." : "Gemini connection failed temporarily. Please retry.", timedOut ? 504 : 503, true);
   }
   } catch (error) {
-    console.error("chat.unhandled_exception", { requestId, ...detail(error) });
+    console.error("chat.unhandled_exception", { requestId, ...errorDetail(error) });
     return json({ error: "VEXORA chat hit an internal error. Please retry shortly.", code: "INTERNAL_CHAT_ERROR", retryable: true, request_id: requestId }, 500);
   }
 });
