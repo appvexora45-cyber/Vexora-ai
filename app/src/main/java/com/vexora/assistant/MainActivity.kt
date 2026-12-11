@@ -352,6 +352,7 @@ class MainActivity : FragmentActivity() {
                 session = signedIn
                 screen = if (pendingWidgetVoice) { pendingWidgetVoice = false; AppScreen.VOICE } else AppScreen.CHAT
                 loadChats()
+                restoreContinuitySession()
                 dispatchPendingWakeCommand()
             } catch (e: Exception) {
                 authError = e.message ?: "Login nahi ho saka. Dobara koshish karein."
