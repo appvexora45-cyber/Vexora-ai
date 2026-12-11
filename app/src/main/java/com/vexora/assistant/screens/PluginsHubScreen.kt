@@ -78,7 +78,7 @@ fun PluginsHubScreen(
         }
     }
 
-    ScreenFrame {
+    ScreenFrame(scrollable = false) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             ScreenHeader("Plugins Hub", "Registered VEXORA plugins", onBack)
             Text(

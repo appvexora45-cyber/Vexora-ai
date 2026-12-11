@@ -2,7 +2,7 @@ name: VEXORA Cross-Platform Web checks
 
 on:
   push:
-    branches: [main, step-12-screen-operator, step-13-universal-client, step-14-device-continuity]
+    branches: [main, step-12-screen-operator, step-13-universal-client, step-14-device-continuity, step-15-release-hardening]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -15,6 +15,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+
+  backend-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Supabase Edge Functions
+        run: deno check supabase/functions/chat/index.ts supabase/functions/media/index.ts
   web-checks:
     runs-on: ubuntu-latest
     steps:
@@ -22,6 +33,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Lint web client
+        run: npm --prefix web run lint
       - name: Check JavaScript syntax
         run: npm --prefix web run check
       - name: Run web core tests

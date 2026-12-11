@@ -3,6 +3,10 @@ package com.vexora.assistant.media
 import android.Manifest
 import android.app.Activity
 import android.graphics.ImageFormat
+import android.graphics.Color
+import android.graphics.Typeface
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -22,6 +26,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ScrollView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -56,10 +61,17 @@ class LiveMediaActivity : FragmentActivity() {
     private var frontCamera = false
     private var cameraProvider: ProcessCameraProvider? = null
     private var liveVoiceJob: Job? = null
+    private var liveVoiceButton: Button? = null
 
     private val cameraPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) bindCamera() else status.text = "Camera permission denied."
+        }
+
+    private val microphonePermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) startLiveVoiceSession()
+            else status.text = "Microphone permission denied. Live Voice start nahi hui."
         }
 
     private val projectionConsent =
@@ -80,103 +92,146 @@ class LiveMediaActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val root = LinearLayout(this)
-        root.orientation = LinearLayout.VERTICAL
-        root.setPadding(20, 20, 20, 20)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(Color.rgb(5, 11, 20))
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(22), dp(20), dp(24))
+        }
 
-        status = TextView(this)
-        status.text = "Live media — camera and screen sharing are user controlled."
-        root.addView(status)
+        val title = TextView(this).apply {
+            text = "VEXORA LIVE MEDIA"
+            setTextColor(Color.rgb(0, 229, 255))
+            textSize = 20f
+            letterSpacing = 0.08f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        root.addView(title, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
 
-        previewView = PreviewView(this)
-        previewView.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            0,
-            1f
-        )
-        root.addView(previewView)
+        val subtitle = TextView(this).apply {
+            text = "Camera, voice aur screen sharing — har action aapke control mein."
+            setTextColor(Color.rgb(155, 176, 197))
+            textSize = 12f
+        }
+        root.addView(subtitle, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6); bottomMargin = dp(16) })
 
-        val voiceButton = Button(this)
-        voiceButton.text = "Start Gemini Live AI Voice"
-        voiceButton.setOnClickListener {
+        status = TextView(this).apply {
+            text = "Live media ready. Camera aur screen sharing sirf aapki permission se start hoti hai."
+            setTextColor(Color.rgb(226, 239, 250))
+            textSize = 13f
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(16, 34, 56))
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.rgb(32, 54, 77))
+            }
+        }
+        root.addView(status, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(14) })
+
+        previewView = PreviewView(this).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            setBackgroundColor(Color.rgb(11, 22, 36))
+        }
+        root.addView(previewView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(250)
+        ).apply { bottomMargin = dp(16) })
+
+        fun actionButton(label: String, primary: Boolean = false, action: () -> Unit): Button =
+            Button(this).apply {
+                text = label
+                isAllCaps = false
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (primary) Color.rgb(5, 11, 20) else Color.rgb(242, 248, 255))
+                backgroundTintList = ColorStateList.valueOf(
+                    if (primary) Color.rgb(0, 229, 255) else Color.rgb(16, 34, 56)
+                )
+                minHeight = dp(50)
+                setOnClickListener { action() }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+            }
+
+        val voiceButton = actionButton("Start Gemini Live AI Voice", primary = true) {
             if (liveVoiceJob?.isActive == true) {
                 liveVoiceJob?.cancel()
                 liveVoiceJob = null
                 GeminiLiveFrameBridge.detach()
                 status.text = "Gemini Live stopped."
-                voiceButton.text = "Start Gemini Live AI Voice"
+                liveVoiceButton?.text = "Start Gemini Live AI Voice"
+            } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
             } else {
-                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7301)
-                } else {
-                    voiceButton.text = "Stop Gemini Live AI Voice"
-                    status.text = "Connecting secure Gemini Live session..."
-                    liveVoiceJob = lifecycleScope.launch {
-                        runCatching {
-                            GeminiLiveVoiceSession(applicationContext, SupabaseClient(applicationContext),
-                                onStatus = { message -> runOnUiThread { status.text = message } },
-                                onTranscript = { message -> runOnUiThread { status.text = message } }).run()
-                        }.onFailure { error ->
-                            runOnUiThread {
-                                status.text = "Gemini Live stopped: ${error.message ?: "Unknown error"}"
-                                voiceButton.text = "Start Gemini Live AI Voice"
-                            }
-                        }
-                    }
-                }
+                startLiveVoiceSession()
             }
         }
+        liveVoiceButton = voiceButton
         root.addView(voiceButton)
 
-        val cameraButton = Button(this)
-        cameraButton.text = "Start / switch camera"
-        cameraButton.setOnClickListener {
+        root.addView(actionButton("Start / switch camera") {
             frontCamera = !frontCamera
             if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                 bindCamera()
             } else {
                 cameraPermission.launch(Manifest.permission.CAMERA)
             }
-        }
-        root.addView(cameraButton)
-
-        val captureButton = Button(this)
-        captureButton.text = "Capture frame and send to Gemini Live"
-        captureButton.setOnClickListener { captureFrame() }
-        root.addView(captureButton)
-
-        val shareButton = Button(this)
-        shareButton.text = "Start screen sharing"
-        shareButton.setOnClickListener { requestScreenShare() }
-        root.addView(shareButton)
-
-        val stopShareButton = Button(this)
-        stopShareButton.text = "Stop screen sharing"
-        stopShareButton.setOnClickListener {
+        })
+        root.addView(actionButton("Capture frame and send to Gemini Live") { captureFrame() })
+        root.addView(actionButton("Start screen sharing") { requestScreenShare() })
+        root.addView(actionButton("Stop screen sharing") {
             startService(Intent(this, ScreenShareService::class.java).setAction(ScreenShareService.ACTION_STOP))
             status.text = "Screen sharing stopped."
-        }
-        root.addView(stopShareButton)
+        })
 
-        val pauseVisionButton = Button(this)
-        pauseVisionButton.text = if (VisionFrameStore.isPaused()) "Resume Vision Analysis" else "Pause Vision Analysis"
-        pauseVisionButton.setOnClickListener {
+        var pauseVisionButton: Button? = null
+        pauseVisionButton = actionButton(
+            if (VisionFrameStore.isPaused()) "Resume Vision Analysis" else "Pause Vision Analysis"
+        ) {
             val paused = !VisionFrameStore.isPaused()
             VisionFrameStore.setPaused(paused)
-            pauseVisionButton.text = if (paused) "Resume Vision Analysis" else "Pause Vision Analysis"
+            pauseVisionButton?.text = if (paused) "Resume Vision Analysis" else "Pause Vision Analysis"
             status.text = if (paused) "Vision paused. New frames are masked and cleared." else "Vision resumed. Capture a new frame or continue screen sharing."
         }
-        root.addView(pauseVisionButton)
+        pauseVisionButton?.let { root.addView(it) }
+        root.addView(actionButton("Close live media") { finish() })
 
-        val closeButton = Button(this)
-        closeButton.text = "Close"
-        closeButton.setOnClickListener { finish() }
-        root.addView(closeButton)
-
-        setContentView(root)
+        scroll.addView(root)
+        setContentView(scroll)
 
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             bindCamera()
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun startLiveVoiceSession() {
+        if (liveVoiceJob?.isActive == true) return
+        liveVoiceButton?.text = "Stop Gemini Live AI Voice"
+        status.text = "Connecting secure Gemini Live session..."
+        liveVoiceJob = lifecycleScope.launch {
+            runCatching {
+                GeminiLiveVoiceSession(
+                    applicationContext,
+                    SupabaseClient(applicationContext),
+                    onStatus = { message -> runOnUiThread { status.text = message } },
+                    onTranscript = { message -> runOnUiThread { status.text = message } }
+                ).run()
+            }.onFailure { error ->
+                runOnUiThread {
+                    status.text = "Gemini Live stopped: ${error.message ?: "Unknown error"}"
+                    liveVoiceButton?.text = "Start Gemini Live AI Voice"
+                }
+            }
         }
     }
 
@@ -327,6 +382,7 @@ class LiveMediaActivity : FragmentActivity() {
     override fun onDestroy() {
         liveVoiceJob?.cancel()
         liveVoiceJob = null
+        liveVoiceButton = null
         GeminiLiveFrameBridge.detach()
         cameraProvider?.unbindAll()
         cameraProvider = null

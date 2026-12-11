@@ -85,4 +85,5 @@ begin
 end;
 $$;
 
-revoke all on function public.sync_continuity_session_state(text, text, text, jsonb, jsonb) from public, anon;\ngrant execute on function public.sync_continuity_session_state(text, text, text, jsonb, jsonb) to authenticated;
+revoke all on function public.sync_continuity_session_state(text, text, text, jsonb, jsonb) from public, anon;
+grant execute on function public.sync_continuity_session_state(text, text, text, jsonb, jsonb) to authenticated;

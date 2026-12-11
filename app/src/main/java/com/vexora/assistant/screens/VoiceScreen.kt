@@ -27,7 +27,7 @@ import com.vexora.assistant.core.theme.*
 import java.util.Locale
 
 @Composable
-fun VoiceScreen(onClose:()->Unit,onCommand:(String)->Unit,onPresenceState:(String)->Unit = {}) {
+fun VoiceScreen(onClose:()->Unit,onCommand:(String)->Unit,onPresenceState:(String)->Unit = {}, languageTag: String = Locale.getDefault().toLanguageTag()) {
     val context=LocalContext.current
     var listening by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Ready") }
@@ -59,7 +59,7 @@ fun VoiceScreen(onClose:()->Unit,onCommand:(String)->Unit,onPresenceState:(Strin
             }
             val request=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE,Locale.getDefault().toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE,languageTag)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,false)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3)
@@ -78,6 +78,7 @@ fun VoiceScreen(onClose:()->Unit,onCommand:(String)->Unit,onPresenceState:(Strin
         IconButton(onClick=onClose,modifier=Modifier.align(Alignment.TopEnd)){Icon(Icons.Default.Close,"Close voice",tint=VexoraColors.TextPrimary)}
         Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally) {
             Text("VEXORA VOICE",color=VexoraColors.Cyan,letterSpacing=2.sp)
+            Text("Language: $languageTag", color=VexoraColors.TextSecondary, fontSize=11.sp)
             Spacer(Modifier.height(44.dp));GlowOrb(size=180.dp)
             Spacer(Modifier.height(30.dp))
             Text(status,color=VexoraColors.TextPrimary,style=MaterialTheme.typography.headlineSmall)

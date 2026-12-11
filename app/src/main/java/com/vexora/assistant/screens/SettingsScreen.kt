@@ -23,16 +23,20 @@ import com.vexora.assistant.core.theme.*
 fun SettingsScreen(
     onBack: () -> Unit,
     onLogout: () -> Unit,
+    isDefaultAssistant: Boolean,
+    onSetDefaultAssistant: () -> Unit,
     wakeWordEnabled: Boolean,
     floatingOrbEnabled: Boolean,
     onWakeWordChange: (Boolean) -> Unit,
     onFloatingOrbChange: (Boolean) -> Unit,
     voiceOutputEnabled: Boolean,
     voiceOutputMuted: Boolean,
+    voiceLanguageTag: String,
+    onVoiceLanguageChange: (String) -> Unit,
     onVoiceOutputEnabledChange: (Boolean) -> Unit,
     onVoiceOutputMutedChange: (Boolean) -> Unit,
     onVoiceOutputStop: () -> Unit,
-    onContinuity: () -> Unit
+    onContinuity: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val security = remember { SecurityPlugin(context) }
@@ -40,6 +44,40 @@ fun SettingsScreen(
     var appLockEnabled by remember { mutableStateOf(security.isAppLockEnabled()) }
     ScreenFrame {
         ScreenHeader("Settings", "VEXORA background controls", onBack)
+
+        SectionCard(Modifier.padding(bottom = 10.dp)) {
+            Column {
+                Text("DEFAULT DIGITAL ASSISTANT", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Android system assistant shortcut ko VEXORA se link karein. Final selection Android ke system dialog mein aapke control mein rahegi.",
+                    color = VexoraColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (isDefaultAssistant) "VEXORA aapka default assistant hai." else "VEXORA abhi default assistant select nahi hai.",
+                    color = if (isDefaultAssistant) VexoraColors.Cyan else VexoraColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(4.dp))
+                VexoraPrimaryButton(
+                    text = if (isDefaultAssistant) "DEFAULT ASSISTANT ACTIVE" else "SET AS DEFAULT ASSISTANT",
+                    onClick = onSetDefaultAssistant,
+                    enabled = !isDefaultAssistant
+                )
+            }
+        }
+
+        SectionCard(Modifier.padding(bottom = 10.dp)) {
+            Column {
+                Text("DEVICES & CONTINUITY", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text("Apne trusted devices pair karein, active devices manage karein aur private media drops ko review karein.", color = VexoraColors.TextSecondary, fontSize = 11.sp)
+                Spacer(Modifier.height(8.dp))
+                VexoraPrimaryButton(text = "MANAGE CONNECTED DEVICES", onClick = onContinuity)
+            }
+        }
 
         SectionCard(Modifier.padding(bottom = 10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -100,6 +138,19 @@ fun SettingsScreen(
 
         SectionCard(Modifier.padding(bottom = 10.dp)) {
             Column {
+                Text("VOICE LANGUAGE", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text("Speech recognition ki language select karein. Roman Urdu ke liye English (Pakistan) choose karein.", color = VexoraColors.TextSecondary, fontSize = 11.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Urdu" to "ur-PK", "Roman Urdu" to "en-PK", "English" to "en-US").forEach { (label, tag) ->
+                        FilterChip(selected = voiceLanguageTag == tag, onClick = { onVoiceLanguageChange(tag) }, label = { Text(label) })
+                    }
+                }
+            }
+        }
+
+        SectionCard(Modifier.padding(bottom = 10.dp)) {
+            Column {
                 Text("BACKGROUND & BATTERY", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -128,16 +179,6 @@ fun SettingsScreen(
                 TextButton(onClick = {
                     runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                 }) { Text("OPEN ACCESSIBILITY SETTINGS", color = VexoraColors.Cyan) }
-            }
-        }
-
-        SectionCard(Modifier.padding(bottom = 10.dp)) {
-            Column {
-                Text("CROSS-DEVICE CONTINUITY", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(6.dp))
-                Text("Phone, iPhone aur laptop ke darmiyan pairing, notes, links, media references aur remote-action approvals.", color = VexoraColors.TextSecondary, fontSize = 11.sp)
-                Spacer(Modifier.height(8.dp))
-                Button(onClick = onContinuity, modifier = Modifier.fillMaxWidth()) { Text("OPEN DEVICE DROP & SYNC") }
             }
         }
 

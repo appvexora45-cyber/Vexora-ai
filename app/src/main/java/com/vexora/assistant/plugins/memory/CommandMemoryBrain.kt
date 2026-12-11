@@ -18,9 +18,28 @@ object VisionObservationMemoryPolicy {
 
 object MemorySafetyFilter {
     fun isSensitive(value: String): Boolean {
-        val s = value.lowercase()
-        val sensitiveAction = listOf("call ", "phone ", "dial ", "place call", "send sms", "send message", "send text", "sms to ", "message to ", "text to ", "screen read", "read screen", "screen tap", "tap screen", "screen type", "type screen").any { it in s }
-        return sensitiveAction || listOf("password", "passcode", "otp", "cvv", "api key", "secret key", "bank account", "pin:").any { it in s } || Regex("[0-9]{12,19}").containsMatchIn(s)
+        val urduDigits = mapOf('۰' to '0', '۱' to '1', '۲' to '2', '۳' to '3', '۴' to '4', '۵' to '5', '۶' to '6', '۷' to '7', '۸' to '8', '۹' to '9')
+        val s = value.map { urduDigits[it] ?: it }.joinToString("").lowercase(Locale.ROOT)
+        val patterns = listOf(
+            Regex("""\b(password|passcode|pass phrase|secret key|api key)\b"""),
+            Regex("""\b(pin|otp|one time password|cvv|cvc)\b"""),
+            Regex("""\b(bank details|bank ki details|bank ki maloomat|bank account|account details|account number|bank info|iban|routing number|credit card|debit card|financial details)\b"""),
+            Regex("""(پاس\s*ورڈ|پن(?:\s*کوڈ)?|بینک\s*(?:اکاؤنٹ|کی تفصیلات|کی معلومات)|اکاؤنٹ\s*نمبر|کارڈ\s*نمبر|او\s*ٹی\s*پی|خفیہ\s*نمبر)"""),
+            Regex("""\b(?:account|acct|bank|card|iban|routing)\D{0,12}\d{6,19}\b"""),
+            Regex("""\b\d{12,19}\b"""),
+            Regex("""\b\d{4,6}\s*(?:pin|otp)\b"""),
+            Regex("""(?:password|passcode|pin|otp)\s*[:=]\s*\S+"""),
+            Regex("""(?:mera|meri|mere)\s+(?:pin|password|passcode|otp)\s+(?:hai|is|:|=)?\s*\d{3,12}"""),
+            Regex("""(?:my|the)\s+(?:pin|password|passcode|otp)\s+(?:is|:|=)?\s*\d{3,12}"""),
+            Regex("""\b(?:pin|passcode|otp)\s+(?:is\s+)?\d{3,12}\b""")
+        )
+        val sensitiveAction = listOf(
+            "call ", "phone ", "dial ", "place call", "send sms", "send message", "send text",
+            "sms to ", "message to ", "text to ", "screen read", "read screen", "screen tap",
+            "tap screen", "screen type", "type screen", "read screen text", "find on screen",
+            "analyze screen", "screen analyze", "camera analyze", "ocr:"
+        ).any { it in s }
+        return sensitiveAction || patterns.any { it.containsMatchIn(s) }
     }
 }
 
@@ -83,7 +102,11 @@ class ShortTermMemory(context: Context, private val maxEntries: Int = 100) {
 
 class CommandMemoryBrain(context: Context, private val longTerm: MemoryPlugin? = null) {
     val shortTerm = ShortTermMemory(context)
-    fun recordCommand(text: String) = shortTerm.record(text, category = "command")
+    fun recordCommand(text: String) {
+        val clean = text.trim().lowercase(Locale.ROOT)
+        if (listOf("read screen", "read screen text", "screen read", "find on screen", "analyze screen", "screen analyze", "camera analyze", "what does this say").any { clean.startsWith(it) }) return
+        shortTerm.record(text, category = "command")
+    }
     fun recordPreference(text: String) = shortTerm.record(text, category = "preference")
     fun recordWorkflow(text: String): Boolean {
         val clean = text.trim().take(1200)
@@ -115,8 +138,8 @@ class CommandMemoryBrain(context: Context, private val longTerm: MemoryPlugin? =
         val selected = if (matches.isEmpty() && recallAll) shortTerm.recent(limit).filterNot { MemorySafetyFilter.isSensitive(it.text) } else matches
         return selected.map { "[${it.timestamp}; ${it.category}] ${it.text}" }
     }
-    fun recentContext(limit: Int = 8, excludeText: String? = null): List<String> = shortTerm.recent(limit)
-        .filterNot { it.text.equals(excludeText?.trim(), true) }
+    fun recentContext(query: String, limit: Int = 5): List<String> = shortTerm.search(query, limit)
+        .filterNot { MemorySafetyFilter.isSensitive(it.text) }
         .map { "[${it.timestamp}; ${it.category}] ${it.text}" }
     suspend fun rememberExplicitly(session: com.vexora.assistant.AuthSession, note: String): Boolean =
         longTerm?.remember(session, note, "explicit") ?: false

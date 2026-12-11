@@ -14,7 +14,8 @@ export function mergeRecords(local = [], remote = []) {
 }
 
 export class BrowserMemoryStore {
-  constructor(env = globalThis) { this.env = env; this.dbPromise = null; }
+  constructor(env = globalThis) { this.env = env; this.dbPromise = null; this.ownerId = null; }
+  setOwner(userId) { this.ownerId = userId ? String(userId) : null; }
   async open() {
     if (!this.env.indexedDB) return null;
     if (!this.dbPromise) this.dbPromise = new Promise((resolve, reject) => {
@@ -38,15 +39,15 @@ export class BrowserMemoryStore {
   }
   async list() {
     const db = await this.open();
-    if (!db) return this.readFallback();
-    return new Promise(resolve => {
+    const records = !db ? this.readFallback() : await new Promise(resolve => {
       const request = db.transaction(STORE, "readonly").objectStore(STORE).getAll();
       request.onsuccess = () => resolve(request.result ?? []);
       request.onerror = () => resolve(this.readFallback());
     });
+    return records.filter(item => (item.ownerId ?? null) === this.ownerId);
   }
   async put(record) {
-    const safe = { ...record, updatedAt: Number(record.updatedAt) || Date.now() };
+    const safe = { ...record, ownerId: this.ownerId, updatedAt: Number(record.updatedAt) || Date.now() };
     const db = await this.open();
     if (!db) {
       const all = mergeRecords(this.readFallback(), [safe]);
@@ -71,7 +72,7 @@ export class BrowserMemoryStore {
     const clean = String(content ?? "").trim();
     if (!clean || clean.length > 12000 || SENSITIVE_VALUE.test(clean) || !["user", "assistant"].includes(role)) return false;
     const id = this.env.crypto?.randomUUID?.() ?? `message-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    return this.put({ id, kind: "message", role, content: clean, updatedAt: Date.now(), deletedAt: null, synced: false });
+    return this.put({ id, kind: "message", role, content: clean, created_at: new Date().toISOString(), updatedAt: Date.now(), deletedAt: null, synced: false });
   }
   async messages(limit = 300) {
     return (await this.list()).filter(item => item.kind === "message" && !item.deletedAt)
@@ -81,7 +82,11 @@ export class BrowserMemoryStore {
     const clean = String(url ?? "").trim();
     if (!/^https:\/\//i.test(clean) || clean.length > 2048 || !["image", "voice", "video", "media"].includes(kind)) return false;
     const id = this.env.crypto?.randomUUID?.() ?? `media-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    return this.put({ id, kind: "media", mediaKind: kind, url: clean, updatedAt: Date.now(), deletedAt: null, synced: false });
+    return this.put({
+      id, kind: "media", mediaKind: kind, url: clean,
+      created_at: new Date().toISOString(), updatedAt: Date.now(),
+      deletedAt: null, synced: false
+    });
   }
   async mediaHistory(limit = 50) {
     return (await this.list()).filter(item => item.kind === "media" && !item.deletedAt)
@@ -91,7 +96,7 @@ export class BrowserMemoryStore {
     if (!["mood", "language", "voice"].includes(key)) return false;
     const clean = String(value ?? "").trim();
     if (!clean || clean.length > 100) return false;
-    return this.put({ id: `preference-${key}`, kind: "preference", key, value: clean, updatedAt: Date.now(), deletedAt: null, synced: false });
+    return this.put({ id: `preference-${this.ownerId ?? "local"}-${key}`, kind: "preference", key, value: clean, updatedAt: Date.now(), deletedAt: null, synced: false });
   }
   async preferences() {
     const records = (await this.list()).filter(item => item.kind === "preference" && !item.deletedAt);

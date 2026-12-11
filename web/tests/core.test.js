@@ -61,3 +61,35 @@ test("music intent accepts a natural language request", () => {
   const persona = new MoodPersonaEngine();
   assert.match(dispatchCommand(parseCommand("Suggest music for work"), persona), /playlist|music|instrumental/i);
 });
+
+test("browser memory records remain isolated between local and signed-in accounts", async () => {
+  const values = new Map();
+  const storage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value)
+  };
+  const store = new BrowserMemoryStore({ localStorage: storage, indexedDB: null });
+  store.setOwner("user-1");
+  assert.equal(await store.saveNote("Private note for account one"), true);
+  store.setOwner("user-2");
+  assert.equal((await store.list()).length, 0);
+  assert.equal(await store.saveNote("Private note for account two"), true);
+  store.setOwner("user-1");
+  assert.deepEqual((await store.list()).map(item => item.content), ["Private note for account one"]);
+  store.setOwner(null);
+  assert.equal((await store.list()).length, 0);
+});
+
+test("browser media history is restored and remains account scoped", async () => {
+  const values = new Map();
+  const storage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value)
+  };
+  const store = new BrowserMemoryStore({ localStorage: storage, indexedDB: null });
+  store.setOwner("user-1");
+  assert.equal(await store.saveMedia("https://cdn.example.test/image.png", "image"), true);
+  assert.equal((await store.mediaHistory()).length, 1);
+  store.setOwner("user-2");
+  assert.equal((await store.mediaHistory()).length, 0);
+});

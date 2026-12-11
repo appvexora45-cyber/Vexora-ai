@@ -7,10 +7,12 @@ import { SupabaseAuthClient } from "./core/auth.js";
 import { SupabaseMemorySyncAdapter } from "./core/supabase-memory.js";
 import { openCamera, shareScreen, stopMedia } from "./core/media.js";
 import { ContinuityClient } from "./core/continuity.js";
+import { uploadPrivateMedia, downloadPrivateMedia, flushOfflineMedia } from "./core/private-media.js";
 
 const $ = id => document.getElementById(id);
 const persona = new MoodPersonaEngine();
 const memory = new BrowserMemoryStore();
+let generatedObjectUrl = null;
 const config = window.VEXORA_CONFIG ?? {};
 const authClient = config.supabaseUrl && config.supabasePublishableKey
   ? new SupabaseAuthClient({ url: config.supabaseUrl, publishableKey: config.supabasePublishableKey })
@@ -48,12 +50,24 @@ async function addMessage(role, text, persist = true) {
   node.append(label, body);
   $("conversation").append(node);
   node.scrollIntoView({ block: "nearest" });
+  const eventCount = $("event-count");
+  if (eventCount) eventCount.textContent = `${$("conversation").children.length} EVENTS`;
+  const orb = $("arc-orb");
+  if (orb) orb.dataset.state = role === "user" ? "processing" : "responding";
   if (persist) await memory.saveMessage(role, text);
 }
 function speak(text) {
   if (!capabilities.speechOutput) return;
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.rate = 1;
+  const orb = $("arc-orb");
+  const caption = $("orb-caption");
+  if (orb) orb.dataset.state = "speaking";
+  if (caption) caption.textContent = "VEXORA CORE · SPEAKING";
+  utterance.onend = utterance.onerror = () => {
+    if (orb) orb.dataset.state = "standby";
+    if (caption) caption.textContent = "VEXORA CORE · STANDBY";
+  };
   speechSynthesis.cancel();
   speechSynthesis.speak(utterance);
 }
@@ -73,13 +87,24 @@ function renderCapabilities() {
     return li;
   }));
   const signedIn = Boolean(authClient?.readSession()?.access_token);
+  const networkLabel = signedIn && navigator.onLine ? "CONNECTED" : navigator.onLine ? "ONLINE" : "OFFLINE";
+  const networkDetail = signedIn && navigator.onLine ? "Supabase session available" : navigator.onLine ? "Local-first connection" : "Local memory · queued sync";
   $("connection-status").textContent = signedIn
     ? (navigator.onLine ? "Supabase connected · online" : "Offline · local memory available")
     : (navigator.onLine ? "Online · local-first" : "Offline · local mode");
+  if ($("hud-network")) $("hud-network").textContent = networkLabel;
+  if ($("hud-network-detail")) $("hud-network-detail").textContent = networkDetail;
+  if ($("hud-voice")) $("hud-voice").textContent = capabilities.speechInput || capabilities.speechOutput ? "AVAILABLE" : "LIMITED";
+  if ($("hud-voice-detail")) $("hud-voice-detail").textContent = `Input ${capabilities.speechInput ? "on" : "off"} · output ${capabilities.speechOutput ? "on" : "off"}`;
+  if ($("hud-vision")) $("hud-vision").textContent = capabilities.camera || capabilities.screenShare ? "AVAILABLE" : "LIMITED";
+  if ($("hud-vision-detail")) $("hud-vision-detail").textContent = `Camera ${capabilities.camera ? "on" : "off"} · screen ${capabilities.screenShare ? "on" : "off"}`;
+  if ($("hud-persona")) $("hud-persona").textContent = String(persona.mood ?? "JARVIS").toUpperCase();
+  if ($("hud-persona-detail")) $("hud-persona-detail").textContent = "Adaptive response engine";
   for (const hint of capabilityGuidance(capabilities)) console.info(hint);
 }
 async function refreshContinuityInbox() {
   if (!continuityClient || !(await authClient?.getSession())) return;
+  await flushBrowserMediaQueue();
   try {
     const items = await continuityClient.inbox();
     const list = $("drop-inbox");
@@ -88,7 +113,25 @@ async function refreshContinuityInbox() {
       const title = document.createElement("strong");
       title.textContent = item.kind.toUpperCase() + " · " + new Date(item.created_at).toLocaleString();
       const body = document.createElement("p");
-      if (item.payload?.url) {
+      if (item.payload?.object_path) {
+        const download = document.createElement("button");
+        download.type = "button"; download.className = "quiet-button"; download.textContent = "Download private media";
+        download.addEventListener("click", async () => {
+          try {
+            const result = await downloadPrivateMedia({
+              url: config.supabaseUrl, publishableKey: config.supabasePublishableKey,
+              auth: authClient, deviceId: continuityClient.id, objectPath: item.payload.object_path
+            });
+            const objectUrl = URL.createObjectURL(result.blob);
+            const link = document.createElement("a");
+            link.href = objectUrl; link.download = "vexora-private-media";
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+          } catch (error) { toast("Private media download failed: " + error.message); }
+        });
+        body.textContent = item.payload.mime_type ?? "Private media attachment";
+        body.append(document.createElement("br"), download);
+      } else if (item.payload?.url) {
         const link = document.createElement("a");
         link.href = item.payload.url; link.textContent = item.payload.url;
         link.target = "_blank"; link.rel = "noopener noreferrer";
@@ -166,6 +209,45 @@ $("drop-form")?.addEventListener("submit", async event => {
   } catch (error) { toast("Drop could not be sent: " + error.message); }
 });
 $("refresh-drops")?.addEventListener("click", refreshContinuityInbox);
+$("upload-private-media")?.addEventListener("click", async () => {
+  try {
+    if (!continuityClient || !(await authClient?.getSession())) throw new Error("Sign in before uploading media.");
+    const file = $("drop-file")?.files?.[0];
+    if (!file) throw new Error("Choose an image, voice clip, or video first.");
+    const kind = file.type.startsWith("image/") ? "image" : file.type.startsWith("audio/") ? "voice" : file.type.startsWith("video/") ? "video" : "";
+    if (!kind) throw new Error("Unsupported media type.");
+    const result = await uploadPrivateMedia({
+      url: config.supabaseUrl, publishableKey: config.supabasePublishableKey,
+      auth: authClient, deviceId: continuityClient.id, blob: file, kind
+    });
+    if (result.queued) {
+      toast("Media encrypted and queued locally; it will upload when you reconnect.");
+    } else {
+      await continuityClient.sendPrivateMediaDrop(kind, result.objectPath, file.type);
+      toast("Private media uploaded and shared with your devices.");
+    }
+    $("drop-file").value = "";
+    await refreshContinuityInbox();
+  } catch (error) { toast("Private media upload failed: " + error.message); }
+});
+async function flushBrowserMediaQueue() {
+  if (!continuityClient || !authClient || !navigator.onLine) return;
+  try {
+    const count = await flushOfflineMedia({
+      url: config.supabaseUrl, publishableKey: config.supabasePublishableKey,
+      auth: authClient, deviceId: continuityClient.id, continuityClient
+    });
+    if (count) toast(`Uploaded ${count} queued private media file(s).`);
+  } catch (error) { console.warn("Offline media replay pending:", error.message); }
+}
+window.addEventListener("online", () => {
+  renderCapabilities();
+  flushBrowserMediaQueue();
+  continuityClient?.flushOfflineQueue().catch(error => console.warn("Drop replay pending:", error.message));
+});
+window.addEventListener("offline", renderCapabilities);
+window.addEventListener("pagehide", () => { if (generatedObjectUrl) URL.revokeObjectURL(generatedObjectUrl); });
+
 $("remote-action-form")?.addEventListener("submit", async event => {
   event.preventDefault();
   try {
@@ -204,17 +286,33 @@ async function syncContinuitySession() {
 async function handleMessage(raw) {
   const command = parseCommand(raw);
   let reply = "";
-  if (command.type === "chat" && assistantClient && authClient) {
-    const session = await authClient.getSession();
-    if (session) {
+  let cloudUnavailable = false;
+  if (command.type === "chat") {
+    const session = await authClient?.getSession();
+    if (session && assistantClient) {
       try {
         const history = await memory.messages(30);
         const result = await assistantClient.sendMessage({ message: raw, history, mood: persona.mood });
         reply = result.reply;
       } catch (error) {
+        cloudUnavailable = true;
         toast("Cloud AI unavailable: " + error.message);
       }
+    } else {
+      cloudUnavailable = true;
     }
+  }
+  if (!reply && command.type === "chat" && cloudUnavailable) {
+    const terms = raw.toLocaleLowerCase().match(/[a-z0-9\\u0600-\\u06ff]{3,}/g) ?? [];
+    const history = await memory.messages(60);
+    const related = history.filter(item =>
+      item.role === "user" && item.content !== raw &&
+      terms.some(term => item.content.toLocaleLowerCase().includes(term))
+    ).slice(-3);
+    reply = related.length
+      ? "Cloud AI abhi offline hai. Local chat history mein yeh milta-julta context mila:\\n" +
+        related.map(item => "• " + item.content).join("\\n")
+      : "Main abhi offline mode mein hoon. Aapka message is device par save ho gaya hai. Cloud AI internet wapas aane par dobara available hoga.";
   }
   if (!reply) reply = dispatchCommand(command, persona);
   if (!reply) return;
@@ -264,13 +362,34 @@ $("media-form").addEventListener("submit", async event => {
     if (!mediaClient) throw new Error("Media generation backend is not configured.");
     if (!(await authClient?.getSession())) throw new Error("Sign in to generate AI media.");
     const media = await mediaClient.generate({ kind, prompt });
-    const host = $("generated-media"); host.replaceChildren();
+    const host = $("generated-media");
+    if (generatedObjectUrl) URL.revokeObjectURL(generatedObjectUrl);
+    generatedObjectUrl = media.url.startsWith("blob:") ? media.url : null;
+    host.replaceChildren();
     const preview = document.createElement(media.kind === "image" ? "img" : media.kind === "video" ? "video" : "audio");
     preview.src = media.url; preview.controls = media.kind !== "image"; preview.alt = media.kind === "image" ? "Generated VEXORA media" : "";
     if (media.kind === "video") preview.playsInline = true;
     const download = document.createElement("a"); download.href = media.url; download.download = media.filename; download.textContent = "Download media"; download.rel = "noopener";
     const share = document.createElement("button"); share.type = "button"; share.className = "quiet-button"; share.textContent = "Share";
-    share.addEventListener("click", async () => { try { if (navigator.share) await navigator.share({ title: "VEXORA generated media", url: media.url }); else { await navigator.clipboard.writeText(media.url); toast("Media link copied."); } } catch { toast("Sharing was cancelled or is unavailable."); } });
+    share.addEventListener("click", async () => {
+      try {
+        if (media.url.startsWith("blob:")) {
+          const response = await fetch(media.url);
+          const blob = await response.blob();
+          const file = new File([blob], media.filename, { type: media.mimeType || blob.type });
+          if (navigator.canShare?.({ files: [file] }) && navigator.share) {
+            await navigator.share({ title: "VEXORA generated media", files: [file] });
+          } else {
+            toast("Is browser mein file sharing available nahi. Pehle media download karein.");
+          }
+        } else if (navigator.share) {
+          await navigator.share({ title: "VEXORA generated media", url: media.url });
+        } else {
+          await navigator.clipboard.writeText(media.url);
+          toast("Media link copied.");
+        }
+      } catch { toast("Sharing was cancelled or is unavailable."); }
+    });
     host.append(preview, download, share);
     await memory.saveMedia(media.url, media.kind);
     await syncContinuitySession();
@@ -346,6 +465,7 @@ $("install-button").addEventListener("click", async () => {
 });
 async function refreshAuthUI() {
   const session = await authClient?.getSession();
+  memory.setOwner(session?.user?.id ?? null);
   const signedIn = Boolean(session?.access_token);
   $("auth-summary").textContent = signedIn ? (session.user?.email || "Account") : "Sign in";
   $("auth-email").hidden = signedIn;
@@ -379,7 +499,7 @@ $("sign-up").addEventListener("click", async () => {
   } catch (error) { toast("Sign up failed: " + error.message); }
 });
 $("sign-out").addEventListener("click", async () => {
-  try { await authClient?.signOut(); await refreshAuthUI(); await refreshContinuityUI(); toast("Signed out. Local memory remains on this device."); }
+  try { await authClient?.signOut(); await refreshAuthUI(); await refreshContinuityUI(); toast("Signed out. Local memory ab is account ke saath alag rahegi."); }
   catch (error) { toast("Sign out failed: " + error.message); }
 });
 window.addEventListener("online", async () => { renderCapabilities(); try { const sent = await continuityClient?.flushOfflineQueue(); if (sent) toast(sent + " offline Drop(s) sent."); await refreshContinuityInbox(); } catch (error) { toast("Offline Drop replay pending: " + error.message); } });

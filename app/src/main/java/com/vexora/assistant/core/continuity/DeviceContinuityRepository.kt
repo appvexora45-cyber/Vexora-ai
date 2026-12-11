@@ -9,6 +9,7 @@ import com.vexora.assistant.SupabaseConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -52,6 +53,7 @@ class DeviceContinuityRepository(context: Context) {
         prefs.edit().putString("device_id", it).apply()
     }
     private val queueCipher = ContinuityQueueCipher()
+    private val privateMediaStorage = PrivateMediaStorage()
 
     fun register(session: AuthSession): String {
         val body = JSONArray().put(JSONObject()
@@ -65,6 +67,106 @@ class DeviceContinuityRepository(context: Context) {
         val registered = rows.optJSONObject(0) ?: throw IOException("Device registration returned no row.")
         if (!registered.isNull("revoked_at")) throw IllegalStateException("This device was revoked. Pair it again from an active device.")
         return deviceId
+    }
+
+    fun uploadPrivateMedia(session: AuthSession, bytes: ByteArray, mimeType: String): JSONObject {
+        register(session)
+        return try {
+            privateMediaStorage.upload(session, deviceId, bytes, mimeType)
+        } catch (error: IOException) {
+            val kind = when {
+                mimeType.startsWith("image/") -> "image"
+                mimeType.startsWith("audio/") -> "voice"
+                mimeType.startsWith("video/") -> "video"
+                else -> throw IllegalArgumentException("Unsupported private media type.")
+            }
+            val queue = readPrivateMediaQueue()
+            val queuedBytes = (0 until queue.length()).sumOf { index ->
+                File(appContext.filesDir, queue.optJSONObject(index)?.optString("file_name").orEmpty()).length()
+            }
+            if (queue.length() >= 20 || queuedBytes + bytes.size > 200L * 1024L * 1024L) {
+                throw IOException("Encrypted offline media queue is full (20 files / 200 MB maximum).")
+            }
+            val id = UUID.randomUUID().toString()
+            val file = File(appContext.filesDir, "vexora-private-media-$id.enc")
+            file.writeBytes(queueCipher.encryptBytes(bytes))
+            queue.put(JSONObject().put("id", id).put("user_id", session.userId)
+                .put("device_id", deviceId).put("kind", kind).put("mime_type", mimeType)
+                .put("file_name", file.name).put("queued_at", Instant.now().toString()))
+            writePrivateMediaQueue(queue)
+            JSONObject().put("queued", true).put("kind", kind).put("mime_type", mimeType)
+        }
+    }
+
+    fun flushOfflinePrivateMedia(session: AuthSession): Int {
+        register(session)
+        val pending = readPrivateMediaQueue()
+        val remaining = JSONArray()
+        var uploaded = 0
+        for (index in 0 until pending.length()) {
+            val item = pending.optJSONObject(index) ?: continue
+            if (item.optString("user_id") != session.userId || item.optString("device_id") != deviceId) {
+                remaining.put(item)
+                continue
+            }
+            val file = File(appContext.filesDir, item.optString("file_name"))
+            if (!file.isFile) continue
+            try {
+                val bytes = queueCipher.decryptBytes(file.readBytes())
+                val mime = item.getString("mime_type")
+                val kind = item.getString("kind")
+                val objectPath = item.optString("object_path").ifBlank {
+                    privateMediaStorage.upload(session, deviceId, bytes, mime).getString("object_path")
+                        .also { item.put("object_path", it) }
+                }
+                sendPrivateMediaDrop(session, kind, objectPath, mime)
+                file.delete()
+                uploaded++
+            } catch (error: IOException) {
+                remaining.put(item)
+            }
+        }
+        writePrivateMediaQueue(remaining)
+        return uploaded
+    }
+
+    private fun readPrivateMediaQueue(): JSONArray = runCatching {
+        JSONArray(prefs.getString("offline_media_queue", "[]"))
+    }.getOrElse { JSONArray() }
+
+    private fun writePrivateMediaQueue(queue: JSONArray) {
+        check(prefs.edit().putString("offline_media_queue", queue.toString()).commit()) {
+            "Could not persist offline media queue metadata."
+        }
+    }
+
+    fun sendPrivateMediaDrop(session: AuthSession, kind: String, objectPath: String, mimeType: String): Boolean {
+        require(kind in setOf("image", "voice", "video")) { "Unsupported private media Drop type." }
+        val pathParts = PrivateMediaPathPolicy.validate(session.userId, objectPath)
+        require(pathParts[1] == deviceId) { "Private media must be shared by the device that uploaded it." }
+        val row = JSONObject().put("id", UUID.randomUUID().toString())
+            .put("user_id", session.userId).put("source_device_id", deviceId)
+            .put("kind", kind)
+            .put("payload", JSONObject().put("object_path", objectPath).put("mime_type", mimeType))
+        return try {
+            register(session)
+            request(session, "/rest/v1/continuity_drop_items?on_conflict=id", "POST",
+                JSONArray().put(row).toString(), "resolution=ignore-duplicates,return=minimal")
+            true
+        } catch (error: IOException) {
+            enqueue(row)
+            true
+        }
+    }
+
+    fun createPrivateMediaUrl(session: AuthSession, objectPath: String, expiresInSeconds: Int = 300): JSONObject {
+        register(session)
+        return privateMediaStorage.createSignedUrl(session, objectPath, deviceId, expiresInSeconds)
+    }
+
+    fun downloadPrivateMedia(session: AuthSession, objectPath: String): ByteArray {
+        register(session)
+        return privateMediaStorage.download(session, objectPath, deviceId)
     }
 
     fun createPairingCode(session: AuthSession): Pair<String, Long> {
@@ -155,9 +257,8 @@ class DeviceContinuityRepository(context: Context) {
 
     fun revokeDevice(session: AuthSession, targetDeviceId: String) {
         require(targetDeviceId.isNotBlank() && targetDeviceId != deviceId) { "Cannot revoke this device." }
-        request(session,
-            "/rest/v1/continuity_devices?device_id=eq.${URLEncoder.encode(targetDeviceId, Charsets.UTF_8.name())}",
-            "PATCH", JSONObject().put("revoked_at", Instant.now().toString()).toString(), "return=minimal")
+        request(session, "/rest/v1/rpc/revoke_continuity_device", "POST",
+            JSONObject().put("p_target_device_id", targetDeviceId).toString())
     }
 
     fun requestRemoteAction(session: AuthSession, targetDeviceId: String, actionName: String, arguments: JSONObject = JSONObject()): String {
@@ -273,6 +374,7 @@ class DeviceContinuityRepository(context: Context) {
             readTimeout = 20_000
             setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
             setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+            setRequestProperty("x-vexora-device-id", deviceId)
             setRequestProperty("Content-Type", "application/json")
             if (prefer != null) setRequestProperty("Prefer", prefer)
             if (body != null) doOutput = true
@@ -323,6 +425,17 @@ class DeviceContinuityRepository(context: Context) {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, key())
             return Base64.encodeToString(cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+        }
+        fun encryptBytes(value: ByteArray): ByteArray {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, key())
+            return cipher.iv + cipher.doFinal(value)
+        }
+        fun decryptBytes(value: ByteArray): ByteArray {
+            require(value.size > 12) { "Encrypted offline media is invalid." }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, value.copyOfRange(0, 12)))
+            return cipher.doFinal(value.copyOfRange(12, value.size))
         }
         fun decrypt(value: String): String {
             val bytes = Base64.decode(value, Base64.NO_WRAP)

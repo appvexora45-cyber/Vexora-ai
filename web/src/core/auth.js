@@ -1,5 +1,14 @@
 const SESSION_KEY = "vexora.supabase.session.v1";
 
+export class SupabaseRequestError extends Error {
+  constructor(message, status, code = "") {
+    super(message);
+    this.name = "SupabaseRequestError";
+    this.status = status;
+    this.code = String(code).toLowerCase();
+  }
+}
+
 export class SupabaseAuthClient {
   constructor({ url, publishableKey, storage = globalThis.localStorage, fetchImpl = globalThis.fetch } = {}) {
     if (!/^https:\/\//i.test(String(url ?? ""))) throw new TypeError("Supabase URL must use HTTPS.");
@@ -30,7 +39,14 @@ export class SupabaseAuthClient {
     });
     let data = {};
     try { data = await response.json(); } catch {}
-    if (!response.ok) throw new Error(data.msg || data.message || data.error_description || data.error || "Supabase request failed (" + response.status + ").");
+    if (!response.ok) {
+      const code = data.error_code || data.code || data.error || "";
+      throw new SupabaseRequestError(
+        data.msg || data.message || data.error_description || data.error || "Supabase request failed (" + response.status + ").",
+        response.status,
+        code
+      );
+    }
     return data;
   }
   async getSession() {
@@ -44,9 +60,17 @@ export class SupabaseAuthClient {
       });
       session = this.saveSession(refreshed);
       return session;
-    } catch {
-      this.clearSession();
-      return null;
+    } catch (error) {
+      const rejectedRefresh = error instanceof SupabaseRequestError &&
+        error.status >= 400 && error.status <= 401 &&
+        ["invalid_grant", "refresh_token_not_found", "refresh_token_already_used"].includes(error.code);
+      if (rejectedRefresh) {
+        this.clearSession();
+        return null;
+      }
+      // A timeout, DNS failure, or temporary Supabase outage must not erase
+      // the cached session. Callers can use it for local/offline behaviour.
+      return session;
     }
   }
   async getAccessToken() {
