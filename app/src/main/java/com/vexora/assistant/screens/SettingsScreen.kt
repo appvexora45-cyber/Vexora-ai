@@ -29,6 +29,8 @@ fun SettingsScreen(
     onFloatingOrbChange: (Boolean) -> Unit,
     voiceOutputEnabled: Boolean,
     voiceOutputMuted: Boolean,
+    voiceLanguageTag: String,
+    onVoiceLanguageChange: (String) -> Unit,
     onVoiceOutputEnabledChange: (Boolean) -> Unit,
     onVoiceOutputMutedChange: (Boolean) -> Unit,
     onVoiceOutputStop: () -> Unit
@@ -94,6 +96,19 @@ fun SettingsScreen(
                     Switch(checked = voiceOutputMuted, onCheckedChange = onVoiceOutputMutedChange, enabled = voiceOutputEnabled)
                 }
                 TextButton(onClick = onVoiceOutputStop) { Text("STOP SPEAKING", color = VexoraColors.Cyan) }
+            }
+        }
+
+        SectionCard(Modifier.padding(bottom = 10.dp)) {
+            Column {
+                Text("VOICE LANGUAGE", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text("Speech recognition ki language select karein. Roman Urdu ke liye English (Pakistan) choose karein.", color = VexoraColors.TextSecondary, fontSize = 11.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Urdu" to "ur-PK", "Roman Urdu" to "en-PK", "English" to "en-US").forEach { (label, tag) ->
+                        FilterChip(selected = voiceLanguageTag == tag, onClick = { onVoiceLanguageChange(tag) }, label = { Text(label) })
+                    }
+                }
             }
         }
 
