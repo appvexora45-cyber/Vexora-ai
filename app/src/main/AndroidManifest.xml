@@ -24,7 +24,7 @@
     <application
         android:name=".VexoraApplication"
         android:allowBackup="false"
-        android:label="VEXORA"
+        android:label="VEXORA AI"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/AppTheme"
@@ -32,7 +32,7 @@
 
         <service
             android:name=".core.voice.VexoraVoiceInteractionService"
-            android:label="VEXORA"
+            android:label="VEXORA AI"
             android:permission="android.permission.BIND_VOICE_INTERACTION"
             android:exported="true">
             <intent-filter>
