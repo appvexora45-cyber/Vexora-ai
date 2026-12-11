@@ -321,7 +321,7 @@ $("sign-out").addEventListener("click", async () => {
   try { await authClient?.signOut(); await refreshAuthUI(); await refreshContinuityUI(); toast("Signed out. Local memory remains on this device."); }
   catch (error) { toast("Sign out failed: " + error.message); }
 });
-window.addEventListener("online", renderCapabilities);
+window.addEventListener("online", async () => { renderCapabilities(); try { const sent = await continuityClient?.flushOfflineQueue(); if (sent) toast(sent + " offline Drop(s) sent."); await refreshContinuityInbox(); } catch (error) { toast("Offline Drop replay pending: " + error.message); } });
 window.addEventListener("offline", renderCapabilities);
 window.addEventListener("keydown", event => {
   if ((event.ctrlKey || event.metaKey) && event.key === "/") { event.preventDefault(); $("message-input").focus(); }
