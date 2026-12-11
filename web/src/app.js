@@ -88,7 +88,30 @@ $("memory-toggle").addEventListener("click", async () => {
   await renderNotes();
 });
 $("close-memory").addEventListener("click", () => { $("memory-panel").hidden = true; });
-$("sync-memory").addEventListener("click", async () => {\n  if (!syncAdapter) return toast("Cloud sync is not configured. Local memory remains available.");\n  try { await syncStore(memory, syncAdapter); await renderNotes(); toast("Memory sync completed."); }\n  catch (error) { toast(`Memory sync failed: ${error.message}`); }\n});\n$("media-form").addEventListener("submit", async event => {\n  event.preventDefault();\n  if (!mediaClient) return toast("Media generation backend is not configured yet.");\n  const button = $("generate-media");\n  button.disabled = true; button.textContent = "Generating…";\n  try {\n    const media = await mediaClient.generate({ kind: $("media-kind").value, prompt: $("media-prompt").value });\n    const host = $("generated-media"); host.replaceChildren();\n    const preview = document.createElement(media.kind === "image" ? "img" : media.kind === "video" ? "video" : "audio");\n    preview.src = media.url; preview.controls = media.kind !== "image"; preview.alt = media.kind === "image" ? "Generated VEXORA media" : "";\n    if (media.kind === "video") preview.playsInline = true;\n    const download = document.createElement("a"); download.href = media.url; download.download = media.filename; download.textContent = "Download media"; download.rel = "noopener";\n    const share = document.createElement("button"); share.type = "button"; share.className = "quiet-button"; share.textContent = "Share";\n    share.addEventListener("click", async () => { try { if (navigator.share) await navigator.share({ title: "VEXORA generated media", url: media.url }); else { await navigator.clipboard.writeText(media.url); toast("Media link copied."); } } catch { toast("Sharing was cancelled or is unavailable."); } });\n    host.append(preview, download, share);\n  } catch (error) { toast(`Media generation failed: ${error.message}`); }\n  finally { button.disabled = false; button.textContent = "Generate media"; }\n});\n$("note-form").addEventListener("submit", async event => {
+$("sync-memory").addEventListener("click", async () => {
+  if (!syncAdapter) return toast("Cloud sync is not configured. Local memory remains available.");
+  try { await syncStore(memory, syncAdapter); await renderNotes(); toast("Memory sync completed."); }
+  catch (error) { toast(`Memory sync failed: ${error.message}`); }
+});
+$("media-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!mediaClient) return toast("Media generation backend is not configured yet.");
+  const button = $("generate-media");
+  button.disabled = true; button.textContent = "Generating…";
+  try {
+    const media = await mediaClient.generate({ kind: $("media-kind").value, prompt: $("media-prompt").value });
+    const host = $("generated-media"); host.replaceChildren();
+    const preview = document.createElement(media.kind === "image" ? "img" : media.kind === "video" ? "video" : "audio");
+    preview.src = media.url; preview.controls = media.kind !== "image"; preview.alt = media.kind === "image" ? "Generated VEXORA media" : "";
+    if (media.kind === "video") preview.playsInline = true;
+    const download = document.createElement("a"); download.href = media.url; download.download = media.filename; download.textContent = "Download media"; download.rel = "noopener";
+    const share = document.createElement("button"); share.type = "button"; share.className = "quiet-button"; share.textContent = "Share";
+    share.addEventListener("click", async () => { try { if (navigator.share) await navigator.share({ title: "VEXORA generated media", url: media.url }); else { await navigator.clipboard.writeText(media.url); toast("Media link copied."); } } catch { toast("Sharing was cancelled or is unavailable."); } });
+    host.append(preview, download, share);
+  } catch (error) { toast(`Media generation failed: ${error.message}`); }
+  finally { button.disabled = false; button.textContent = "Generate media"; }
+});
+$("note-form").addEventListener("submit", async event => {
   event.preventDefault();
   const saved = await memory.saveNote($("note-input").value);
   if (!saved) return toast("Note could not be saved. Check browser storage permissions.");
