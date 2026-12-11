@@ -181,13 +181,18 @@ class WakeWordService : Service(), RecognitionListener {
             val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 .setOnAudioFocusChangeListener { change ->
-                    if (change <= AudioManager.AUDIOFOCUS_LOSS_TRANSIENT && listening) {
+                    if ((change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT || change == AudioManager.AUDIOFOCUS_LOSS) && listening) {
                         listening = false
                         handler.removeCallbacksAndMessages(null)
                         runCatching { recognizer?.cancel() }
                         runCatching { recognizer?.destroy() }
                         recognizer = null
-                        // Keep the focus request registered during transient loss.
+                        if (change == AudioManager.AUDIOFOCUS_LOSS) {
+                            // A permanent loss will not receive a gain callback; let
+                            // an explicit Resume request acquire focus again.
+                            audioFocusHeld = false
+                            audioFocusRequest = null
+                        }
                         updateNotification("Doosri app audio use kar rahi hai; audio focus wapas aane par resume hoga.")
                     } else if (change == AudioManager.AUDIOFOCUS_GAIN && !manuallyPaused &&
                         presencePrefs.getBoolean("wake_word_enabled", false)) {
