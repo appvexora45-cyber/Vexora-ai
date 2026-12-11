@@ -437,6 +437,9 @@ class MainActivity : FragmentActivity() {
             try {
                 val active = withContext(Dispatchers.IO) { auth.validSession() }
                 val snapshot = withContext(Dispatchers.IO) { continuityRepository.latestSessionState(active) } ?: return@launch
+                val remoteMood = snapshot.optString("mood").takeIf { it.isNotBlank() && it != "null" }
+                val persona = (application as VexoraApplication).pluginRegistry.find("assistant.persona") as? com.vexora.assistant.plugins.persona.PersonaPlugin
+                remoteMood?.let { persona?.executeLocal("set_mood", mapOf("mood" to it)) }
                 val remoteChatId = snapshot.optString("active_chat_id").takeIf { it.isNotBlank() && it != "null" }
                 if (remoteChatId != null) {
                     val existing = withContext(Dispatchers.IO) { chatRepository.listChats(active) }
@@ -489,7 +492,8 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    continuityRepository.syncSessionState(auth.validSession(), chatId, snapshot)
+                    val persona = (application as VexoraApplication).pluginRegistry.find("assistant.persona") as? com.vexora.assistant.plugins.persona.PersonaPlugin
+                    continuityRepository.syncSessionState(auth.validSession(), chatId, snapshot, persona?.currentMoodName())
                 }
             }.onFailure { continuityStatus = "Session sync pending: " + (it.message ?: "network unavailable") }
         }
@@ -543,9 +547,9 @@ class MainActivity : FragmentActivity() {
             try {
                 val result = withContext(Dispatchers.IO) {
                     val active = auth.validSession()
+                    continuityRepository.flushOfflineDrops(active)
                     val inbox = continuityRepository.inbox(active)
                     val devices = continuityRepository.devices(active)
-                    continuityRepository.flushOfflineDrops(active)
                     inbox to devices
                 }
                 continuityDrops.clear()
