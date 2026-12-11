@@ -146,10 +146,10 @@ const handleRequest = async (req: Request): Promise<Response> => {
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
-      console.error("Gemini status:", response.status, result?.error?.status ?? "unknown");
-      if (response.status === 429) return json({ error: "Gemini ki free limit filhaal poori ho gayi hai. Thori dair baad dobara koshish karein." }, 429);
-      if (response.status === 401 || response.status === 403) return json({ error: "Gemini API key ya API access mein masla hai. Admin ko key check karni hogi." }, 502);
-      return json({ error: "Gemini abhi jawab nahi de pa raha. Dobara koshish karein." }, 502);
+      console.error("chat.gemini_upstream_error", { status: response.status, providerStatus: result?.error?.status, providerMessage: String(result?.error?.message ?? "").slice(0, 400) });
+      if (response.status === 429) return failure("AI_RATE_LIMITED", "Gemini ki free limit filhaal poori ho gayi hai. Thori dair baad dobara koshish karein.", 429, true);
+      if (response.status === 401 || response.status === 403) return failure("AI_PROVIDER_AUTH_FAILED", "Gemini API key ya API access mein masla hai. Admin ko GEMINI_API_KEY aur API access check karna hoga.", 503, false);
+      return failure("AI_PROVIDER_UNAVAILABLE", "Gemini service filhaal unavailable hai. Dobara koshish karein.", 503, true);
     }
     const parts = result?.candidates?.[0]?.content?.parts ?? [];
     const functionCall = parts.find((p: { functionCall?: unknown }) => p.functionCall)?.functionCall;
