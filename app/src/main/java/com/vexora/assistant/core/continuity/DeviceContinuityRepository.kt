@@ -141,6 +141,30 @@ class DeviceContinuityRepository(context: Context) {
             "PATCH", JSONObject().put("delivered_at", Instant.now().toString()).toString(), "return=minimal")
     }
 
+    fun devices(session: AuthSession): JSONArray {
+        register(session)
+        return JSONArray(request(session,
+            "/rest/v1/continuity_devices?select=device_id,label,platform,last_seen_at,revoked_at&revoked_at=is.null&device_id=neq.${URLEncoder.encode(deviceId, Charsets.UTF_8.name())}&order=last_seen_at.desc&limit=20",
+            "GET"))
+    }
+
+    fun revokeDevice(session: AuthSession, targetDeviceId: String) {
+        require(targetDeviceId.isNotBlank() && targetDeviceId != deviceId) { "Cannot revoke this device." }
+        request(session,
+            "/rest/v1/continuity_devices?device_id=eq.${URLEncoder.encode(targetDeviceId, Charsets.UTF_8.name())}",
+            "PATCH", JSONObject().put("revoked_at", Instant.now().toString()).toString(), "return=minimal")
+    }
+
+    fun requestRemoteAction(session: AuthSession, targetDeviceId: String, actionName: String, arguments: JSONObject = JSONObject()): String {
+        require(targetDeviceId.isNotBlank() && targetDeviceId != deviceId) { "Choose another paired device." }
+        require(actionName in setOf("open_app", "read_screen", "tap_text", "type_text", "navigate_back", "scroll_forward")) { "Unsupported remote action." }
+        val rows = JSONArray(request(session, "/rest/v1/continuity_remote_actions", "POST",
+            JSONArray().put(JSONObject().put("user_id", session.userId).put("source_device_id", deviceId)
+                .put("target_device_id", targetDeviceId).put("action_name", actionName).put("arguments", arguments)).toString(),
+            "return=representation"))
+        return rows.optJSONObject(0)?.optString("id").orEmpty()
+    }
+
     fun pendingRemoteActions(session: AuthSession): JSONArray {
         register(session)
         val id = URLEncoder.encode(deviceId, Charsets.UTF_8.name())
