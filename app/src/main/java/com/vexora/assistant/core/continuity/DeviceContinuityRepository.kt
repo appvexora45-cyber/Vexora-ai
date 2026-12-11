@@ -181,15 +181,15 @@ class DeviceContinuityRepository(context: Context) {
             "GET")).optJSONObject(0)
     }
 
-    fun syncSessionState(session: AuthSession, activeChatId: String?, messages: JSONArray) {
+    fun syncSessionState(session: AuthSession, activeChatId: String?, messages: JSONArray, mood: String? = null) {
         register(session)
         val existing = JSONArray(request(session,
             "/rest/v1/continuity_session_snapshots?select=mood&user_id=eq.${session.userId}&limit=1", "GET"))
-        val mood = existing.optJSONObject(0)?.optString("mood")?.takeIf { it.isNotBlank() } ?: "jarvis"
+        val storedMood = existing.optJSONObject(0)?.optString("mood")?.takeIf { it.isNotBlank() } ?: "jarvis"
         val body = JSONObject()
             .put("p_device_id", deviceId)
             .put("p_active_chat_id", activeChatId ?: JSONObject.NULL)
-            .put("p_mood", mood)
+            .put("p_mood", mood?.takeIf { it.isNotBlank() } ?: storedMood)
             .put("p_messages", messages)
             .put("p_media_history", JSONArray())
         request(session, "/rest/v1/rpc/sync_continuity_session_state", "POST", body.toString())
