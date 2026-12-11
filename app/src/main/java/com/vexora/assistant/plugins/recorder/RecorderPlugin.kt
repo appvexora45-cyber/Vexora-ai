@@ -19,7 +19,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** App-level recorder service facade. It will become a standalone phone plugin later. */
+/** App-level recorder service facade used by the registered phone recorder plugin. */
 class RecorderPlugin(private val context: Context) {
     private val folder = File(context.filesDir, "recordings").apply { mkdirs() }
 
