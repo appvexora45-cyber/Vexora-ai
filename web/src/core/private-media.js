@@ -142,7 +142,7 @@ export async function uploadPrivateMedia({
   if (!publishableKey) throw new TypeError("Supabase publishable key is required.");
   const token = await auth.getAccessToken();
   if (!token) throw new Error("Sign in to upload private media.");
-  const headers = { apikey: publishableKey, Authorization: `Bearer ${token}` };
+  const headers = { apikey: publishableKey, Authorization: `Bearer ${token}`, "x-vexora-device-id": device };
   let uploaded;
   try {
     uploaded = await fetchImpl(`${base}/storage/v1/object/${bucket}/${objectPath}`, {
@@ -210,6 +210,7 @@ export async function flushOfflineMedia(options = {}) {
     }
     const result = await uploadPrivateMedia({ ...options, blob: item.blob, kind: item.kind, offlineStore: async () => {} });
     if (result.stored) {
+      if (options.continuityClient) await options.continuityClient.sendPrivateMediaDrop(item.kind, result.objectPath, item.blob.type);
       await removeOfflineMedia(item.objectPath);
       uploaded++;
     }

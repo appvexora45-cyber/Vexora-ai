@@ -133,6 +133,33 @@ export class ContinuityClient {
   writeOfflineQueue(items) {
     this.storage?.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(items.slice(-50)));
   }
+  async sendPrivateMediaDrop(kind, objectPath, mimeType, targetDeviceId = null) {
+    if (!["image", "voice", "video"].includes(kind)) throw new TypeError("Unsupported private media type.");
+    const session = await this.auth.getSession();
+    if (!session?.user?.id) throw new Error("Sign in before sending private media.");
+    const parts = String(objectPath ?? "").split("/");
+    if (parts.length !== 3 || parts[0] !== session.user.id || parts[1] !== this.id || !/^[A-Za-z0-9_.-]{1,128}$/.test(parts[2])) {
+      throw new Error("Private media path does not belong to this signed-in device.");
+    }
+    if (!/^(image\\/(jpeg|png|webp)|audio\\/(webm|mp4|mpeg)|video\\/(mp4|webm))$/.test(String(mimeType ?? ""))) {
+      throw new TypeError("Unsupported private media MIME type.");
+    }
+    const item = { id: randomId(this.crypto), user_id: session.user.id, source_device_id: this.id,
+      target_device_id: targetDeviceId, kind, payload: { object_path: objectPath, mime_type: mimeType }, queued_at: new Date().toISOString() };
+    if (globalThis.navigator?.onLine === false) {
+      const queue = this.readOfflineQueue(); queue.push(item); this.writeOfflineQueue(queue); return { queued: true };
+    }
+    try {
+      await this.register();
+      const rows = await this.request("continuity_drop_items", "?on_conflict=id", {
+        method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=representation" }, body: JSON.stringify([item])
+      });
+      return rows[0];
+    } catch (error) {
+      if (!(error instanceof TypeError) && !/\\((?:5|429)\\d{2}\\)/.test(error.message)) throw error;
+      const queue = this.readOfflineQueue(); queue.push(item); this.writeOfflineQueue(queue); return { queued: true };
+    }
+  }
   async sendDrop(kind, value, targetDeviceId = null) {
     const payload = safePayload(kind, value);
     const session = await this.auth.getSession();

@@ -83,14 +83,16 @@ create policy "Drop items require active device" on public.continuity_drop_items
 for all to authenticated
 using (user_id = (select auth.uid()) and public.vexora_has_active_device())
 with check (user_id = (select auth.uid()) and public.vexora_has_active_device()
-  and (source_device_id = public.vexora_request_device_id() or target_device_id = public.vexora_request_device_id()));
+  and (source_device_id = public.vexora_request_device_id() or target_device_id = public.vexora_request_device_id())
+  and (target_device_id is null or exists (select 1 from public.continuity_devices d where d.user_id = (select auth.uid()) and d.device_id = target_device_id and d.revoked_at is null)));
 
 drop policy if exists "Remote actions are private to their owner" on public.continuity_remote_actions;
 create policy "Remote actions require active device" on public.continuity_remote_actions
 for all to authenticated
 using (user_id = (select auth.uid()) and public.vexora_has_active_device())
 with check (user_id = (select auth.uid()) and public.vexora_has_active_device()
-  and (source_device_id = public.vexora_request_device_id() or target_device_id = public.vexora_request_device_id()));
+  and (source_device_id = public.vexora_request_device_id() or target_device_id = public.vexora_request_device_id())
+  and exists (select 1 from public.continuity_devices d where d.user_id = (select auth.uid()) and d.device_id = target_device_id and d.revoked_at is null));
 
 drop policy if exists "Session snapshots are private to their owner" on public.continuity_session_snapshots;
 create policy "Session snapshots require active device" on public.continuity_session_snapshots

@@ -43,6 +43,9 @@
             <textarea id="drop-value" rows="2" maxlength="4000" required placeholder="Write a note or paste an HTTPS link…"></textarea>
             <button class="send-button" type="submit">Send to my devices</button>
           </form>
+          <label for="drop-file">Or upload a private image, voice clip, or video</label>
+          <input id="drop-file" type="file" accept="image/*,audio/*,video/*">
+          <button id="upload-private-media" class="quiet-button" type="button">Upload private media</button>
           <div class="panel-heading"><h3>Paired devices</h3><button id="refresh-devices" class="quiet-button" type="button">Refresh</button></div>
           <ul id="continuity-devices" class="notes-list"><li>No other devices registered.</li></ul>
           <form id="remote-action-form">

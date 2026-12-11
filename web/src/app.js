@@ -7,6 +7,7 @@ import { SupabaseAuthClient } from "./core/auth.js";
 import { SupabaseMemorySyncAdapter } from "./core/supabase-memory.js";
 import { openCamera, shareScreen, stopMedia } from "./core/media.js";
 import { ContinuityClient } from "./core/continuity.js";
+import { uploadPrivateMedia, downloadPrivateMedia, flushOfflineMedia } from "./core/private-media.js";
 
 const $ = id => document.getElementById(id);
 const persona = new MoodPersonaEngine();
@@ -88,7 +89,25 @@ async function refreshContinuityInbox() {
       const title = document.createElement("strong");
       title.textContent = item.kind.toUpperCase() + " · " + new Date(item.created_at).toLocaleString();
       const body = document.createElement("p");
-      if (item.payload?.url) {
+      if (item.payload?.object_path) {
+        const download = document.createElement("button");
+        download.type = "button"; download.className = "quiet-button"; download.textContent = "Download private media";
+        download.addEventListener("click", async () => {
+          try {
+            const result = await downloadPrivateMedia({
+              url: config.supabaseUrl, publishableKey: config.supabasePublishableKey,
+              auth: authClient, deviceId: continuityClient.id, objectPath: item.payload.object_path
+            });
+            const objectUrl = URL.createObjectURL(result.blob);
+            const link = document.createElement("a");
+            link.href = objectUrl; link.download = "vexora-private-media";
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+          } catch (error) { toast("Private media download failed: " + error.message); }
+        });
+        body.textContent = item.payload.mime_type ?? "Private media attachment";
+        body.append(document.createElement("br"), download);
+      } else if (item.payload?.url) {
         const link = document.createElement("a");
         link.href = item.payload.url; link.textContent = item.payload.url;
         link.target = "_blank"; link.rel = "noopener noreferrer";
@@ -166,6 +185,42 @@ $("drop-form")?.addEventListener("submit", async event => {
   } catch (error) { toast("Drop could not be sent: " + error.message); }
 });
 $("refresh-drops")?.addEventListener("click", refreshContinuityInbox);
+$("upload-private-media")?.addEventListener("click", async () => {
+  try {
+    if (!continuityClient || !(await authClient?.getSession())) throw new Error("Sign in before uploading media.");
+    const file = $("drop-file")?.files?.[0];
+    if (!file) throw new Error("Choose an image, voice clip, or video first.");
+    const kind = file.type.startsWith("image/") ? "image" : file.type.startsWith("audio/") ? "voice" : file.type.startsWith("video/") ? "video" : "";
+    if (!kind) throw new Error("Unsupported media type.");
+    const result = await uploadPrivateMedia({
+      url: config.supabaseUrl, publishableKey: config.supabasePublishableKey,
+      auth: authClient, deviceId: continuityClient.id, blob: file, kind
+    });
+    if (result.queued) {
+      toast("Media encrypted and queued locally; it will upload when you reconnect.");
+    } else {
+      await continuityClient.sendPrivateMediaDrop(kind, result.objectPath, file.type);
+      toast("Private media uploaded and shared with your devices.");
+    }
+    $("drop-file").value = "";
+    await refreshContinuityInbox();
+  } catch (error) { toast("Private media upload failed: " + error.message); }
+});
+async function flushBrowserMediaQueue() {
+  if (!continuityClient || !authClient || !navigator.onLine) return;
+  try {
+    const count = await flushOfflineMedia({
+      url: config.supabaseUrl, publishableKey: config.supabasePublishableKey,
+      auth: authClient, deviceId: continuityClient.id, continuityClient
+    });
+    if (count) toast(`Uploaded ${count} queued private media file(s).`);
+  } catch (error) { console.warn("Offline media replay pending:", error.message); }
+}
+window.addEventListener("online", () => {
+  flushBrowserMediaQueue();
+  continuityClient?.flushOfflineQueue().catch(error => console.warn("Drop replay pending:", error.message));
+});
+
 $("remote-action-form")?.addEventListener("submit", async event => {
   event.preventDefault();
   try {
