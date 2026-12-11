@@ -183,7 +183,7 @@ Deno.serve(async (req: Request) => {
       if (!key) throw new MediaError("Agnes video provider is not configured in Supabase Secrets.", 503);
       const response = await fetch("https://apihub.agnes-ai.com/v1/videos", {
         method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-        body: JSON.stringify({ model: "agnes-video-v2.0", prompt, width: 1152, height: 768, num_frames: 121, frame_rate: 24 }),
+        body: JSON.stringify({ model: "agnes-video-2.5-flash", prompt, mode: "text", seconds: "5", size: "720P", aspect_ratio: "16:9", n: 1 }),
         signal: AbortSignal.timeout(55000)
       });
       const result = await response.json().catch(() => ({}));
@@ -194,7 +194,7 @@ Deno.serve(async (req: Request) => {
       const id = typeof result?.video_id === "string" ? result.video_id : typeof result?.id === "string" ? result.id : "";
       if (!id) throw new MediaError("Agnes did not return a video_id.", 502);
       await storeVideoJob(userId, id);
-      return json({ interaction_id: id, status: result.status ?? "queued", provider: "agnes", model: "agnes-video-v2.0" }, 202);
+      return json({ interaction_id: id, status: result.status ?? "queued", provider: "agnes", model: "agnes-video-2.5-flash" }, 202);
     }
 
     if (action === "video_status") {
@@ -203,7 +203,7 @@ Deno.serve(async (req: Request) => {
       if (!(await ownsVideoJob(userId, id))) return json({ error: "Video job not found for this account." }, 404);
       const key = Deno.env.get("AGNES_API_KEY_11");
       if (!key) throw new MediaError("Agnes video provider is not configured in Supabase Secrets.", 503);
-      const response = await fetch("https://apihub.agnes-ai.com/agnesapi?video_id=" + encodeURIComponent(id), {
+      const response = await fetch("https://apihub.agnes-ai.com/agnesapi?video_id=" + encodeURIComponent(id) + "&model_name=agnes-video-2.5-flash", {
         headers: { Authorization: "Bearer " + key }, signal: AbortSignal.timeout(30000)
       });
       const result = await response.json().catch(() => ({}));
@@ -216,7 +216,7 @@ Deno.serve(async (req: Request) => {
       const videoUrl = [result?.video_url,result?.url,result?.data?.video_url,result?.data?.url,result?.output?.video_url].find((value:any)=>typeof value==="string" && value.startsWith("https://"));
       if (!videoUrl) throw new MediaError("Agnes marked the video complete but returned no downloadable URL.", 502);
       const media = await readProviderMedia(videoUrl, "video/", 48_000_000);
-      return json({ status: "completed", video_base64: media.data, mime_type: media.mime, provider: "agnes", model: "agnes-video-v2.0" });
+      return json({ status: "completed", video_base64: media.data, mime_type: media.mime, provider: "agnes", model: "agnes-video-2.5-flash" });
     }
 
     if (action === "generate_voice") {

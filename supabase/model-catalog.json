@@ -286,7 +286,7 @@
         "video"
       ],
       "models": {
-        "video": "agnes-video-v2.0"
+        "video": "agnes-video-2.5-flash"
       },
       "priority": {
         "video": 1
@@ -294,7 +294,7 @@
       "backup_order": {
         "video": 1
       },
-      "free_tier": "Default access reference is about one executable video request per minute; verify current console limits.",
+      "free_tier": "Limited-time free 720P offer; queue availability can vary and may return 503. Verify current console terms.",
       "slots": [
         11
       ]
@@ -433,7 +433,7 @@
       "enabled": true,
       "provider": "agnes",
       "display_name": "Agnes Video",
-      "model_id": "agnes-video-v2.0",
+      "model_id": "agnes-video-2.5-flash",
       "secret_name": "AGNES_API_KEY_11"
     },
     {

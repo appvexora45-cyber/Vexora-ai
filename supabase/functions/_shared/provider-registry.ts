@@ -53,7 +53,7 @@ async function callProvider(p:Provider,department:Department,system:string,messa
   if(p.adapter==="responses") {
     const response=await fetch(p.endpoint,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
       body:JSON.stringify({model,instructions:system,input:messages.map(m=>({role:m.role==="model"?"assistant":m.role,content:m.parts.map(x=>x.text).join("")})),
-        tools:tools.functionDeclarations.map(fn=>({type:"function",name:fn.name,description:fn.description,parameters:fn.parameters,strict:false})),max_output_tokens:1600}),
+        tools:tools.functionDeclarations.map(fn=>({type:"function",name:fn.name,description:fn.description,parameters:normalizeSchema(fn.parameters),strict:false})),max_output_tokens:1600}),
       signal:AbortSignal.timeout(35000)});
     const data=await response.json().catch(()=>({}));
     if(!response.ok) throw new ProviderHttpError(response.status,String(data?.error?.message??"OpenAI request failed."));
