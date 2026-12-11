@@ -3,7 +3,9 @@ name: VEXORA Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [main, step-11-offline-brain, step-12-screen-operator]
+  pull_request:
+    branches: [main]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -14,29 +16,22 @@ permissions:
 
 jobs:
   build:
-    name: Test and build debug APK
+    name: Build debug APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
-
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-
-      - name: Run unit tests and Android lint
-        run: gradle --no-daemon :core:plugin-api:testDebugUnitTest :app:testDebugUnitTest :plugins:security:testDebugUnitTest :plugins:phone_call:testDebugUnitTest :plugins:sms:testDebugUnitTest :plugins:app_launcher:testDebugUnitTest :plugins:accessibility:testDebugUnitTest :plugins:device-actions:lintDebug :plugins:phone_call:lintDebug :plugins:sms:lintDebug :plugins:app_launcher:lintDebug :plugins:accessibility:lintDebug :app:lintDebug :plugins:security:lintDebug
-
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug
-
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:

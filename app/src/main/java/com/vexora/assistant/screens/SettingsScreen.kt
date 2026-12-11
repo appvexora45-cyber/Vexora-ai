@@ -102,7 +102,7 @@ fun SettingsScreen(
                 Text("BACKGROUND & BATTERY", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Vivo aur kuch Android phones background services ko battery bachane ke liye rok sakte hain. Wake word ke liye VEXORA ko Auto-start allow karein, Battery usage ko Unrestricted/No restrictions par set karein, aur Background power consumption allow karein. Settings ke naam phone model ke mutabiq badal sakte hain.",
+                    "Android devices from Samsung, Xiaomi, Pixel, OPPO, Vivo and other manufacturers may apply different background or battery policies. If a user-started service stops unexpectedly, review VEXORA's battery usage, background activity and (where offered) auto-start settings. Menu names and availability vary by Android version and device; these settings are optional and do not bypass Android permission or privacy controls.",
                     color = VexoraColors.TextSecondary,
                     fontSize = 11.sp
                 )

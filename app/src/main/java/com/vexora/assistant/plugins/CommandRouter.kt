@@ -3,6 +3,8 @@ package com.vexora.assistant.plugins
 import android.content.Context
 import android.content.Intent
 import com.vexora.assistant.MainActivity
+import com.vexora.assistant.VexoraApplication
+import com.vexora.assistant.core.network.AssistantConnectivityMode
 import com.vexora.assistant.plugins.persona.PersonaPlugin
 import com.vexora.assistant.plugins.reminder.ReminderPlugin
 import com.vexora.assistant.plugins.recorder.RecorderPlugin
@@ -11,6 +13,15 @@ import com.vexora.assistant.plugins.phonecall.PhoneCallPlugin
 import com.vexora.assistant.plugins.sms.SmsPlugin
 import com.vexora.assistant.plugins.applauncher.AppLauncherPlugin
 import com.vexora.assistant.plugins.accessibility.AccessibilityAutomationPlugin
+import com.vexora.assistant.plugins.accessibility.ScreenWorkflowParser
+import com.vexora.assistant.plugins.accessibility.ScreenWorkflowStep
+import com.vexora.assistant.plugins.accessibility.ScreenStepKind
+import com.vexora.assistant.plugins.accessibility.ScreenStepRunner
+import com.vexora.assistant.plugins.accessibility.ScreenWorkflowEngine
+import com.vexora.assistant.plugins.accessibility.ScreenWorkflowControl
+import com.vexora.assistant.plugins.accessibility.ScreenActionSecurityPolicy
+import com.vexora.assistant.plugins.accessibility.ScreenNodeQuery
+import com.vexora.assistant.plugins.accessibility.VexoraAccessibilityService
 import com.vexora.assistant.core.plugin.PluginRegistry
 import com.vexora.assistant.core.plugin.PluginExecutionContext
 import com.vexora.assistant.core.plugin.PluginResult
@@ -63,13 +74,28 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   actionRegistry.register("set_mood") { p -> personaOutcome("set_mood", p) }
   actionRegistry.register("tell_joke") { _ -> personaOutcome("tell_joke", emptyMap()) }
   actionRegistry.register("suggest_song") { _ -> personaOutcome("suggest_song", emptyMap()) }
+  actionRegistry.register("open_local_music") { _ ->
+   runCatching {
+    val intent = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)
+     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (app.packageManager.resolveActivity(intent, 0) == null) ActionOutcome.Failure("Phone mein local music player nahi mila.")
+    else { app.startActivity(intent); ActionOutcome.Success("Local music player khol diya.") }
+   }.getOrElse { ActionOutcome.Failure("Local music player open nahi ho saka.") }
+  }
   actionRegistry.register("open_live_media") { _ ->
    if (!registry.isEnabled("phone.assistant_presence")) ActionOutcome.Failure("Assistant Presence plugin disabled hai.")
    else runCatching { app.startActivity(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_LIVE_MEDIA, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)); ActionOutcome.Success("Live media access request bhej di. Fingerprint ya phone PIN approval ke baad controls khulenge.") }.getOrElse { ActionOutcome.Failure("Live media screen open nahi hui.") }
   }
  }
 
- fun isVisionCommand(raw: String): Boolean = CommandIntentParser.parseSequence(raw)?.any {
+ fun isScreenWorkflowCommand(raw: String): Boolean = ScreenWorkflowParser.parse(raw) != null
+ fun requiresScreenAuthentication(raw: String): Boolean =
+  ScreenWorkflowParser.parse(raw)?.let(ScreenActionSecurityPolicy::requiresAuthentication) == true
+ fun isCancelScreenAutomationCommand(raw: String): Boolean =
+  norm(raw) in setOf("stop automation", "cancel automation", "stop screen automation", "automation stop", "automation cancel", "screen operator stop")
+ fun cancelScreenAutomation(): Boolean = ScreenWorkflowControl.cancelCurrent()
+
+ fun isVisionCommand(raw: String): Boolean = isScreenWorkflowCommand(raw) || CommandIntentParser.parseSequence(raw)?.any {
   it is ParsedDeviceCommand.AnalyzeVision || it == ParsedDeviceCommand.ReadScreenText ||
   it is ParsedDeviceCommand.FindOnScreen || it == ParsedDeviceCommand.CaptureVisionSnapshot ||
   it is ParsedDeviceCommand.RememberVisionObservation || it is ParsedDeviceCommand.VisionToPicture ||
@@ -77,7 +103,44 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   it == ParsedDeviceCommand.TapLastFoundVisionElement
  } == true
 
- suspend fun executeVision(raw: String): String {
+ suspend fun executeVision(raw: String, authenticated: Boolean = false): String {
+  val workflow = ScreenWorkflowParser.parse(raw)
+  if (workflow != null) {
+   if (!registry.isEnabled("phone.accessibility")) return "Screen Automation plugin Plugins Hub mein disabled hai. Pehle enable karein."
+   val service = VexoraAccessibilityService.current
+    ?: return "Accessibility service enabled nahi hai. Android Settings > Accessibility mein VEXORA enable karein; Vivo par autostart aur background permission bhi allow karein."
+   val engine = ScreenWorkflowEngine(ScreenStepRunner { step ->
+    when (step.kind) {
+     ScreenStepKind.OPEN_APP -> if (!registry.isEnabled("phone.app_launcher")) Result.failure(IllegalStateException("App Launcher plugin Plugins Hub mein disabled hai.")) else when (val opened = appLauncher.open(step.target)) {
+      is PluginResult.Success -> Result.success(Unit)
+      is PluginResult.Failure -> Result.failure(IllegalStateException(opened.message))
+      is PluginResult.PermissionRequired -> Result.failure(IllegalStateException(opened.message))
+     }
+     ScreenStepKind.FOCUS -> if (service.focusTarget(ScreenNodeQuery(text = step.target, editable = true))) Result.success(Unit) else Result.failure(IllegalStateException("Editable field nahi mila: ${step.target}"))
+     ScreenStepKind.ENTER_TEXT -> if (service.typeIntoFocusedField(step.value)) Result.success(Unit) else Result.failure(IllegalStateException("Focused editable field mein text enter nahi ho saka."))
+     ScreenStepKind.SCROLL_TO -> if (service.scrollUntilTarget(ScreenNodeQuery(text = step.target), 5)) Result.success(Unit) else Result.failure(IllegalStateException("Scroll ke baad target nahi mila: ${step.target}"))
+     ScreenStepKind.CLICK -> {
+      val tapped = service.tapTarget(ScreenNodeQuery(text = step.target, clickable = true))
+      if (tapped) Result.success(Unit) else {
+       val visualText = findVisualScreenText(step.target)
+       if (!visualText.isNullOrBlank() && service.tapTarget(ScreenNodeQuery(text = visualText, clickable = true))) Result.success(Unit)
+       else Result.failure(IllegalStateException("Accessibility aur latest Live Vision frame dono mein clickable target nahi mila: ${step.target}"))
+      }
+     }
+     ScreenStepKind.BACK -> if (service.goBack()) Result.success(Unit) else Result.failure(IllegalStateException("Back action fail ho gaya."))
+     ScreenStepKind.WAIT -> try { Thread.sleep(step.waitMillis.coerceIn(0L, 5_000L)); Result.success(Unit) } catch (e: InterruptedException) { Thread.currentThread().interrupt(); Result.failure(e) }
+     else -> Result.failure(IllegalStateException("Unsupported screen workflow step: ${step.kind}"))
+    }
+   }, retryCount = 2)
+   ScreenWorkflowControl.attach(engine)
+   return try {
+    val result = engine.execute(workflow, authenticated) { /* UI receives terminal step summary below. */ }
+    val lines = result.statuses.filter { it.state != com.vexora.assistant.plugins.accessibility.ScreenStepStatus.State.RUNNING }
+     .map { "Step ${it.index}: ${it.message}" }
+    (if (result.completed) "Automation complete." else if (result.cancelled) "Automation stop kar di gayi." else "Automation ruk gayi.") +
+     if (lines.isEmpty()) "" else "\n" + lines.joinToString("\n")
+   } finally { ScreenWorkflowControl.detach(engine) }
+  }
   val steps = CommandIntentParser.parseSequence(raw) ?: return "Vision command samajh nahi aayi."
   val replies = mutableListOf<String>()
   for (parsed in steps) {
@@ -107,6 +170,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
     is ParsedDeviceCommand.SetMood -> ActionRequest("set_mood", mapOf("mood" to parsed.mood))
     ParsedDeviceCommand.TellJoke -> ActionRequest("tell_joke")
     ParsedDeviceCommand.SuggestSong -> ActionRequest("suggest_song")
+    ParsedDeviceCommand.PlayLocalMusic -> ActionRequest("open_local_music")
     else -> return "Is multi-step Vision command mein unsupported ya high-risk phone action hai. Use alag se confirm karein."
    }
    val outcome = actionRegistry.executeSequence(listOf(safeAction)).first()
@@ -131,9 +195,22 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   return executeVisionTool(call.first, args)
  }
 
+ private fun findVisualScreenText(query: String): String? {
+  if (!registry.isEnabled("assistant.vision")) return null
+  val result = runCatching {
+   kotlinx.coroutines.runBlocking {
+    registry.executeSafely("assistant.vision", "find_on_screen", mapOf("query" to query, "source" to "screen"), PluginExecutionContext(app))
+   }
+  }.getOrNull()
+  return (result as? PluginResult.Success)
+   ?.takeIf { it.data["found"] == "true" }
+   ?.data?.get("text")
+ }
+
  private suspend fun executeVisionTool(toolName: String, args: Map<String, String>): LocalCommandResult {
   if (!registry.isEnabled("assistant.vision")) return LocalCommandResult("Live Vision plugin Plugins Hub mein disabled hai. Pehle enable karein.")
-  val visionArguments = args + ("mood" to (persona?.currentMoodName() ?: "JARVIS"))
+  val offline = (app as? VexoraApplication)?.connectivityMonitor?.mode?.value == AssistantConnectivityMode.OFFLINE_FALLBACK
+  val visionArguments = args + mapOf("mood" to (persona?.currentMoodName() ?: "JARVIS"), "offline_mode" to offline.toString())
   val result = registry.executeSafely("assistant.vision", toolName, visionArguments, PluginExecutionContext(app))
   return LocalCommandResult(resultMessage(result))
  }
@@ -286,32 +363,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
 
  fun execute(raw:String):LocalCommandResult? {
   val s=norm(raw)
-  CommandIntentParser.parseSequence(raw)?.let { steps ->
-   val requests = steps.map { parsed -> when (parsed) {
-    ParsedDeviceCommand.TorchOn -> ActionRequest("torch_on")
-    ParsedDeviceCommand.TorchOff -> ActionRequest("torch_off")
-    ParsedDeviceCommand.RecorderStart -> ActionRequest("recording_start")
-    ParsedDeviceCommand.RecorderStop -> ActionRequest("recording_stop")
-    ParsedDeviceCommand.RecorderList -> ActionRequest("recording_list")
-    is ParsedDeviceCommand.Dial -> ActionRequest("dial_phone", mapOf("number" to parsed.number))
-    is ParsedDeviceCommand.CallContact -> ActionRequest("call_contact", mapOf("name" to parsed.name))
-    is ParsedDeviceCommand.ComposeSms -> ActionRequest("compose_sms", mapOf("number" to parsed.number, "message" to parsed.message))
-    is ParsedDeviceCommand.SendSms -> ActionRequest("send_sms", mapOf("number" to parsed.number, "message" to parsed.message))
-    is ParsedDeviceCommand.OpenApp -> ActionRequest("open_app", mapOf("app" to parsed.target))
-    ParsedDeviceCommand.ListApps -> ActionRequest("list_apps")
-    ParsedDeviceCommand.ScreenRead -> ActionRequest("screen_read")
-    is ParsedDeviceCommand.ScreenTap -> ActionRequest("screen_tap", mapOf("text" to parsed.text))
-    is ParsedDeviceCommand.ScreenType -> ActionRequest("screen_type", mapOf("text" to parsed.text))
-    ParsedDeviceCommand.ScreenBack -> ActionRequest("screen_back")
-    ParsedDeviceCommand.ScreenScroll -> ActionRequest("screen_scroll")
-    ParsedDeviceCommand.WifiSettings -> ActionRequest("open_wifi_settings")
-    ParsedDeviceCommand.SystemSettings -> ActionRequest("open_system_settings")
-    is ParsedDeviceCommand.SetMood -> ActionRequest("set_mood", mapOf("mood" to parsed.mood))
-    ParsedDeviceCommand.TellJoke -> ActionRequest("tell_joke")
-    ParsedDeviceCommand.SuggestSong -> ActionRequest("suggest_song")
-    ParsedDeviceCommand.OpenLiveMedia -> ActionRequest("open_live_media")
-    else -> ActionRequest("vision_async_only")
-   } }
+  OfflineCommandBrain.plan(raw)?.let { requests ->
    val results = actionRegistry.executeSequence(requests)
    return LocalCommandResult(results.joinToString("\n") { result -> when (result) {
     is ActionOutcome.Success -> result.message

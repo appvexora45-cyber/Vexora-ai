@@ -50,6 +50,15 @@ class CommandIntentParserTest {
         assertEquals(ParsedDeviceCommand.SuggestSong, CommandIntentParser.parse("suggest a song"))
         assertEquals(ParsedDeviceCommand.OpenLiveMedia, CommandIntentParser.parse("open live media"))
     }
+    @Test fun parsesOfflineSynonymsAndNaturalMultiStepConnector() {
+        assertEquals(ParsedDeviceCommand.TorchOn, CommandIntentParser.parse("light on"))
+        assertEquals(ParsedDeviceCommand.TorchOff, CommandIntentParser.parse("torch stop"))
+        assertEquals(
+            listOf(ParsedDeviceCommand.TorchOn, ParsedDeviceCommand.TellJoke),
+            CommandIntentParser.parseSequence("torch on and joke sunao")
+        )
+    }
+
     @Test fun doesNotTreatRecordingAsAnApp() {
         assertNull(CommandIntentParser.parse("open recording 2"))
     }

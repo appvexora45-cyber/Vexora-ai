@@ -38,3 +38,8 @@ The workflow is stored at `.github/workflows/android-apk.yml`. It is manual-only
 
 ## Security
 Gemini secret keys must stay in Supabase project secrets, never inside the Android APK or repository.
+
+
+## Step 12 Android compatibility
+
+Screen Operator targets standard Android Accessibility APIs across Samsung, Xiaomi, Pixel, OPPO, Vivo and AOSP-based devices, subject to OS permissions and device policies. Compose layouts center and constrain content on larger windows while remaining full-width and scrollable on compact phones. See [Step 12 Android compatibility](docs/STEP_12_ANDROID_COMPATIBILITY.md) for device, permission and tablet/foldable test guidance.
