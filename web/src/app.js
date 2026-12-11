@@ -49,12 +49,24 @@ async function addMessage(role, text, persist = true) {
   node.append(label, body);
   $("conversation").append(node);
   node.scrollIntoView({ block: "nearest" });
+  const eventCount = $("event-count");
+  if (eventCount) eventCount.textContent = `${$("conversation").children.length} EVENTS`;
+  const orb = $("arc-orb");
+  if (orb) orb.dataset.state = role === "user" ? "processing" : "responding";
   if (persist) await memory.saveMessage(role, text);
 }
 function speak(text) {
   if (!capabilities.speechOutput) return;
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.rate = 1;
+  const orb = $("arc-orb");
+  const caption = $("orb-caption");
+  if (orb) orb.dataset.state = "speaking";
+  if (caption) caption.textContent = "VEXORA CORE · SPEAKING";
+  utterance.onend = utterance.onerror = () => {
+    if (orb) orb.dataset.state = "standby";
+    if (caption) caption.textContent = "VEXORA CORE · STANDBY";
+  };
   speechSynthesis.cancel();
   speechSynthesis.speak(utterance);
 }
@@ -74,9 +86,19 @@ function renderCapabilities() {
     return li;
   }));
   const signedIn = Boolean(authClient?.readSession()?.access_token);
+  const networkLabel = signedIn && navigator.onLine ? "CONNECTED" : navigator.onLine ? "ONLINE" : "OFFLINE";
+  const networkDetail = signedIn && navigator.onLine ? "Supabase session available" : navigator.onLine ? "Local-first connection" : "Local memory · queued sync";
   $("connection-status").textContent = signedIn
     ? (navigator.onLine ? "Supabase connected · online" : "Offline · local memory available")
     : (navigator.onLine ? "Online · local-first" : "Offline · local mode");
+  if ($("hud-network")) $("hud-network").textContent = networkLabel;
+  if ($("hud-network-detail")) $("hud-network-detail").textContent = networkDetail;
+  if ($("hud-voice")) $("hud-voice").textContent = capabilities.speechInput || capabilities.speechOutput ? "AVAILABLE" : "LIMITED";
+  if ($("hud-voice-detail")) $("hud-voice-detail").textContent = `Input ${capabilities.speechInput ? "on" : "off"} · output ${capabilities.speechOutput ? "on" : "off"}`;
+  if ($("hud-vision")) $("hud-vision").textContent = capabilities.camera || capabilities.screenShare ? "AVAILABLE" : "LIMITED";
+  if ($("hud-vision-detail")) $("hud-vision-detail").textContent = `Camera ${capabilities.camera ? "on" : "off"} · screen ${capabilities.screenShare ? "on" : "off"}`;
+  if ($("hud-persona")) $("hud-persona").textContent = String(persona.mood ?? "JARVIS").toUpperCase();
+  if ($("hud-persona-detail")) $("hud-persona-detail").textContent = "Adaptive response engine";
   for (const hint of capabilityGuidance(capabilities)) console.info(hint);
 }
 async function refreshContinuityInbox() {
@@ -218,9 +240,11 @@ async function flushBrowserMediaQueue() {
   } catch (error) { console.warn("Offline media replay pending:", error.message); }
 }
 window.addEventListener("online", () => {
+  renderCapabilities();
   flushBrowserMediaQueue();
   continuityClient?.flushOfflineQueue().catch(error => console.warn("Drop replay pending:", error.message));
 });
+window.addEventListener("offline", renderCapabilities);
 
 $("remote-action-form")?.addEventListener("submit", async event => {
   event.preventDefault();
