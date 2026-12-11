@@ -81,7 +81,12 @@ class DeviceContinuityRepository(context: Context) {
                 else -> throw IllegalArgumentException("Unsupported private media type.")
             }
             val queue = readPrivateMediaQueue()
-            if (queue.length() >= 20) throw IOException("Offline media queue is full.")
+            val queuedBytes = (0 until queue.length()).sumOf { index ->
+                File(appContext.filesDir, queue.optJSONObject(index)?.optString("file_name").orEmpty()).length()
+            }
+            if (queue.length() >= 20 || queuedBytes + bytes.size > 200L * 1024L * 1024L) {
+                throw IOException("Encrypted offline media queue is full (20 files / 200 MB maximum).")
+            }
             val id = UUID.randomUUID().toString()
             val file = File(appContext.filesDir, "vexora-private-media-$id.enc")
             file.writeBytes(queueCipher.encryptBytes(bytes))
@@ -110,8 +115,11 @@ class DeviceContinuityRepository(context: Context) {
                 val bytes = queueCipher.decryptBytes(file.readBytes())
                 val mime = item.getString("mime_type")
                 val kind = item.getString("kind")
-                val result = privateMediaStorage.upload(session, deviceId, bytes, mime)
-                sendPrivateMediaDrop(session, kind, result.getString("object_path"), mime)
+                val objectPath = item.optString("object_path").ifBlank {
+                    privateMediaStorage.upload(session, deviceId, bytes, mime).getString("object_path")
+                        .also { item.put("object_path", it) }
+                }
+                sendPrivateMediaDrop(session, kind, objectPath, mime)
                 file.delete()
                 uploaded++
             } catch (error: IOException) {
@@ -134,7 +142,8 @@ class DeviceContinuityRepository(context: Context) {
 
     fun sendPrivateMediaDrop(session: AuthSession, kind: String, objectPath: String, mimeType: String): Boolean {
         require(kind in setOf("image", "voice", "video")) { "Unsupported private media Drop type." }
-        PrivateMediaPathPolicy.validate(session.userId, objectPath)
+        val pathParts = PrivateMediaPathPolicy.validate(session.userId, objectPath)
+        require(pathParts[1] == deviceId) { "Private media must be shared by the device that uploaded it." }
         val row = JSONObject().put("id", UUID.randomUUID().toString())
             .put("user_id", session.userId).put("source_device_id", deviceId)
             .put("kind", kind)
@@ -248,9 +257,8 @@ class DeviceContinuityRepository(context: Context) {
 
     fun revokeDevice(session: AuthSession, targetDeviceId: String) {
         require(targetDeviceId.isNotBlank() && targetDeviceId != deviceId) { "Cannot revoke this device." }
-        request(session,
-            "/rest/v1/continuity_devices?device_id=eq.${URLEncoder.encode(targetDeviceId, Charsets.UTF_8.name())}",
-            "PATCH", JSONObject().put("revoked_at", Instant.now().toString()).toString(), "return=minimal")
+        request(session, "/rest/v1/rpc/revoke_continuity_device", "POST",
+            JSONObject().put("p_target_device_id", targetDeviceId).toString())
     }
 
     fun requestRemoteAction(session: AuthSession, targetDeviceId: String, actionName: String, arguments: JSONObject = JSONObject()): String {

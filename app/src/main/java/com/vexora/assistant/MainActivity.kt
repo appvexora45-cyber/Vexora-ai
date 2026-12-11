@@ -613,7 +613,7 @@ class MainActivity : FragmentActivity() {
                 val file = java.io.File(mediaDir, "vexora-private-media-${System.currentTimeMillis()}.$extension")
                 withContext(Dispatchers.IO) { file.writeBytes(bytes) }
                 val contentUri = androidx.core.content.FileProvider.getUriForFile(
-                    this@MainActivity, "${BuildConfig.APPLICATION_ID}.fileprovider", file
+                    this@MainActivity, packageName + ".fileprovider", file
                 )
                 val view = Intent(Intent.ACTION_VIEW).setDataAndType(contentUri, mimeType)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
