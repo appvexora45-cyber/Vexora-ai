@@ -1,0 +1,150 @@
+const ALLOWED_DROP_KINDS = new Set(["note", "command", "link", "image", "voice", "video", "media"]);
+const ALLOWED_REMOTE_ACTIONS = new Set(["open_app", "set_torch", "read_screen", "tap_text", "type_text", "navigate_back", "scroll_forward", "continue_session"]);
+
+function cleanText(value, max = 4000) {
+  const text = String(value ?? "").trim();
+  if (!text || text.length > max) throw new TypeError("Drop content is empty or too large.");
+  return text;
+}
+function safePayload(kind, value) {
+  if (!ALLOWED_DROP_KINDS.has(kind)) throw new TypeError("Unsupported handoff type.");
+  if (kind === "link" || ["image", "voice", "video", "media"].includes(kind)) {
+    const url = new URL(cleanText(value, 2048));
+    if (url.protocol !== "https:") throw new TypeError("Handoff media must use an HTTPS URL.");
+    return { url: url.href };
+  }
+  return { text: cleanText(value, kind === "command" ? 2000 : 4000) };
+}
+async function sha256Hex(value, cryptoImpl = globalThis.crypto) {
+  const digest = await cryptoImpl.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+function makeCode(cryptoImpl = globalThis.crypto) {
+  const bytes = new Uint8Array(5);
+  cryptoImpl.getRandomValues(bytes);
+  return [...bytes].map(value => (value % 36).toString(36)).join("").toUpperCase();
+}
+function deviceId(storage, cryptoImpl = globalThis.crypto) {
+  let id = storage?.getItem("vexora.continuity.device.v1");
+  if (!id) {
+    id = cryptoImpl.randomUUID();
+    storage?.setItem("vexora.continuity.device.v1", id);
+  }
+  return id;
+}
+
+export class ContinuityClient {
+  constructor({ url, publishableKey, auth, storage = globalThis.localStorage, fetchImpl = globalThis.fetch, cryptoImpl = globalThis.crypto, deviceLabel = globalThis.navigator?.userAgent ?? "VEXORA device", platform = "web" } = {}) {
+    if (!/^https:\/\//i.test(String(url ?? ""))) throw new TypeError("Supabase URL must use HTTPS.");
+    if (!publishableKey || !auth) throw new TypeError("Authenticated Supabase configuration is required.");
+    this.url = url.replace(/\/$/, "");
+    this.key = publishableKey;
+    this.auth = auth;
+    this.storage = storage;
+    this.fetchImpl = fetchImpl;
+    this.crypto = cryptoImpl;
+    this.id = deviceId(storage, cryptoImpl);
+    this.label = String(deviceLabel).slice(0, 80);
+    this.platform = ["android", "ios", "web", "desktop"].includes(platform) ? platform : "unknown";
+  }
+  async headers(extra = {}) {
+    const token = await this.auth.getAccessToken();
+    if (!token) throw new Error("Sign in to use VEXORA device continuity.");
+    return { apikey: this.key, Authorization: "Bearer " + token, "Content-Type": "application/json", ...extra };
+  }
+  async request(table, query = "", options = {}) {
+    const response = await this.fetchImpl(this.url + "/rest/v1/" + table + query, {
+      ...options, headers: await this.headers(options.headers)
+    });
+    const body = await response.text();
+    if (!response.ok) throw new Error("Continuity request failed (" + response.status + ").");
+    return body ? JSON.parse(body) : [];
+  }
+  async register() {
+    const session = await this.auth.getSession();
+    if (!session?.user?.id) throw new Error("Sign in before registering this device.");
+    const rows = await this.request("continuity_devices", "?on_conflict=user_id,device_id", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+      body: JSON.stringify([{ user_id: session.user.id, device_id: this.id, label: this.label, platform: this.platform, last_seen_at: new Date().toISOString(), revoked_at: null }])
+    });
+    return rows[0] ?? { device_id: this.id };
+  }
+  async devices() {
+    await this.register();
+    return this.request("continuity_devices", "?select=device_id,label,platform,last_seen_at,revoked_at&revoked_at=is.null&order=last_seen_at.desc");
+  }
+  async createPairingCode() {
+    await this.register();
+    const code = makeCode(this.crypto);
+    const session = await this.auth.getSession();
+    const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
+    await this.request("continuity_pairing_sessions", "", {
+      method: "POST", headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ user_id: session.user.id, source_device_id: this.id, code_hash: await sha256Hex(code, this.crypto), expires_at: expiresAt })
+    });
+    return { code, expiresAt };
+  }
+  async pairWithCode(rawCode) {
+    await this.register();
+    const code = cleanText(rawCode, 12).replace(/\s+/g, "").toUpperCase();
+    if (!/^[A-Z0-9]{10}$/.test(code)) throw new TypeError("Enter the 10-character pairing code.");
+    const hash = await sha256Hex(code, this.crypto);
+    const matches = await this.request("continuity_pairing_sessions", "?select=id,user_id,source_device_id,expires_at,consumed_at&code_hash=eq." + hash + "&limit=1");
+    const invite = matches[0];
+    if (!invite || invite.consumed_at || Date.parse(invite.expires_at) <= Date.now()) throw new Error("Pairing code is invalid, expired, or already used.");
+    const session = await this.auth.getSession();
+    if (invite.user_id !== session?.user?.id) throw new Error("Both devices must be signed into the same VEXORA account.");
+    const consumed = await this.request("continuity_pairing_sessions", "?id=eq." + invite.id + "&consumed_at=is.null&select=id", {
+      method: "PATCH", headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ consumed_at: new Date().toISOString(), paired_device_id: this.id })
+    });
+    if (consumed.length !== 1) throw new Error("Pairing code was already used. Create a new code.");
+    await this.request("continuity_devices", "?device_id=eq." + invite.source_device_id, {
+      method: "PATCH", headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ last_seen_at: new Date().toISOString() })
+    });
+    return { paired: true, sourceDeviceId: invite.source_device_id };
+  }
+  async sendDrop(kind, value, targetDeviceId = null) {
+    await this.register();
+    const session = await this.auth.getSession();
+    const payload = safePayload(kind, value);
+    const rows = await this.request("continuity_drop_items", "", {
+      method: "POST", headers: { Prefer: "return=representation" },
+      body: JSON.stringify([{ user_id: session.user.id, source_device_id: this.id, target_device_id: targetDeviceId, kind, payload }])
+    });
+    return rows[0];
+  }
+  async inbox() {
+    await this.register();
+    return this.request("continuity_drop_items", "?select=id,source_device_id,kind,payload,created_at,expires_at&deleted_at=is.null&delivered_at=is.null&expires_at=gt." + encodeURIComponent(new Date().toISOString()) + "&or=(target_device_id.is.null,target_device_id.eq." + this.id + ")&source_device_id=neq." + this.id + "&order=created_at.desc&limit=50");
+  }
+  async markDelivered(id) {
+    return this.request("continuity_drop_items", "?id=eq." + encodeURIComponent(id), {
+      method: "PATCH", headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ delivered_at: new Date().toISOString() })
+    });
+  }
+  async requestRemoteAction(targetDeviceId, actionName, argumentsObject = {}) {
+    if (!ALLOWED_REMOTE_ACTIONS.has(actionName)) throw new TypeError("Unsupported remote action.");
+    await this.register();
+    const session = await this.auth.getSession();
+    const rows = await this.request("continuity_remote_actions", "", {
+      method: "POST", headers: { Prefer: "return=representation" },
+      body: JSON.stringify([{ user_id: session.user.id, source_device_id: this.id, target_device_id: targetDeviceId, action_name: actionName, arguments: argumentsObject }])
+    });
+    return rows[0];
+  }
+  async pendingRemoteActions() {
+    await this.register();
+    return this.request("continuity_remote_actions", "?select=id,source_device_id,action_name,arguments,created_at,expires_at&target_device_id=eq." + this.id + "&status=eq.pending&expires_at=gt." + encodeURIComponent(new Date().toISOString()) + "&order=created_at.asc&limit=20");
+  }
+  async revokeDevice(targetDeviceId) {
+    if (targetDeviceId === this.id) throw new Error("Use sign out to remove this device.");
+    return this.request("continuity_devices", "?device_id=eq." + encodeURIComponent(targetDeviceId), {
+      method: "PATCH", headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ revoked_at: new Date().toISOString() })
+    });
+  }
+}
