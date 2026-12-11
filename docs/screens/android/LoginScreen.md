@@ -11,3 +11,6 @@ Email/password authentication and OAuth entry; displays authentication errors an
 
 ## Scope note
 This file is the screen-specific inventory/specification for the existing UI. It does not claim that an embedded web panel is an independent route or that this documentation replaces the implementation file.
+
+## Branding
+The sign-in header displays the full brand artwork from assets/branding/vexora-logo.svg through its identical Android assets mirror. See docs/screens/BRANDING.md.

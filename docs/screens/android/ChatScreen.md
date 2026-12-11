@@ -11,3 +11,6 @@ Primary assistant conversation, command composer, chat messages, voice/plugin/me
 
 ## Scope note
 This file is the screen-specific inventory/specification for the existing UI. It does not claim that an embedded web panel is an independent route or that this documentation replaces the implementation file.
+
+## Branding
+The compact chat header uses the Android launcher mark derived from assets/branding/vexora-launcher-icon.svg, paired with the VEXORA AI wordmark. See docs/screens/BRANDING.md.
