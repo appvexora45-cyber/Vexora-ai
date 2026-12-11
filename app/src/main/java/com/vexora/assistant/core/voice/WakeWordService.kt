@@ -184,6 +184,7 @@ class WakeWordService : Service(), RecognitionListener {
                     } else if (change == AudioManager.AUDIOFOCUS_GAIN && !manuallyPaused &&
                         presencePrefs.getBoolean("wake_word_enabled", false)) {
                         paused = false
+                        abandonAudioFocus()
                         startListening()
                     }
                 }
