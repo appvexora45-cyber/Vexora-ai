@@ -223,10 +223,12 @@ Deno.serve(async (req: Request) => {
       const text = typeof payload.text === "string" ? payload.text.trim() : "";
       if (!text || text.length > 5000) return json({ error: "Voice text 1 se 5000 characters ka hona chahiye." }, 400);
       const key = Deno.env.get("FISH_AUDIO_API_KEY_12");
-      if (!key) throw new MediaError("Fish Audio voice provider is not configured in Supabase Secrets.", 503);
+      const referenceId = Deno.env.get("FISH_AUDIO_REFERENCE_ID_12");
+      if (!key) throw new MediaError("Fish Audio API key is not configured in Supabase Secrets.", 503);
+      if (!referenceId) throw new MediaError("Fish Audio needs a voice reference ID. Add FISH_AUDIO_REFERENCE_ID_12 from your chosen Fish Audio voice.", 503);
       const response = await fetch("https://api.fish.audio/v1/tts", {
         method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json", model: "s3-pro-free" },
-        body: JSON.stringify({ text, format: "mp3" }), signal: AbortSignal.timeout(55000)
+        body: JSON.stringify({ text, reference_id: referenceId, format: "mp3" }), signal: AbortSignal.timeout(55000)
       });
       if (!response.ok) {
         console.error("Fish Audio TTS status", response.status);

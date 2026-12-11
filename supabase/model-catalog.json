@@ -331,9 +331,12 @@
       "backup_order": {
         "voice": 1
       },
-      "free_tier": "s3-pro-free is free to call but has no latency or uptime guarantee.",
+      "free_tier": "s3-pro-free is free to call without a latency or uptime guarantee; a Fish Audio voice reference ID is required.",
       "slots": [
         12
+      ],
+      "required_config": [
+        "FISH_AUDIO_REFERENCE_ID_12"
       ]
     }
   ],
