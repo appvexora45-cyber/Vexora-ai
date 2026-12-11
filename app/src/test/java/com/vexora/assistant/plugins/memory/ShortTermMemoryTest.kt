@@ -9,6 +9,11 @@ class ShortTermMemoryPolicyTest {
         assertTrue(MemorySafetyFilter.isSensitive("OTP 123456"))
         assertTrue(MemorySafetyFilter.isSensitive("1234567890123456"))
     }
+    @Test fun blocksPersonalPinPhrasesAndUrduDigits() {
+        assertTrue(MemorySafetyFilter.isSensitive("mera pin 1234"))
+        assertTrue(MemorySafetyFilter.isSensitive("meri PIN hai ۴۵۶۷"))
+        assertTrue(MemorySafetyFilter.isSensitive("bank account 123456789"))
+    }
     @Test fun allowsOrdinaryCommands() {
         assertFalse(MemorySafetyFilter.isSensitive("Open WhatsApp"))
         assertFalse(MemorySafetyFilter.isSensitive("Turn torch on"))
