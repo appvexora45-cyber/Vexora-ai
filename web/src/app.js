@@ -524,7 +524,7 @@ $("auth-form").addEventListener("submit", event => { event.preventDefault(); $("
 $("sign-in").addEventListener("click", async () => {
   if (!authClient) return toast("Supabase configuration is missing.");
   const email = $("auth-email").value.trim(), password = $("auth-password").value;
-  try { await authClient.signIn(email, password); $("auth-password").value = ""; $("auth-menu").open = false; await refreshAuthUI(); await refreshContinuityUI(); toast("VEXORA account signed in."); }
+  try { await authClient.signIn(email, password); $("auth-password").value = ""; $("auth-menu").open = false; await refreshAuthUI(); await refreshContinuityUI(); await loadAiSettings(); toast("VEXORA account signed in."); }
   catch (error) { toast("Sign in failed: " + error.message); }
 });
 $("sign-up").addEventListener("click", async () => {
