@@ -870,7 +870,7 @@ class MainActivity : FragmentActivity() {
             val subtitle = pendingContactApproval?.let {
                 "Resolved contact: ${it.displayName} (${it.number}). Call karne ke liye fingerprint ya phone PIN se approve karein."
             } ?: "Sensitive action: ${text.take(140)}. Fingerprint ya phone PIN se approve karein."
-            authenticateSensitiveAction(subtitle = subtitle) {
+            authenticateSensitiveAction(onCancel = { pendingContactApproval = null }, subtitle = subtitle) {
                 secureCommandApproved = true
                 sendMessage(text, skipPermissionCheck)
                 secureCommandApproved = false
@@ -887,6 +887,7 @@ class MainActivity : FragmentActivity() {
         if (startsRecording && wakeWordEnabled) stopService(Intent(this, WakeWordService::class.java))
         val localCommand = commandRouter.execute(text)
         if (localCommand != null) {
+            pendingContactApproval = null
             val localNow = java.time.Instant.now().toString()
             val localChat = selectedChatId ?: "local-device"
             val localPair = listOf(
