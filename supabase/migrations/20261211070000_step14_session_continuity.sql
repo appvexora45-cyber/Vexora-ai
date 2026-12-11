@@ -52,7 +52,7 @@ begin
   insert into public.continuity_session_snapshots(user_id, device_id, active_chat_id, mood, messages, media_history)
   values (
     v_user_id, p_device_id, p_active_chat_id, p_mood,
-    (select coalesce(jsonb_agg(item order by item.item->>'created_at'), '[]'::jsonb)
+    (select coalesce(jsonb_agg(item order by item->>'created_at'), '[]'::jsonb)
       from (select distinct on (m.item->>'id') m.item as item
         from jsonb_array_elements(p_messages) as m(item)
         order by m.item->>'id', m.item->>'created_at' desc) dedup),
@@ -63,7 +63,7 @@ begin
     active_chat_id = coalesce(excluded.active_chat_id, public.continuity_session_snapshots.active_chat_id),
     mood = excluded.mood,
     messages = (
-      select coalesce(jsonb_agg(item order by item.item->>'created_at'), '[]'::jsonb)
+      select coalesce(jsonb_agg(item order by item->>'created_at'), '[]'::jsonb)
       from (
         select distinct on (m.item->>'id') m.item as item
         from jsonb_array_elements(public.continuity_session_snapshots.messages || excluded.messages) as m(item)
@@ -71,7 +71,7 @@ begin
       ) dedup
     ),
     media_history = (
-      select coalesce(jsonb_agg(item order by item.item->>'created_at'), '[]'::jsonb)
+      select coalesce(jsonb_agg(item order by item->>'created_at'), '[]'::jsonb)
       from (
         select distinct on (m.item->>'id') m.item as item
         from jsonb_array_elements(public.continuity_session_snapshots.media_history || excluded.media_history) as m(item)
