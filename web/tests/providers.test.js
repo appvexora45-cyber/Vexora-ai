@@ -18,6 +18,7 @@ test("assistant client sends bounded messages and bearer auth without exposing p
   assert.equal(JSON.parse(request.options.body).message, "Hi");
   await assert.rejects(() => client.sendMessage({ message: " " }), /1–12000/);
   assert.throws(() => new AssistantApiClient({ endpoint: "http://unsafe.example/api" }), /HTTPS/);
+  assert.throws(() => new AssistantApiClient({ endpoint: "//unsafe.example/api" }), /HTTPS/);
 });
 
 test("media generation validates media kind, prompt and returned HTTPS URL", async () => {
