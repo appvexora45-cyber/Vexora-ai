@@ -212,7 +212,7 @@ export class ContinuityClient {
     const mergedMessages = [...byId.values()]
       .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).slice(-50);
     const localMedia = mediaHistory.filter(item => item?.id && /^https:\/\//i.test(item.url ?? ""))
-      .slice(-50).map(item => ({ id: item.id, url: item.url, kind: item.kind ?? "media", created_at: item.created_at ?? new Date().toISOString() }));
+      .slice(-50).map(item => ({ id: item.id, url: item.url, kind: item.mediaKind ?? item.kind ?? "media", created_at: item.created_at ?? new Date().toISOString() }));
     const mediaById = new Map();
     for (const item of [...(remote?.media_history ?? []), ...localMedia]) if (item?.id) mediaById.set(item.id, item);
     const mergedMedia = [...mediaById.values()].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).slice(-50);
