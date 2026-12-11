@@ -1,5 +1,7 @@
 package com.vexora.assistant.screens
 
+import android.graphics.Color as AndroidColor
+import android.webkit.WebView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.vexora.assistant.core.theme.*
 
 @Composable
@@ -42,6 +45,32 @@ fun ScreenHeader(title: String, subtitle: String = "", onBack: (() -> Unit)? = n
         action?.invoke()
     }
 }
+
+/** Renders a local SVG asset without a network request or JavaScript. */
+@Composable
+fun BrandSvg(assetName: String, modifier: Modifier = Modifier) {
+    val html = """
+        <!doctype html>
+        <html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+        <body style="margin:0;width:100%;height:100vh;overflow:hidden;background:transparent">
+          <img src="$assetName" alt="VEXORA AI" style="display:block;width:100%;height:100%;object-fit:contain">
+        </body></html>
+    """.trimIndent()
+    AndroidView(
+        modifier = modifier,
+        factory = { context ->
+            WebView(context).apply {
+                setBackgroundColor(AndroidColor.TRANSPARENT)
+                isHorizontalScrollBarEnabled = false
+                isVerticalScrollBarEnabled = false
+                settings.javaScriptEnabled = false
+                settings.domStorageEnabled = false
+                loadDataWithBaseURL("file:///android_asset/", html, "text/html", "UTF-8", null)
+            }
+        }
+    )
+}
+
 @Composable
 fun GlowOrb(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 132.dp) {
     Box(modifier.size(size).shadow(28.dp,CircleShape,ambientColor=VexoraColors.Cyan.copy(alpha=.5f),spotColor=VexoraColors.Blue.copy(alpha=.45f)).background(Brush.radialGradient(listOf(VexoraColors.TextPrimary,VexoraColors.Cyan,VexoraColors.Blue,VexoraColors.Background)),CircleShape).border(1.dp,VexoraColors.Cyan.copy(alpha=.8f),CircleShape),contentAlignment=Alignment.Center) {

@@ -25,11 +25,9 @@ fun LoginScreen(
     ScreenFrame {
         Spacer(Modifier.height(20.dp))
         Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.fillMaxWidth()) {
-            GlowOrb(size=104.dp); Spacer(Modifier.height(18.dp))
-            Text("VEXORA",color=VexoraColors.Cyan,style=MaterialTheme.typography.headlineMedium)
-            Text("YOUR AI. YOUR COMMAND.",color=VexoraColors.TextSecondary,fontSize=10.sp,letterSpacing=2.sp)
+            BrandSvg("vexora-logo.svg", Modifier.size(210.dp))
         }
-        Spacer(Modifier.height(30.dp))
+        Spacer(Modifier.height(20.dp))
         Text("Welcome back",color=VexoraColors.TextPrimary,style=MaterialTheme.typography.headlineMedium)
         Text("Sign in with your VEXORA account.",color=VexoraColors.TextSecondary,style=MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(22.dp))

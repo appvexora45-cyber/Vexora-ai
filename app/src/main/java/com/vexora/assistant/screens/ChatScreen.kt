@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -26,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vexora.assistant.R
 import com.vexora.assistant.StoredMessage
 import com.vexora.assistant.core.theme.*
 
@@ -74,8 +77,9 @@ fun ChatScreen(
                 IconButton(onClick = onMenu) {
                     Icon(Icons.Default.Menu, "Open menu", tint = VexoraColors.TextPrimary)
                 }
-                Column(Modifier.weight(1f)) {
-                    Text("VEXORA", color = VexoraColors.Cyan, fontWeight = FontWeight.Black, fontSize = 19.sp, letterSpacing = 2.sp)
+                Image(painter = painterResource(R.drawable.vexora_icon_foreground), contentDescription = "VEXORA AI", modifier = Modifier.size(34.dp))
+                Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                    Text("VEXORA AI", color = VexoraColors.Cyan, fontWeight = FontWeight.Black, fontSize = 17.sp, letterSpacing = 1.5.sp)
                     Text(email, color = VexoraColors.TextSecondary, fontSize = 10.sp, maxLines = 1)
                 }
                 Surface(
