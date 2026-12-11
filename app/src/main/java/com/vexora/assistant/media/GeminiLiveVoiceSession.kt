@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.withContext
 
 /**
@@ -50,6 +51,7 @@ class GeminiLiveVoiceSession(
                 GeminiLiveFrameBridge.attach { jpegBytes ->
                     session.sendRealtimeInput(video = Blob(data = jpegBytes, mimeType = "image/jpeg"))
                 }
+
                 val minIn = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
                 check(minIn > 0) { "Microphone audio format unavailable." }
                 val recorder = AudioRecord(
@@ -59,45 +61,66 @@ class GeminiLiveVoiceSession(
                     AudioFormat.ENCODING_PCM_16BIT,
                     maxOf(minIn * 2, 4096)
                 )
-                check(recorder.state == AudioRecord.STATE_INITIALIZED) { "Microphone initialize nahi hua." }
+                var player: AudioTrack? = null
+                try {
+                    check(recorder.state == AudioRecord.STATE_INITIALIZED) { "Microphone initialize nahi hua." }
+                    val minOut = AudioTrack.getMinBufferSize(24000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+                    check(minOut > 0) { "Audio output format unavailable." }
+                    val output = AudioTrack(
+                        AudioManager.STREAM_MUSIC, 24000, AudioFormat.CHANNEL_OUT_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT, maxOf(minOut, 4096), AudioTrack.MODE_STREAM
+                    )
+                    player = output
+                    check(output.state == AudioTrack.STATE_INITIALIZED) { "Audio output initialize nahi hua." }
 
-                val minOut = AudioTrack.getMinBufferSize(24000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-                val player = AudioTrack(
-                    AudioManager.STREAM_MUSIC, 24000, AudioFormat.CHANNEL_OUT_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT, maxOf(minOut, 4096), AudioTrack.MODE_STREAM
-                )
-                check(player.state == AudioTrack.STATE_INITIALIZED) { "Audio output initialize nahi hua." }
+                    coroutineScope {
+                        val microphoneJob = launch(Dispatchers.IO) {
+                            val buffer = ByteArray(2048)
+                            try {
+                                recorder.startRecording()
+                                while (isActive) {
+                                    val count = recorder.read(buffer, 0, buffer.size)
+                                    if (count == AudioRecord.ERROR_DEAD_OBJECT) {
+                                        throw IllegalStateException("Microphone connection was lost.")
+                                    }
+                                    if (count > 0) session.sendRealtimeInput(
+                                        audio = Blob(data = buffer.copyOf(count), mimeType = "audio/pcm;rate=16000")
+                                    )
+                                }
+                            } finally {
+                                if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                                    runCatching { recorder.stop() }
+                                }
+                            }
+                        }
 
-                coroutineScope {
-                    val microphoneJob = launch(Dispatchers.IO) {
-                        val buffer = ByteArray(2048)
-                        recorder.startRecording()
                         try {
-                            while (isActive) {
-                                val count = recorder.read(buffer, 0, buffer.size)
-                                if (count > 0) session.sendRealtimeInput(
-                                    audio = Blob(data = buffer.copyOf(count), mimeType = "audio/pcm;rate=16000")
-                                )
+                            output.play()
+                            session.receive().collect { message ->
+                                message.serverContent?.outputTranscription?.text?.takeIf { it.isNotBlank() }?.let(onTranscript)
+                                message.data?.let { bytes ->
+                                    withContext(Dispatchers.IO) { output.write(bytes, 0, bytes.size) }
+                                }
+                                if (message.serverContent?.interrupted == true) {
+                                    runCatching { output.pause() }
+                                    runCatching { output.flush() }
+                                    runCatching { output.play() }
+                                }
                             }
                         } finally {
-                            runCatching { recorder.stop() }
-                            recorder.release()
+                            GeminiLiveFrameBridge.detach()
+                            microphoneJob.cancelAndJoin()
                         }
                     }
-                    player.play()
-                    try {
-                        session.receive().collect { message ->
-                            message.serverContent?.outputTranscription?.text?.takeIf { it.isNotBlank() }?.let(onTranscript)
-                            message.data?.let { bytes ->
-                                withContext(Dispatchers.IO) { player.write(bytes, 0, bytes.size) }
-                            }
-                            if (message.serverContent?.interrupted == true) player.pause().also { player.flush(); player.play() }
-                        }
-                    } finally {
-                        GeminiLiveFrameBridge.detach()
-                        microphoneJob.cancel()
-                        runCatching { player.stop() }
-                        player.release()
+                } finally {
+                    GeminiLiveFrameBridge.detach()
+                    if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                        runCatching { recorder.stop() }
+                    }
+                    runCatching { recorder.release() }
+                    player?.let { output ->
+                        if (output.playState == AudioTrack.PLAYSTATE_PLAYING) runCatching { output.stop() }
+                        runCatching { output.release() }
                     }
                 }
             }
