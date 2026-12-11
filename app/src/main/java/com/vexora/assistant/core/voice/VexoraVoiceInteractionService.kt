@@ -16,10 +16,12 @@ class VexoraVoiceInteractionSessionService : VoiceInteractionSessionService() {
 }
 
 private class VexoraAssistantSession(context: android.content.Context) : VoiceInteractionSession(context) {
+    private val appContext = context
+
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
         startVoiceActivity(
-            Intent(context, MainActivity::class.java).apply {
+            Intent(appContext, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 putExtra("vexora_widget_voice", true)
             }
