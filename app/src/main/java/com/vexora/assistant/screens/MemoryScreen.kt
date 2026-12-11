@@ -1,6 +1,9 @@
 package com.vexora.assistant.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -32,27 +35,34 @@ fun MemoryScreen(
     var confirmAll by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<MemoryItem?>(null) }
 
-    ScreenFrame {
-        ScreenHeader("Memory", "Phone-first saved memories", onBack)
-        OutlinedTextField(
-            value = query, onValueChange = { query = it; onSearch(it) },
-            modifier = Modifier.fillMaxWidth(), singleLine = true,
-            placeholder = { Text("Search by words or date") },
-            leadingIcon = { Icon(Icons.Default.Search, null) }
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onSync, modifier = Modifier.weight(1f)) { Text("Sync now") }
-            OutlinedButton(onClick = { confirmAll = true }, enabled = true, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Default.Delete, null); Spacer(Modifier.width(5.dp)); Text("Sab delete")
+    BoxWithConstraints(Modifier.fillMaxSize().background(VexoraColors.Background)) {
+        LazyColumn(
+            Modifier.widthIn(max = minOf(maxWidth, 760.dp)).fillMaxSize().align(Alignment.TopCenter)
+                .padding(horizontal = VexoraSpacing.ScreenHorizontal),
+            contentPadding = PaddingValues(bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item { ScreenHeader("Memory", "Phone-first saved memories", onBack) }
+            item {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it; onSearch(it) },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    placeholder = { Text("Search by words or date") },
+                    leadingIcon = { Icon(Icons.Default.Search, null) }
+                )
             }
-        }
-        Spacer(Modifier.height(10.dp))
-        if (entries.isEmpty()) {
-            Text("Abhi koi memory nahi mili. Chat mein “Yaad rakho ke…” keh kar save karein.", color = VexoraColors.TextSecondary)
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                entries.forEach { item ->
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onSync, modifier = Modifier.weight(1f)) { Text("Sync now") }
+                    OutlinedButton(onClick = { confirmAll = true }, enabled = true, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.Delete, null); Spacer(Modifier.width(5.dp)); Text("Sab delete")
+                    }
+                }
+            }
+            if (entries.isEmpty()) {
+                item { Text("Abhi koi memory nahi mili. Chat mein “Yaad rakho ke…” keh kar save karein.", color = VexoraColors.TextSecondary) }
+            } else {
+                items(entries, key = { it.id }) { item ->
                     SectionCard {
                         Text(
                             SimpleDateFormat("dd MMM yyyy • hh:mm a", Locale.getDefault()).format(Date(item.createdAt)),
