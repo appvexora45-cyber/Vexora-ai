@@ -1,5 +1,5 @@
 const ALLOWED_DROP_KINDS = new Set(["note", "command", "link", "image", "voice", "video", "media"]);
-const ALLOWED_REMOTE_ACTIONS = new Set(["open_app", "set_torch", "read_screen", "tap_text", "type_text", "navigate_back", "scroll_forward", "continue_session"]);
+const ALLOWED_REMOTE_ACTIONS = new Set(["open_app", "read_screen", "tap_text", "type_text", "navigate_back", "scroll_forward"]);
 const OFFLINE_QUEUE_KEY = "vexora.continuity.offline.v1";
 const SENSITIVE_CONTENT = /(?:password|passcode|secret(?: key)?|api key|otp|cvv|cvc)\s*[:=]\s*\S+|\b\d{12,19}\b/i;
 
