@@ -106,10 +106,10 @@ Deno.serve(async (req: Request) => {
       const imageBase64 = typeof payload.image_base64 === "string" ? payload.image_base64 : "";
       const mime = payload.mime_type === "image/png" || payload.mime_type === "image/webp" ? payload.mime_type : "image/jpeg";
       if (imageBase64 && (imageBase64.length > 8_000_000 || !/^[A-Za-z0-9+/=]+$/.test(imageBase64))) return json({ error: "Reference image bohat bari ya invalid hai." }, 400);
-      const parts: any[] = [{ text: "Generate one image for this request: " + prompt }];
-      if (imageBase64) parts.push({ inlineData: { mimeType: mime, data: imageBase64 } });
+      const requestParts: any[] = [{ text: "Generate one image for this request: " + prompt }];
+      if (imageBase64) requestParts.push({ inlineData: { mimeType: mime, data: imageBase64 } });
       const result = await gemini("/v1beta/models/gemini-3.1-flash-image:generateContent", "POST", {
-        contents: [{ role: "user", parts }],
+        contents: [{ role: "user", parts: requestParts }],
         generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
       });
       const parts = result?.candidates?.[0]?.content?.parts ?? [];
