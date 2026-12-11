@@ -25,7 +25,9 @@ const mediaClient = authClient && config.mediaGenerationEndpoint
 const syncAdapter = authClient
   ? new SupabaseMemorySyncAdapter({ url: config.supabaseUrl, publishableKey: config.supabasePublishableKey, auth: authClient })
   : null;
-const capabilities = detectPlatform();\nfunction capabilitiesPlatform() { return capabilities.isIOS ? "ios" : capabilities.isAndroid ? "android" : "desktop"; }
+const capabilities = detectPlatform();
+function capabilitiesPlatform() { return capabilities.isIOS ? "ios" : capabilities.isAndroid ? "android" : "desktop"; }
+const continuityClient = authClient ? new ContinuityClient({ url: config.supabaseUrl, publishableKey: config.supabasePublishableKey, auth: authClient, platform: capabilitiesPlatform(), deviceLabel: navigator.userAgent }) : null;
 let activeStream = null;
 let installPrompt = null;
 let recognition = null;
@@ -330,6 +332,7 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
 }
 async function bootstrap() {
   await refreshAuthUI();
+  await refreshContinuityUI();
   const preferences = await memory.preferences();
   if (preferences.mood) persona.setMood(preferences.mood);
   const history = await memory.messages();
