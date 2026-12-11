@@ -1,6 +1,15 @@
 package com.vexora.assistant.plugins.recorder
 
 import android.content.Context
+import android.Manifest
+import com.vexora.assistant.core.plugin.PluginCategory
+import com.vexora.assistant.core.plugin.PluginExecutionContext
+import com.vexora.assistant.core.plugin.PluginPermission
+import com.vexora.assistant.core.plugin.PluginResult
+import com.vexora.assistant.core.plugin.PluginRiskLevel
+import com.vexora.assistant.core.plugin.PluginTool
+import com.vexora.assistant.core.plugin.PluginToolInput
+import com.vexora.assistant.core.plugin.VexoraPlugin
 import android.content.Intent
 import androidx.core.content.FileProvider
 import androidx.core.content.ContextCompat
@@ -112,4 +121,65 @@ class RecorderPlugin(private val context: Context) {
                     SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault())
                         .format(Date(file.lastModified()))
             }?.joinToString("\n") ?: "Abhi koi recording saved nahi hai."
+}
+
+
+/** Registered recorder capability exposed to the shared Plugins Hub and dispatcher. */
+class RecorderVexoraPlugin(context: Context) : VexoraPlugin {
+    private val recorder = RecorderPlugin(context.applicationContext)
+
+    override val id = "phone.recorder"
+    override val name = "Voice Recorder"
+    override val icon = "mic"
+    override val category = PluginCategory.PHONE
+    override val description = "Locally record, pause, resume, play, rename, share, and delete audio."
+    override val permissions = listOf(
+        PluginPermission(
+            name = "Microphone",
+            androidPermission = Manifest.permission.RECORD_AUDIO,
+            required = true,
+            rationale = "Microphone access is needed only while recording audio."
+        ),
+        PluginPermission(
+            name = "Notifications",
+            androidPermission = if (android.os.Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null,
+            required = false,
+            rationale = "Shows the persistent recording status and stop control."
+        )
+    )
+    override val tools = listOf(
+        PluginTool("recording_start", "Start a local audio recording", riskLevel = PluginRiskLevel.MEDIUM),
+        PluginTool("recording_pause", "Pause the active audio recording"),
+        PluginTool("recording_resume", "Resume a paused audio recording"),
+        PluginTool("recording_stop", "Stop and save the active audio recording", riskLevel = PluginRiskLevel.MEDIUM),
+        PluginTool("recording_list", "List saved audio recordings"),
+        PluginTool("recording_play", "Play a saved recording", listOf(PluginToolInput("number", "Recording number", required = true))),
+        PluginTool("recording_rename", "Rename a saved recording", listOf(PluginToolInput("number", "Recording number", required = true), PluginToolInput("name", "New recording name", required = true))),
+        PluginTool("recording_delete", "Delete a saved recording", listOf(PluginToolInput("number", "Recording number", required = true)), PluginRiskLevel.HIGH),
+        PluginTool("recording_share", "Share a saved recording", listOf(PluginToolInput("number", "Recording number", required = true)), PluginRiskLevel.MEDIUM)
+    )
+
+    override suspend fun onDisable() {
+        recorder.stop()
+    }
+
+    override suspend fun execute(
+        toolName: String,
+        arguments: Map<String, String>,
+        context: PluginExecutionContext
+    ): PluginResult {
+        val message = when (toolName) {
+            "recording_start" -> recorder.start()
+            "recording_pause" -> recorder.pause()
+            "recording_resume" -> recorder.resume()
+            "recording_stop" -> recorder.stop()
+            "recording_list" -> recorder.formattedList()
+            "recording_play" -> recorder.play(arguments["number"]?.toIntOrNull() ?: 0)
+            "recording_rename" -> recorder.rename(arguments["number"]?.toIntOrNull() ?: 0, arguments["name"].orEmpty())
+            "recording_delete" -> recorder.delete(arguments["number"]?.toIntOrNull() ?: 0)
+            "recording_share" -> recorder.share(arguments["number"]?.toIntOrNull() ?: 0)
+            else -> return PluginResult.Failure("UNKNOWN_TOOL", "Recorder tool nahi mila: $toolName")
+        }
+        return PluginResult.Success(message)
+    }
 }
