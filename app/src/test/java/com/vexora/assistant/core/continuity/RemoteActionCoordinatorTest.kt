@@ -74,4 +74,28 @@ class RemoteActionCoordinatorTest {
         assertEquals(RemoteActionResult.Executed("opened"), result)
         assertTrue(executed)
     }
+    @Test fun malformedOrSensitiveArgumentsAreRejectedBeforeApproval() = runBlocking {
+        var authenticated = false
+        var executed = false
+        val result = RemoteActionCoordinator { now }.dispatch(
+            RemoteActionEnvelope("bad-args", "phone-1", "type_text", "{\"text\":\"password: secret123\"}", now + 30_000L),
+            "phone-1",
+            LocalStep7Approval { authenticated = true; true },
+            RemoteActionReplayGuard { true },
+            ApprovedRemoteActionExecutor { _, _ -> executed = true; "ok" }
+        )
+        assertEquals(RemoteActionResult.Unsupported, result)
+        assertFalse(authenticated)
+        assertFalse(executed)
+    }
+
+    @Test fun requiredArgumentsMustBePresent() = runBlocking {
+        val result = RemoteActionCoordinator { now }.dispatch(
+            RemoteActionEnvelope("missing-args", "phone-1", "open_app", "{}", now + 30_000L),
+            "phone-1", LocalStep7Approval { true }, RemoteActionReplayGuard { true },
+            ApprovedRemoteActionExecutor { _, _ -> "should not run" }
+        )
+        assertEquals(RemoteActionResult.Unsupported, result)
+    }
+
 }
