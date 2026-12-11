@@ -80,8 +80,8 @@ class GeminiLiveVoiceSession(
                                 recorder.startRecording()
                                 while (isActive) {
                                     val count = recorder.read(buffer, 0, buffer.size)
-                                    if (count == AudioRecord.ERROR_DEAD_OBJECT) {
-                                        throw IllegalStateException("Microphone connection was lost.")
+                                    if (count < 0) {
+                                        throw IllegalStateException("Microphone read failed ($count).")
                                     }
                                     if (count > 0) session.sendRealtimeInput(
                                         audio = Blob(data = buffer.copyOf(count), mimeType = "audio/pcm;rate=16000")
@@ -99,7 +99,15 @@ class GeminiLiveVoiceSession(
                             session.receive().collect { message ->
                                 message.serverContent?.outputTranscription?.text?.takeIf { it.isNotBlank() }?.let(onTranscript)
                                 message.data?.let { bytes ->
-                                    withContext(Dispatchers.IO) { output.write(bytes, 0, bytes.size) }
+                                    withContext(Dispatchers.IO) {
+                                        var offset = 0
+                                        while (offset < bytes.size) {
+                                            val written = output.write(bytes, offset, bytes.size - offset)
+                                            if (written < 0) throw IllegalStateException("Audio playback failed ($written).")
+                                            if (written == 0) break
+                                            offset += written
+                                        }
+                                    }
                                 }
                                 if (message.serverContent?.interrupted == true) {
                                     runCatching { output.pause() }
