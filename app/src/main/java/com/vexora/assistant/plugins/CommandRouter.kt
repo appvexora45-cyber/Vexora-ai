@@ -258,8 +258,13 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   val call=parseFunction(raw) ?: return null
   return when(call.first) {
    "set_torch" -> android.Manifest.permission.CAMERA.takeIf { app.checkSelfPermission(it)!=android.content.pm.PackageManager.PERMISSION_GRANTED }
-   "dial_phone", "compose_sms", "open_app", "list_apps", "place_call" -> null
-   "call_contact" -> android.Manifest.permission.READ_CONTACTS.takeIf { app.checkSelfPermission(it)!=android.content.pm.PackageManager.PERMISSION_GRANTED }
+   "dial_phone", "compose_sms", "open_app", "list_apps" -> null
+   "place_call" -> android.Manifest.permission.CALL_PHONE.takeIf { app.checkSelfPermission(it)!=android.content.pm.PackageManager.PERMISSION_GRANTED }
+   "call_contact" -> when {
+    app.checkSelfPermission(android.Manifest.permission.READ_CONTACTS)!=android.content.pm.PackageManager.PERMISSION_GRANTED -> android.Manifest.permission.READ_CONTACTS
+    app.checkSelfPermission(android.Manifest.permission.CALL_PHONE)!=android.content.pm.PackageManager.PERMISSION_GRANTED -> android.Manifest.permission.CALL_PHONE
+    else -> null
+   }
    "send_sms" -> android.Manifest.permission.SEND_SMS.takeIf { app.checkSelfPermission(it)!=android.content.pm.PackageManager.PERMISSION_GRANTED }
    "start_recording" -> when {
     android.os.Build.VERSION.SDK_INT>=33 && app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED -> android.Manifest.permission.POST_NOTIFICATIONS
