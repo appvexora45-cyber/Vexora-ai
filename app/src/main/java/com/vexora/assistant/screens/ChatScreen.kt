@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -17,6 +18,9 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardActions
+import androidx.compose.ui.text.input.KeyboardOptions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -43,8 +47,20 @@ fun ChatScreen(
     connectivityMode: String = "ONLINE"
 ) {
     var input by remember { mutableStateOf("") }
+    val messageListState = rememberLazyListState()
     val online = connectivityMode == "ONLINE"
     val suggestions = listOf("Aaj ka plan banao", "Mujhe kuch samjhao", "Message likh do", "Ideas explore karo")
+    fun submitMessage() {
+        val clean = input.trim()
+        if (clean.isNotEmpty() && !busy) {
+            input = ""
+            onSend(clean)
+        }
+    }
+    LaunchedEffect(messages.size, busy, error) {
+        val count = messages.size + (if (busy) 1 else 0) + (if (error != null) 1 else 0)
+        if (count > 0) messageListState.animateScrollToItem(count - 1)
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(VexoraColors.Background)) {
         Column(
@@ -93,6 +109,8 @@ fun ChatScreen(
                     Spacer(Modifier.height(24.dp))
                     Text("Kya hukm hai?", color = VexoraColors.TextPrimary, style = MaterialTheme.typography.headlineMedium)
                     Text("Aapka AI assistant tayyar hai.", color = VexoraColors.TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                    if (busy) Text("VEXORA soch raha hai…", Modifier.padding(top = 12.dp), color = VexoraColors.Cyan, fontSize = 12.sp)
+                    if (error != null) Text(error, Modifier.padding(top = 12.dp), color = VexoraColors.Error, style = MaterialTheme.typography.bodySmall)
                     if (recordingActive) {
                         Spacer(Modifier.height(10.dp))
                         Text("● RECORDING ACTIVE", color = VexoraColors.Error, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -121,7 +139,8 @@ fun ChatScreen(
                 }
             } else {
                 LazyColumn(
-                    Modifier.weight(1f).fillMaxWidth(),
+                    state = messageListState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(vertical = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -174,16 +193,16 @@ fun ChatScreen(
                     placeholder = { Text("VEXORA ko message bhejein…") },
                     shape = RoundedCornerShape(24.dp),
                     maxLines = 4,
-                    enabled = !busy
+                    enabled = !busy,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { submitMessage() })
                 )
                 Spacer(Modifier.width(6.dp))
                 IconButton(onClick = onVoice) { Icon(Icons.Default.Mic, "Voice mode", tint = VexoraColors.Cyan) }
                 if (busy) IconButton(onClick = onStopAutomation) { Icon(Icons.Default.Stop, "Stop automation", tint = VexoraColors.Error) }
-                IconButton(enabled = input.isNotBlank() && !busy, onClick = {
-                    val text = input.trim()
-                    input = ""
-                    onSend(text)
-                }) { Icon(Icons.Default.Send, "Send", tint = VexoraColors.Cyan) }
+                IconButton(enabled = input.isNotBlank() && !busy, onClick = ::submitMessage) {
+                    Icon(Icons.Default.Send, "Send", tint = VexoraColors.Cyan)
+                }
             }
         }
     }
