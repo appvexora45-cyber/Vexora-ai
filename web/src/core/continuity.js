@@ -23,9 +23,17 @@ async function sha256Hex(value, cryptoImpl = globalThis.crypto) {
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 export function makeCode(cryptoImpl = globalThis.crypto) {
-  const bytes = new Uint8Array(10);
-  cryptoImpl.getRandomValues(bytes);
-  return [...bytes].map(value => (value % 36).toString(36)).join("").toUpperCase();
+  const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  let code = "";
+  while (code.length < 10) {
+    const bytes = new Uint8Array(16);
+    cryptoImpl.getRandomValues(bytes);
+    for (const value of bytes) {
+      if (value < 252) code += alphabet[value % 36];
+      if (code.length === 10) break;
+    }
+  }
+  return code;
 }
 export function randomId(cryptoImpl = globalThis.crypto) {
   if (typeof cryptoImpl.randomUUID === "function") return cryptoImpl.randomUUID();
