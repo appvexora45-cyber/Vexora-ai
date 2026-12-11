@@ -966,6 +966,7 @@ class MainActivity : FragmentActivity() {
                     pendingContactApproval = null
                     chatError = "Security verification nahi hui. Action cancel kar diya."
                     chatBusy = false
+                    finishWakeWordCommand()
                 }
             }
             return
@@ -980,6 +981,7 @@ class MainActivity : FragmentActivity() {
         if (result == null || chatId == null) {
             chatError = "Gemini device action execute nahi ho saka."
             chatBusy = false
+            finishWakeWordCommand()
             return
         }
         chatBusy = true
@@ -997,7 +999,7 @@ class MainActivity : FragmentActivity() {
                 loadChats()
             } catch (e: Exception) {
                 chatError = e.message ?: "Device action ka result save nahi ho saka."
-            } finally { chatBusy = false }
+            } finally { chatBusy = false; finishWakeWordCommand() }
         }
     }
 
