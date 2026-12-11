@@ -11,6 +11,44 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const windows = new Map<string, number[]>();
 const GEMINI = "https://generativelanguage.googleapis.com";
 
+class MediaError extends Error {
+  constructor(message: string, readonly status: number = 502) {
+    super(message);
+    this.name = "MediaError";
+  }
+}
+
+function serviceRoleConfig() {
+  const url = Deno.env.get("SUPABASE_URL");
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !key) throw new MediaError("Media job ownership storage is not configured.", 503);
+  return { url: url.replace(/\\/$/, ""), key };
+}
+
+async function storeVideoJob(userId: string, interactionId: string) {
+  const { url, key } = serviceRoleConfig();
+  const response = await fetch(url + "/rest/v1/vexora_media_jobs", {
+    method: "POST",
+    headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({ interaction_id: interactionId, user_id: userId }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new MediaError("Video job ownership could not be saved securely.", 503);
+}
+
+async function ownsVideoJob(userId: string, interactionId: string): Promise<boolean> {
+  const { url, key } = serviceRoleConfig();
+  const query = "?select=interaction_id&interaction_id=eq." + encodeURIComponent(interactionId) +
+    "&user_id=eq." + encodeURIComponent(userId) + "&limit=1";
+  const response = await fetch(url + "/rest/v1/vexora_media_jobs" + query, {
+    headers: { apikey: key, Authorization: "Bearer " + key },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new MediaError("Video job ownership could not be verified.", 503);
+  const rows = await response.json();
+  return Array.isArray(rows) && rows.length === 1;
+}
+
 async function verifiedUser(req: Request): Promise<string | null> {
   const token = req.headers.get("authorization")?.split(" ").slice(1).join(" ").trim();
   const url = Deno.env.get("SUPABASE_URL");
@@ -28,7 +66,7 @@ async function verifiedUser(req: Request): Promise<string | null> {
 
 async function gemini(path: string, method: string, body?: unknown) {
   const key = Deno.env.get("GEMINI_API_KEY");
-  if (!key) throw new Error("GEMINI_API_KEY server secret configure nahi hai.");
+  if (!key) throw new MediaError("Gemini provider is not configured on this server.", 503);
   const response = await fetch(GEMINI + path, {
     method,
     headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
@@ -38,9 +76,9 @@ async function gemini(path: string, method: string, body?: unknown) {
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
     console.error("Gemini media status", response.status, result?.error?.status ?? "unknown");
-    if (response.status === 429) throw new Error("Gemini ki request limit poori hai. Baad mein try karein.");
-    if (response.status === 401 || response.status === 403) throw new Error("Gemini API key ya model access check karein.");
-    throw new Error(typeof result?.error?.message === "string" ? result.error.message.slice(0, 350) : "Gemini media request fail hui.");
+    if (response.status === 429) throw new MediaError("Gemini request quota is exhausted. Try again later.", 429);
+    if (response.status === 401 || response.status === 403) throw new MediaError("Gemini credentials or model access are not configured correctly.", 503);
+    throw new MediaError("Gemini media provider request failed.", 502);
   }
   return result;
 }
@@ -123,6 +161,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "start_video") {
+      serviceRoleConfig();
       const prompt = typeof payload.prompt === "string" ? payload.prompt.trim() : "";
       if (!prompt || prompt.length > 3000) return json({ error: "Video prompt 1 se 3000 characters ka hona chahiye." }, 400);
       const result = await gemini("/v1beta/interactions", "POST", {
@@ -134,12 +173,14 @@ Deno.serve(async (req: Request) => {
       });
       const id = typeof result?.id === "string" ? result.id : typeof result?.name === "string" ? result.name : "";
       if (!id) throw new Error("Video job start nahi hui. Gemini response mein job ID nahi mili.");
+      await storeVideoJob(userId, id);
       return json({ interaction_id: id, status: result.status ?? "in_progress" }, 202);
     }
 
     if (action === "video_status") {
       const id = typeof payload.interaction_id === "string" ? payload.interaction_id : "";
       if (!/^[A-Za-z0-9_:-]{8,220}$/.test(id)) return json({ error: "Video job ID invalid hai." }, 400);
+      if (!(await ownsVideoJob(userId, id))) return json({ error: "Video job not found for this account." }, 404);
       const result = await gemini("/v1beta/interactions/" + encodeURIComponent(id), "GET");
       const status = typeof result?.status === "string" ? result.status : "unknown";
       if (status !== "completed") {
@@ -157,7 +198,9 @@ Deno.serve(async (req: Request) => {
 
     return json({ error: "Unknown media action." }, 400);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Media request fail hui.";
-    return json({ error: message.slice(0, 500) }, 502);
+    const status = error instanceof MediaError ? error.status : 502;
+    const message = error instanceof MediaError ? error.message : "Media provider request failed.";
+    console.error("VEXORA media request failed", status, error instanceof Error ? error.name : "UnknownError");
+    return json({ error: message }, status);
   }
 });
