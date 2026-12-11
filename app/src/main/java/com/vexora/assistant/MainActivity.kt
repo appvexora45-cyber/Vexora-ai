@@ -446,6 +446,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun logout() {
+        commandMemoryBrain.shortTerm.clear()
         appUnlocked = false
         stopService(Intent(this, WakeWordService::class.java))
         stopService(Intent(this, FloatingOrbService::class.java))
