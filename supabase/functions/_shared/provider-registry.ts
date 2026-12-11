@@ -125,7 +125,7 @@ export async function routeChat({department="chat",preferredProvider="auto",task
   const attempts:string[]=[];
   for(const p of allowed) {
     const keys=p.secretNames.filter(n=>n!=="CLOUDFLARE_ACCOUNT_ID").map(secret).filter(Boolean);
-    if(!hasSecrets(p)||keys.length===0){attempts.push(p.id+": secret_missing");continue;}
+    if(!hasSecrets(p)||keys.length===0) continue;
     for(let i=0;i<keys.length;i++) {
       try { return {...await callProvider(p,department,system,messages,tools,keys[i]),fallbacks:attempts}; }
       catch(error) {
