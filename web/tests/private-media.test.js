@@ -72,3 +72,32 @@ test("network loss queues the binary locally without exposing a public URL", asy
   assert.equal(queued.blob.size, 5);
   assert.equal("signedUrl" in result, false);
 });
+
+test("offline media flush preserves another account's encrypted queue items", async () => {
+  const foreignPath = "user-2/device-123/foreign.png";
+  const ownPath = "user-123/device-123/own.png";
+  const removed = [];
+  const uploadedUrls = [];
+  const result = await (await import("../src/core/private-media.js")).flushOfflineMedia({
+    url: "https://example.supabase.co",
+    publishableKey: "public",
+    auth,
+    deviceId: "device-123",
+    listOfflineMedia: async () => [
+      { objectPath: foreignPath, userId: "user-2", deviceId: "device-123", kind: "image", blob: new Blob(["foreign"], { type: "image/png" }) },
+      { objectPath: ownPath, userId: "user-123", deviceId: "device-123", kind: "image", blob: new Blob(["own"], { type: "image/png" }) }
+    ],
+    removeOfflineMedia: async path => { removed.push(path); },
+    cryptoImpl: { randomUUID: () => "uploaded-own" },
+    fetchImpl: async (url, options) => {
+      uploadedUrls.push(url);
+      return uploadedUrls.length === 1
+        ? new Response("", { status: 200 })
+        : Response.json({ signedURL: "/signed/own" });
+    }
+  });
+  assert.equal(result, 1);
+  assert.deepEqual(removed, [ownPath]);
+  assert.equal(uploadedUrls.length, 2);
+  assert.equal(uploadedUrls.some(url => url.includes("user-2")), false);
+});
