@@ -130,7 +130,7 @@ async function refreshContinuityDevices() {
   select.replaceChildren(new Option("Choose a paired device", ""));
   for (const device of devices) select.add(new Option(device.label + " · " + device.platform, device.device_id));
   if (devices.some(device => device.device_id === previous)) select.value = previous;
-  if (!devices.length) list.append(document.createElement("li")).textContent = "No other devices registered.";
+  if (!devices.length) { const empty = document.createElement("li"); empty.textContent = "No other devices registered."; list.append(empty); }
 }
 async function refreshContinuityUI() {
   const panel = $("continuity-panel");
