@@ -44,6 +44,18 @@ class VisionFrameStoreTest {
         VisionFrameStore.clear()
     }
 
+    @Test fun frameProcessingGatePreventsOverlappingConversions() {
+        val gate = FrameProcessingGate()
+        assertFalse(gate.isProcessing())
+        assertTrue(gate.tryAcquire())
+        assertTrue(gate.isProcessing())
+        assertFalse(gate.tryAcquire())
+        gate.release()
+        assertFalse(gate.isProcessing())
+        assertTrue(gate.tryAcquire())
+        gate.release()
+    }
+
     @Test fun throttleAllowsFramesAfterInterval() {
         val throttle = VisionFrameThrottle(750L)
         assertTrue(throttle.shouldAccept(1_000L))
