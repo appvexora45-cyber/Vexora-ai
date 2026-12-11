@@ -86,7 +86,9 @@ export class ContinuityClient {
       headers: { Prefer: "resolution=merge-duplicates,return=representation" },
       body: JSON.stringify([{ user_id: session.user.id, device_id: this.id, label: this.label, platform: this.platform, last_seen_at: new Date().toISOString() }])
     });
-    return rows[0] ?? { device_id: this.id };
+    const registered = rows[0] ?? { device_id: this.id };
+    if (registered.revoked_at) throw new Error("This device was revoked. Pair it again from an active device.");
+    return registered;
   }
   async devices() {
     await this.register();
@@ -143,8 +145,8 @@ export class ContinuityClient {
     }
     try {
       await this.register();
-      const rows = await this.request("continuity_drop_items", "", {
-        method: "POST", headers: { Prefer: "return=representation" },
+      const rows = await this.request("continuity_drop_items", "?on_conflict=id", {
+        method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
         body: JSON.stringify([{ id: randomId(this.crypto), user_id: session.user.id, source_device_id: this.id, target_device_id: targetDeviceId, kind, payload }])
       });
       return rows[0];
@@ -169,8 +171,8 @@ export class ContinuityClient {
         queued.shift();
         continue;
       }
-      await this.request("continuity_drop_items", "", {
-        method: "POST", headers: { Prefer: "return=minimal" },
+      await this.request("continuity_drop_items", "?on_conflict=id", {
+        method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
         body: JSON.stringify([{ id: item.id, user_id: item.user_id, source_device_id: this.id, target_device_id: item.target_device_id, kind: item.kind, payload: item.payload }])
       });
       queued.shift();
