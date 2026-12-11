@@ -27,7 +27,12 @@ export function makeCode(cryptoImpl = globalThis.crypto) {
   cryptoImpl.getRandomValues(bytes);
   return [...bytes].map(value => (value % 36).toString(36)).join("").toUpperCase();
 }
-export function randomId(cryptoImpl = globalThis.crypto) {\n  if (typeof cryptoImpl.randomUUID === "function") return cryptoImpl.randomUUID();\n  const bytes = new Uint8Array(16); cryptoImpl.getRandomValues(bytes);\n  return [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");\n}\nexport function deviceId(storage, cryptoImpl = globalThis.crypto) {
+export function randomId(cryptoImpl = globalThis.crypto) {
+  if (typeof cryptoImpl.randomUUID === "function") return cryptoImpl.randomUUID();
+  const bytes = new Uint8Array(16); cryptoImpl.getRandomValues(bytes);
+  return [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
+}
+export function deviceId(storage, cryptoImpl = globalThis.crypto) {
   let id = storage?.getItem("vexora.continuity.device.v1");
   if (!id) {
     const bytes = new Uint8Array(16);
