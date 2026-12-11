@@ -158,6 +158,7 @@ private fun generateStudioMedia(context: Context, kind: StudioKind, prompt: Stri
     return StudioOutput(file, media.second, media.third)
 }
 
+@android.annotation.TargetApi(Build.VERSION_CODES.Q)
 private fun saveToDownloads(context: Context, file: File, name: String, mime: String): Uri {
     require(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) { "Android 10 or newer is required for direct Downloads saving." }
     val values = ContentValues().apply {
