@@ -687,6 +687,7 @@ class MainActivity : FragmentActivity() {
             messages.add(StoredMessage("offline-remember-user-$now", localChat, "user", text, now))
             messages.add(StoredMessage("offline-remember-assistant-$now", localChat, "assistant", reply, now))
             dualTts.speakOffline(reply)
+            finishWakeWordCommand()
             return true
         }
         chatBusy = true
@@ -701,7 +702,7 @@ class MainActivity : FragmentActivity() {
                 messages.add(StoredMessage("remember-assistant-$now", selectedChatId ?: "local-memory", "assistant", reply, now))
                 loadMemory()
             } catch (e: Exception) { chatError = e.message }
-            finally { chatBusy = false }
+            finally { chatBusy = false; finishWakeWordCommand() }
         }
         return true
     }
@@ -779,7 +780,7 @@ class MainActivity : FragmentActivity() {
             chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi screen automation active nahi hai."
             return
         }
-        if (chatBusy) return
+        if (chatBusy) { finishWakeWordCommand(); return }
         commandMemoryBrain.recordCommand(text)
         if (listOf("i prefer", "i like", "mujhe pasand", "meri preference", "مجھے پسند").any { text.contains(it, true) }) commandMemoryBrain.recordPreference(text)
         if (!secureCommandApproved && isSensitiveCommand(text)) {
