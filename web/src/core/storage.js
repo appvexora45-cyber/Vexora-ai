@@ -14,7 +14,8 @@ export function mergeRecords(local = [], remote = []) {
 }
 
 export class BrowserMemoryStore {
-  constructor(env = globalThis) { this.env = env; this.dbPromise = null; }
+  constructor(env = globalThis) { this.env = env; this.dbPromise = null; this.ownerId = null; }
+  setOwner(userId) { this.ownerId = userId ? String(userId) : null; }
   async open() {
     if (!this.env.indexedDB) return null;
     if (!this.dbPromise) this.dbPromise = new Promise((resolve, reject) => {
@@ -38,15 +39,15 @@ export class BrowserMemoryStore {
   }
   async list() {
     const db = await this.open();
-    if (!db) return this.readFallback();
-    return new Promise(resolve => {
+    const records = !db ? this.readFallback() : await new Promise(resolve => {
       const request = db.transaction(STORE, "readonly").objectStore(STORE).getAll();
       request.onsuccess = () => resolve(request.result ?? []);
       request.onerror = () => resolve(this.readFallback());
     });
+    return records.filter(item => (item.ownerId ?? null) === this.ownerId);
   }
   async put(record) {
-    const safe = { ...record, updatedAt: Number(record.updatedAt) || Date.now() };
+    const safe = { ...record, ownerId: this.ownerId, updatedAt: Number(record.updatedAt) || Date.now() };
     const db = await this.open();
     if (!db) {
       const all = mergeRecords(this.readFallback(), [safe]);
@@ -81,7 +82,7 @@ export class BrowserMemoryStore {
     if (!["mood", "language", "voice"].includes(key)) return false;
     const clean = String(value ?? "").trim();
     if (!clean || clean.length > 100) return false;
-    return this.put({ id: `preference-${key}`, kind: "preference", key, value: clean, updatedAt: Date.now(), deletedAt: null, synced: false });
+    return this.put({ id: `preference-${this.ownerId ?? "local"}-${key}`, kind: "preference", key, value: clean, updatedAt: Date.now(), deletedAt: null, synced: false });
   }
   async preferences() {
     const records = (await this.list()).filter(item => item.kind === "preference" && !item.deletedAt);
@@ -98,10 +99,40 @@ export async function syncStore(store, adapter, since = 0) {
   if (!adapter || typeof adapter.pushChanges !== "function" || typeof adapter.pullChanges !== "function") {
     throw new TypeError("A valid authenticated sync adapter is required.");
   }
+
+  // A sign-out/account switch while a network sync is in flight must never
+  // cause the previous user's records to be written under the next owner.
+  const ownerAtStart = store.ownerId;
+  const assertOwnerUnchanged = () => {
+    if (store.ownerId !== ownerAtStart) {
+      throw new Error("Memory owner changed during sync. Sign in again and retry.");
+    }
+  };
+
   const local = await store.list();
+  assertOwnerUnchanged();
   const remote = await adapter.pullChanges(since);
+  assertOwnerUnchanged();
+  if (ownerAtStart !== undefined && remote.some(record =>
+    record?.ownerId !== undefined && record.ownerId !== ownerAtStart
+  )) {
+    throw new Error("Remote memory belongs to a different account. Sync was stopped to protect privacy.");
+  }
   const merged = mergeRecords(local, remote);
-  await adapter.pushChanges(merged.filter(item => !item.synced));
-  for (const record of merged) await store.put({ ...record, synced: true });
-  return merged;
+  const pending = merged.filter(item => !item.synced);
+
+  if (pending.length > 0) {
+    const accepted = await adapter.pushChanges(pending);
+    assertOwnerUnchanged();
+    if (accepted === false) throw new Error("Remote memory sync was not accepted; local records remain unsynced.");
+  }
+
+  const persisted = [];
+  for (const record of merged) {
+    assertOwnerUnchanged();
+    const saved = await store.put({ ...record, synced: true });
+    if (!saved) throw new Error("Local memory sync state could not be saved; retry synchronization.");
+    persisted.push({ ...record, synced: true });
+  }
+  return persisted;
 }

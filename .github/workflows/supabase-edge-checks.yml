@@ -1,0 +1,21 @@
+name: VEXORA Supabase Edge Function checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  edge-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+      - name: Type-check Supabase Edge Functions
+        run: deno check supabase/functions/chat/index.ts supabase/functions/media/index.ts
