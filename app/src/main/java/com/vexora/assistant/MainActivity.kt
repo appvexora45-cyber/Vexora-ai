@@ -243,7 +243,8 @@ class MainActivity : FragmentActivity() {
                             onCreatePairingCode = ::createContinuityPairingCode,
                             onPair = ::pairContinuityDevice, onSendDrop = ::sendContinuityDrop,
                             onRefresh = ::refreshContinuityData, onMarkDelivered = ::markContinuityDropDelivered,
-                            onRevoke = ::revokeContinuityDevice, onCheckRemoteActions = ::dispatchContinuityRemoteActions,\n                            onRequestRemoteAction = ::requestContinuityRemoteAction
+                            onRevoke = ::revokeContinuityDevice, onCheckRemoteActions = ::dispatchContinuityRemoteActions,
+                            onRequestRemoteAction = ::requestContinuityRemoteAction
                         )
                     }
                 }
@@ -435,10 +436,9 @@ class MainActivity : FragmentActivity() {
                 continuityPairingCode = result.first
                 continuityPairingExpiry = Instant.ofEpochMilli(result.second).toString()
                 continuityStatus = "Pairing code ready. Use it on the other signed-in device within five minutes."
-                refreshContinuityData()
             } catch (error: Exception) {
                 continuityStatus = error.message ?: "Pairing code could not be created."
-            } finally { continuityBusy = false }
+            } finally { continuityBusy = false; if (screen == AppScreen.CONTINUITY) refreshContinuityData() }
         }
     }
 
@@ -449,10 +449,9 @@ class MainActivity : FragmentActivity() {
             try {
                 val paired = withContext(Dispatchers.IO) { continuityRepository.pairWithCode(auth.validSession(), code) }
                 continuityStatus = if (paired) "Device successfully paired." else "Pairing code invalid, expired, or already used."
-                refreshContinuityData()
             } catch (error: Exception) {
                 continuityStatus = error.message ?: "Device pairing failed."
-            } finally { continuityBusy = false }
+            } finally { continuityBusy = false; if (screen == AppScreen.CONTINUITY) refreshContinuityData() }
         }
     }
 
@@ -463,10 +462,9 @@ class MainActivity : FragmentActivity() {
             try {
                 val queued = withContext(Dispatchers.IO) { continuityRepository.sendDrop(auth.validSession(), kind, value) }
                 continuityStatus = if (queued) "Drop sent or safely queued for offline replay." else "Drop could not be sent."
-                refreshContinuityData()
             } catch (error: Exception) {
                 continuityStatus = error.message ?: "Drop send failed."
-            } finally { continuityBusy = false }
+            } finally { continuityBusy = false; if (screen == AppScreen.CONTINUITY) refreshContinuityData() }
         }
     }
 
@@ -553,8 +551,9 @@ class MainActivity : FragmentActivity() {
         continuityBusy = true
         lifecycleScope.launch {
             try {
+                val activeSession = withContext(Dispatchers.IO) { auth.validSession() }
                 val handled = continuityRepository.dispatchPendingRemoteActions(
-                    auth.validSession(),
+                    activeSession,
                     RemoteActionCoordinator(),
                     Step7BiometricApprovalAdapter(this@MainActivity, securityPlugin),
                     SharedPreferencesRemoteActionReplayGuard(applicationContext),
@@ -573,10 +572,9 @@ class MainActivity : FragmentActivity() {
                     }
                 )
                 continuityStatus = if (handled == 0) "No pending remote actions." else "Processed " + handled + " remote action request(s)."
-                refreshContinuityData()
             } catch (error: Exception) {
                 continuityStatus = error.message ?: "Remote action check failed."
-            } finally { continuityBusy = false }
+            } finally { continuityBusy = false; if (screen == AppScreen.CONTINUITY) refreshContinuityData() }
         }
     }
 
