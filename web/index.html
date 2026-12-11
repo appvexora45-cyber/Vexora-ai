@@ -43,9 +43,20 @@
             <textarea id="drop-value" rows="2" maxlength="4000" required placeholder="Write a note or paste an HTTPS link…"></textarea>
             <button class="send-button" type="submit">Send to my devices</button>
           </form>
+          <div class="panel-heading"><h3>Paired devices</h3><button id="refresh-devices" class="quiet-button" type="button">Refresh</button></div>
+          <ul id="continuity-devices" class="notes-list"><li>No other devices registered.</li></ul>
+          <form id="remote-action-form">
+            <label for="remote-target">Send a remote action request to</label>
+            <select id="remote-target" required><option value="">Choose a paired device</option></select>
+            <label for="remote-action">Action</label>
+            <select id="remote-action"><option value="read_screen">Read screen</option><option value="open_app">Open app</option><option value="tap_text">Tap visible text</option><option value="type_text">Type text</option><option value="navigate_back">Go back</option><option value="scroll_forward">Scroll forward</option></select>
+            <label for="remote-argument">App name or text (when required)</label>
+            <input id="remote-argument" maxlength="500" placeholder="Settings / visible text">
+            <button class="quiet-button" type="submit">Request on device</button>
+          </form>
           <div class="panel-heading"><h3>Incoming drops</h3><button id="refresh-drops" class="quiet-button" type="button">Refresh</button></div>
           <ul id="drop-inbox" class="notes-list"><li>No incoming drops.</li></ul>
-          <p class="sidebar-note">Remote device actions are never executed by the browser. A receiving native device must enforce local biometric/PIN approval.</p>
+          <p class="sidebar-note">Browser requests never execute phone actions. The receiving Android device must approve each request with its local biometric/PIN.</p>
         </section>
 
       </aside>
