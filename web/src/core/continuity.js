@@ -6,7 +6,7 @@ function cleanText(value, max = 4000) {
   if (!text || text.length > max) throw new TypeError("Drop content is empty or too large.");
   return text;
 }
-function safePayload(kind, value) {
+export function safePayload(kind, value) {
   if (!ALLOWED_DROP_KINDS.has(kind)) throw new TypeError("Unsupported handoff type.");
   if (kind === "link" || ["image", "voice", "video", "media"].includes(kind)) {
     const url = new URL(cleanText(value, 2048));
@@ -24,10 +24,10 @@ function makeCode(cryptoImpl = globalThis.crypto) {
   cryptoImpl.getRandomValues(bytes);
   return [...bytes].map(value => (value % 36).toString(36)).join("").toUpperCase();
 }
-function deviceId(storage, cryptoImpl = globalThis.crypto) {
+export function deviceId(storage, cryptoImpl = globalThis.crypto) {
   let id = storage?.getItem("vexora.continuity.device.v1");
   if (!id) {
-    id = cryptoImpl.randomUUID();
+    const bytes = new Uint8Array(16);\n    cryptoImpl.getRandomValues(bytes);\n    id = [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
     storage?.setItem("vexora.continuity.device.v1", id);
   }
   return id;
