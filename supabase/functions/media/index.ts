@@ -65,22 +65,42 @@ async function verifiedUser(req: Request): Promise<string | null> {
 }
 
 async function gemini(path: string, method: string, body?: unknown) {
-  const key = Deno.env.get("GEMINI_API_KEY");
-  if (!key) throw new MediaError("Gemini provider is not configured on this server.", 503);
-  const response = await fetch(GEMINI + path, {
-    method,
-    headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    signal: AbortSignal.timeout(55000),
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) {
+  const keys = [Deno.env.get("GEMINI_API_KEY_LITE"), Deno.env.get("GEMINI_API_KEY_2")].filter((value): value is string => !!value);
+  if (!keys.length) throw new MediaError("Gemini provider is not configured on this server.", 503);
+  let lastError: MediaError | null = null;
+  for (const key of keys) {
+    const response = await fetch(GEMINI + path, {
+      method,
+      headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(55000),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (response.ok) return result;
     console.error("Gemini media status", response.status, result?.error?.status ?? "unknown");
-    if (response.status === 429) throw new MediaError("Gemini request quota is exhausted. Try again later.", 429);
-    if (response.status === 401 || response.status === 403) throw new MediaError("Gemini credentials or model access are not configured correctly.", 503);
-    throw new MediaError("Gemini media provider request failed.", 502);
+    lastError = new MediaError(response.status === 429 ? "Gemini request quota is exhausted." : "Gemini credentials or model access are unavailable.", response.status === 429 ? 429 : response.status >= 500 ? 502 : 503);
+    if (response.status !== 429 && response.status < 500 && response.status !== 401 && response.status !== 403) break;
   }
-  return result;
+  throw lastError ?? new MediaError("Gemini media provider request failed.", 502);
+}
+function toBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunk, bytes.length)));
+  }
+  return btoa(binary);
+}
+async function readProviderMedia(url: string, expectedPrefix: string, maxBytes: number): Promise<{ data: string; mime: string }> {
+  const parsed = new URL(url);
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) throw new MediaError("Provider returned an unsafe media URL.", 502);
+  const response = await fetch(parsed.toString(), { signal: AbortSignal.timeout(55000) });
+  if (!response.ok) throw new MediaError("Provider media download failed.", 502);
+  const mime = response.headers.get("content-type")?.split(";")[0] ?? expectedPrefix;
+  if (!mime.startsWith(expectedPrefix)) throw new MediaError("Provider returned an unexpected media type.", 502);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (!bytes.length || bytes.length > maxBytes) throw new MediaError("Generated media is empty or too large to download.", 413);
+  return { data: toBase64(bytes), mime };
 }
 
 Deno.serve(async (req: Request) => {
@@ -141,59 +161,80 @@ Deno.serve(async (req: Request) => {
     if (action === "generate_image") {
       const prompt = typeof payload.prompt === "string" ? payload.prompt.trim() : "";
       if (!prompt || prompt.length > 4000) return json({ error: "Image prompt 1 se 4000 characters ka hona chahiye." }, 400);
-      const imageBase64 = typeof payload.image_base64 === "string" ? payload.image_base64 : "";
-      const mime = payload.mime_type === "image/png" || payload.mime_type === "image/webp" ? payload.mime_type : "image/jpeg";
-      if (imageBase64 && (imageBase64.length > 8_000_000 || !/^[A-Za-z0-9+/=]+$/.test(imageBase64))) return json({ error: "Reference image bohat bari ya invalid hai." }, 400);
-      const requestParts: any[] = [{ text: "Generate one image for this request: " + prompt }];
-      if (imageBase64) requestParts.push({ inlineData: { mimeType: mime, data: imageBase64 } });
-      const result = await gemini("/v1beta/models/gemini-3.1-flash-image:generateContent", "POST", {
-        contents: [{ role: "user", parts: requestParts }],
-        generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
-      });
-      const responseParts = result?.candidates?.[0]?.content?.parts ?? [];
-      const imagePart = responseParts.find((p: any) => p?.inlineData?.data && typeof p.inlineData.data === "string");
-      if (!imagePart) throw new Error("Gemini ne image return nahi ki. Prompt ko dobara try karein.");
-      return json({
-        image_base64: imagePart.inlineData.data,
-        mime_type: imagePart.inlineData.mimeType ?? "image/png",
-        text: responseParts.map((p: any) => typeof p?.text === "string" ? p.text : "").join("").slice(0, 1200),
-      });
+      const key = Deno.env.get("POLLINATIONS_API_KEY_10");
+      if (!key) throw new MediaError("Pollinations image provider is not configured in Supabase Secrets.", 503);
+      const endpoint = "https://gen.pollinations.ai/image/" + encodeURIComponent(prompt) + "?model=" + encodeURIComponent("black-forest-labs/flux.1-schnell");
+      const response = await fetch(endpoint, { headers: { Authorization: "Bearer " + key }, signal: AbortSignal.timeout(55000) });
+      if (!response.ok) {
+        console.error("Pollinations image status", response.status);
+        throw new MediaError(response.status === 402 ? "Pollinations key budget is exhausted. Check its dashboard budget." : response.status === 429 ? "Pollinations image rate limit reached. Try again later." : "Pollinations image generation is unavailable.", response.status === 429 ? 429 : response.status >= 500 ? 502 : 503);
+      }
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const mime = response.headers.get("content-type")?.split(";")[0] ?? "image/jpeg";
+      if (!mime.startsWith("image/") || !bytes.length || bytes.length > 12_000_000) throw new MediaError("Pollinations returned invalid or oversized image data.", 502);
+      return json({ image_base64: toBase64(bytes), mime_type: mime, provider: "pollinations", model: "black-forest-labs/flux.1-schnell" });
     }
 
     if (action === "start_video") {
       serviceRoleConfig();
       const prompt = typeof payload.prompt === "string" ? payload.prompt.trim() : "";
       if (!prompt || prompt.length > 3000) return json({ error: "Video prompt 1 se 3000 characters ka hona chahiye." }, 400);
-      const result = await gemini("/v1beta/interactions", "POST", {
-        model: "gemini-omni-1.2-flash",
-        input: [{ type: "text", text: "Create a short video from this prompt: " + prompt }],
-        response_format: { type: "video", duration: "6s", resolution: "720p", aspect_ratio: "16:9" },
-        background: true,
-        store: true,
+      const key = Deno.env.get("AGNES_API_KEY_11");
+      if (!key) throw new MediaError("Agnes video provider is not configured in Supabase Secrets.", 503);
+      const response = await fetch("https://apihub.agnes-ai.com/v1/videos", {
+        method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+        body: JSON.stringify({ model: "agnes-video-v2.0", prompt, width: 1152, height: 768, num_frames: 121, frame_rate: 24 }),
+        signal: AbortSignal.timeout(55000)
       });
-      const id = typeof result?.id === "string" ? result.id : typeof result?.name === "string" ? result.name : "";
-      if (!id) throw new Error("Video job start nahi hui. Gemini response mein job ID nahi mili.");
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        console.error("Agnes video start status", response.status);
+        throw new MediaError(response.status === 429 ? "Agnes video rate limit reached. Try again later." : "Agnes video generation could not be started.", response.status === 429 ? 429 : response.status >= 500 ? 502 : 503);
+      }
+      const id = typeof result?.video_id === "string" ? result.video_id : typeof result?.id === "string" ? result.id : "";
+      if (!id) throw new MediaError("Agnes did not return a video_id.", 502);
       await storeVideoJob(userId, id);
-      return json({ interaction_id: id, status: result.status ?? "in_progress" }, 202);
+      return json({ interaction_id: id, status: result.status ?? "queued", provider: "agnes", model: "agnes-video-v2.0" }, 202);
     }
 
     if (action === "video_status") {
       const id = typeof payload.interaction_id === "string" ? payload.interaction_id : "";
       if (!/^[A-Za-z0-9_:-]{8,220}$/.test(id)) return json({ error: "Video job ID invalid hai." }, 400);
       if (!(await ownsVideoJob(userId, id))) return json({ error: "Video job not found for this account." }, 404);
-      const result = await gemini("/v1beta/interactions/" + encodeURIComponent(id), "GET");
-      const status = typeof result?.status === "string" ? result.status : "unknown";
-      if (status !== "completed") {
-        if (status === "failed" || status === "cancelled") return json({ status, error: "Video generation could not be completed." });
+      const key = Deno.env.get("AGNES_API_KEY_11");
+      if (!key) throw new MediaError("Agnes video provider is not configured in Supabase Secrets.", 503);
+      const response = await fetch("https://apihub.agnes-ai.com/agnesapi?video_id=" + encodeURIComponent(id), {
+        headers: { Authorization: "Bearer " + key }, signal: AbortSignal.timeout(30000)
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new MediaError("Agnes video status is temporarily unavailable.", response.status === 429 ? 429 : 502);
+      const status = String(result?.status ?? result?.data?.status ?? "processing").toLowerCase();
+      if (!["completed","success","succeeded","done"].includes(status)) {
+        if (["failed","error","cancelled"].includes(status)) return json({ status, error: "Agnes video generation failed. Try a new prompt." }, 502);
         return json({ status, interaction_id: id }, 202);
       }
-      const steps = Array.isArray(result?.steps) ? result.steps : [];
-      const content = steps.flatMap((s: any) => Array.isArray(s?.content) ? s.content : []);
-      const video = content.find((item: any) => item?.type === "video" && typeof item?.data === "string");
-      if (video) return json({ status, video_base64: video.data, mime_type: video.mime_type ?? "video/mp4" });
-      const uri = content.find((item: any) => item?.type === "video" && typeof item?.uri === "string");
-      if (uri) return json({ status, video_uri: uri.uri, mime_type: uri.mime_type ?? "video/mp4" });
-      return json({ status, error: "Video ready status mili, lekin downloadable output nahi mila." }, 502);
+      const videoUrl = [result?.video_url,result?.url,result?.data?.video_url,result?.data?.url,result?.output?.video_url].find((value:any)=>typeof value==="string" && value.startsWith("https://"));
+      if (!videoUrl) throw new MediaError("Agnes marked the video complete but returned no downloadable URL.", 502);
+      const media = await readProviderMedia(videoUrl, "video/", 48_000_000);
+      return json({ status: "completed", video_base64: media.data, mime_type: media.mime, provider: "agnes", model: "agnes-video-v2.0" });
+    }
+
+    if (action === "generate_voice") {
+      const text = typeof payload.text === "string" ? payload.text.trim() : "";
+      if (!text || text.length > 5000) return json({ error: "Voice text 1 se 5000 characters ka hona chahiye." }, 400);
+      const key = Deno.env.get("FISH_AUDIO_API_KEY_12");
+      if (!key) throw new MediaError("Fish Audio voice provider is not configured in Supabase Secrets.", 503);
+      const response = await fetch("https://api.fish.audio/v1/tts", {
+        method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json", model: "s3-pro-free" },
+        body: JSON.stringify({ text, format: "mp3" }), signal: AbortSignal.timeout(55000)
+      });
+      if (!response.ok) {
+        console.error("Fish Audio TTS status", response.status);
+        throw new MediaError(response.status === 429 ? "Fish Audio rate limit reached. Try again later." : "Fish Audio voice generation is unavailable.", response.status === 429 ? 429 : response.status >= 500 ? 502 : 503);
+      }
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (!bytes.length || bytes.length > 16_000_000) throw new MediaError("Fish Audio returned empty or oversized audio.", 502);
+      return json({ audio_base64: toBase64(bytes), mime_type: "audio/mpeg", provider: "fish_audio", model: "s3-pro-free" });
     }
 
     return json({ error: "Unknown media action." }, 400);
