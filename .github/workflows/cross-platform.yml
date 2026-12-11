@@ -2,7 +2,7 @@ name: VEXORA Cross-Platform Web checks
 
 on:
   push:
-    branches: [main, step-12-screen-operator, step-13-universal-client, step-14-device-continuity]
+    branches: [main, step-12-screen-operator, step-13-universal-client, step-14-device-continuity, step-15-release-hardening]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -22,6 +22,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Lint web client
+        run: npm --prefix web run lint
       - name: Check JavaScript syntax
         run: npm --prefix web run check
       - name: Run web core tests
