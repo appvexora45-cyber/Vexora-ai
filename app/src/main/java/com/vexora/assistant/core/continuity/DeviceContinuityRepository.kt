@@ -21,6 +21,8 @@ import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 object ContinuityPayloadPolicy {
     private val kinds = setOf("note", "command", "link", "image", "voice", "video", "media")
@@ -59,7 +61,7 @@ class DeviceContinuityRepository(context: Context) {
             .put("platform", "android")
             .put("last_seen_at", Instant.now().toString()))
         request(session, "/rest/v1/continuity_devices?on_conflict=user_id,device_id", "POST", body.toString(),
-            "resolution=merge-duplicates,return=minimal")
+            "resolution=merge-duplicates,return=representation")
         return deviceId
     }
 
@@ -97,12 +99,13 @@ class DeviceContinuityRepository(context: Context) {
     /** Returns true when sent or safely queued for replay after connectivity returns. */
     fun sendDrop(session: AuthSession, kind: String, value: String, targetDeviceId: String? = null): Boolean {
         val payload = JSONObject().apply { ContinuityPayloadPolicy.payload(kind, value).forEach { (key, content) -> put(key, content) } }
-        val row = JSONObject().put("user_id", session.userId).put("source_device_id", deviceId)
+        val row = JSONObject().put("id", UUID.randomUUID().toString())
+            .put("user_id", session.userId).put("source_device_id", deviceId)
             .put("kind", kind).put("payload", payload)
         if (targetDeviceId != null) row.put("target_device_id", targetDeviceId)
         return try {
             register(session)
-            request(session, "/rest/v1/continuity_drop_items", "POST", JSONArray().put(row).toString(), "return=minimal")
+            request(session, "/rest/v1/continuity_drop_items?on_conflict=id", "POST", JSONArray().put(row).toString(), "resolution=ignore-duplicates,return=minimal")
             true
         } catch (error: IOException) {
             enqueue(row)
@@ -200,7 +203,7 @@ class DeviceContinuityRepository(context: Context) {
         replayGuard: RemoteActionReplayGuard,
         executor: ApprovedRemoteActionExecutor
     ): Int {
-        val pending = pendingRemoteActions(session)
+        val pending = withContext(Dispatchers.IO) { pendingRemoteActions(session) }
         var handled = 0
         for (index in 0 until pending.length()) {
             val row = pending.optJSONObject(index) ?: continue
@@ -212,7 +215,7 @@ class DeviceContinuityRepository(context: Context) {
                 expiresAtEpochMillis = Instant.parse(row.getString("expires_at")).toEpochMilli()
             )
             val result = coordinator.dispatch(envelope, deviceId, approval, replayGuard, executor)
-            completeRemoteAction(session, envelope.id, result)
+            withContext(Dispatchers.IO) { completeRemoteAction(session, envelope.id, result) }
             handled++
         }
         return handled
