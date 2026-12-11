@@ -53,7 +53,7 @@ class WakeWordService : Service(), RecognitionListener {
         when (intent?.action) {
             ACTION_STOP -> {
                 manuallyPaused = false
-                presencePrefs.edit().putBoolean("wake_word_enabled", false).putBoolean("wake_word_paused", false).putBoolean("wake_word_manually_paused", false).apply()
+                presencePrefs.edit().putBoolean("wake_word_enabled", false).putBoolean("wake_word_paused", false).putBoolean("wake_word_manually_paused", false).remove("wake_command_token").apply()
                 stopListening()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -62,7 +62,7 @@ class WakeWordService : Service(), RecognitionListener {
             ACTION_PAUSE -> {
                 manuallyPaused = true
                 paused = true
-                presencePrefs.edit().putBoolean("wake_word_paused", true).putBoolean("wake_word_manually_paused", true).apply()
+                presencePrefs.edit().putBoolean("wake_word_paused", true).putBoolean("wake_word_manually_paused", true).remove("wake_command_token").apply()
                 stopListening()
                 updateNotification("Paused — tap Resume to listen again")
                 return START_STICKY
@@ -144,13 +144,18 @@ class WakeWordService : Service(), RecognitionListener {
         stopListening()
         notificationWakeCommand = command.takeIf { it.isNotBlank() }
         notificationOpenVoice = command.isBlank()
+        val commandToken = if (command.isNotBlank()) java.util.UUID.randomUUID().toString() else null
+        if (commandToken != null) presencePrefs.edit().putString("wake_command_token", commandToken).apply()
         updateNotification(if (command.isBlank()) "Wake word detected — tap to open voice assistant" else "Command received — tap to open VEXORA")
         // Android 10+ can block background activity launches. Keep the command
         // in the foreground-service notification's content PendingIntent instead.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             val launch = Intent(this, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                if (command.isBlank()) putExtra(EXTRA_OPEN_VOICE, true) else putExtra(EXTRA_WAKE_COMMAND, command)
+                if (command.isBlank()) putExtra(EXTRA_OPEN_VOICE, true) else {
+                    putExtra(EXTRA_WAKE_COMMAND, command)
+                    putExtra(EXTRA_WAKE_COMMAND_TOKEN, commandToken)
+                }
             }
             runCatching { startActivity(launch) }
                 .onFailure { updateNotification("Wake word suna. VEXORA kholne ke liye notification tap karein.") }
@@ -234,7 +239,10 @@ class WakeWordService : Service(), RecognitionListener {
     private fun serviceNotification(message: String): Notification {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            notificationWakeCommand?.let { putExtra(EXTRA_WAKE_COMMAND, it) }
+            notificationWakeCommand?.let {
+                putExtra(EXTRA_WAKE_COMMAND, it)
+                putExtra(EXTRA_WAKE_COMMAND_TOKEN, presencePrefs.getString("wake_command_token", null))
+            }
             if (notificationOpenVoice) putExtra(EXTRA_OPEN_VOICE, true)
         }
         val open = PendingIntent.getActivity(
@@ -279,6 +287,7 @@ class WakeWordService : Service(), RecognitionListener {
         const val ACTION_RESUME_AFTER_COMMAND = "com.vexora.assistant.action.RESUME_WAKE_WORD_AFTER_COMMAND"
         const val EXTRA_OPEN_VOICE = "vexora_widget_voice"
         const val EXTRA_WAKE_COMMAND = "vexora_wake_command"
+        const val EXTRA_WAKE_COMMAND_TOKEN = "vexora_wake_command_token"
         private const val CHANNEL_ID = "vexora_wake_word"
         private const val NOTIFICATION_ID = 4101
     }

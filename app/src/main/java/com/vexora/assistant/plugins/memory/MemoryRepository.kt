@@ -21,21 +21,8 @@ data class MemoryItem(
 )
 
 class MemoryRepository(private val dao: MemoryDao) {
-    fun isSensitive(text: String): Boolean {
-        val urduDigits = mapOf('۰' to '0', '۱' to '1', '۲' to '2', '۳' to '3', '۴' to '4', '۵' to '5', '۶' to '6', '۷' to '7', '۸' to '8', '۹' to '9')
-        val s = text.map { urduDigits[it] ?: it }.joinToString("").lowercase(Locale.ROOT)
-        val patterns = listOf(
-            Regex("""\b(password|passcode|pass phrase|secret key|api key)\b"""),
-            Regex("""\b(pin|otp|one time password|cvv|cvc)\b"""),
-            Regex("""\b(bank details|bank ki details|bank ki maloomat|bank account|account details|account number|bank info|iban|routing number|credit card|debit card|financial details)\b"""),
-            Regex("""(پاس\s*ورڈ|پن(?:\s*کوڈ)?|بینک\s*(?:اکاؤنٹ|کی تفصیلات|کی معلومات)|اکاؤنٹ\s*نمبر|کارڈ\s*نمبر|او\s*ٹی\s*پی|خفیہ\s*نمبر)"""),
-            Regex("""\b(?:account|acct|bank|card|iban|routing)\D{0,12}\d{6,19}\b"""),
-            Regex("""\b\d{12,19}\b"""),
-            Regex("""\b\d{4,6}\s*(?:pin|otp)\b"""),
-            Regex("""(?:password|passcode|pin|otp)\s*[:=]\s*\S+""")
-        )
-        return patterns.any { it.containsMatchIn(s) }
-    }
+    fun isSensitive(text: String): Boolean = MemorySafetyFilter.isSensitive(text)
+
 
     suspend fun save(session: AuthSession, text: String, category: String = "conversation"): Boolean {
         val clean = text.trim()

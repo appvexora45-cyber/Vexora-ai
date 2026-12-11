@@ -38,7 +38,18 @@ sealed interface ParsedDeviceCommand {
 /** Deterministic parser for local device actions; AI tool calls use the same tool names. */
 object CommandIntentParser {
     fun parseSequence(raw: String): List<ParsedDeviceCommand>? {
-        val parts = raw.trim().split(Regex("(?i)\\s+(?:and then|then|phir|uske baad|aur|and)\\s+"))
+        val input = raw.trim()
+        if (input.isEmpty()) return null
+
+        // Message bodies and typed text are opaque payloads: conjunction words
+        // inside them must never be treated as command separators.
+        val payloadCommand = parse(input)
+        if (payloadCommand is ParsedDeviceCommand.SendSms ||
+            payloadCommand is ParsedDeviceCommand.ComposeSms ||
+            payloadCommand is ParsedDeviceCommand.ScreenType
+        ) return listOf(payloadCommand)
+
+        val parts = input.split(Regex("(?i)\\s+(?:and then|then|phir|uske baad|aur|and)\\s+"))
         if (parts.isEmpty()) return null
         return parts.map { parse(it) ?: return null }
     }

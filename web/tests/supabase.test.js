@@ -53,7 +53,12 @@ test("Supabase memory adapter scopes writes to the authenticated user and pulls 
   });
   const records = await adapter.pullChanges(0);
   assert.equal(records[0].synced, true);
-  await adapter.pushChanges([{ id: "note-1", kind: "note", content: "Hello", updatedAt: 10 }]);
+  assert.equal(records[0].ownerId, "user-1");
+  await adapter.pushChanges([{ id: "note-1", kind: "note", content: "Hello", updatedAt: 10, ownerId: "user-1" }]);
+  await assert.rejects(
+    adapter.pushChanges([{ id: "foreign-note", kind: "note", content: "Not yours", updatedAt: 11, ownerId: "user-2" }]),
+    /doosre ya local-only account/
+  );
   const upload = JSON.parse(calls[1].options.body);
   assert.equal(upload[0].user_id, "user-1");
   assert.equal(upload[0].id, "note-1");

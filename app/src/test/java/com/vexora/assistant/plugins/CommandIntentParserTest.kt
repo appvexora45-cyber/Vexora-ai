@@ -35,6 +35,24 @@ class CommandIntentParserTest {
         assertEquals(ParsedDeviceCommand.SendSms("03001234567", "Hello"), CommandIntentParser.parse("send sms to 03001234567 message Hello"))
         assertEquals(ParsedDeviceCommand.CallContact("Ammi"), CommandIntentParser.parse("call contact Ammi"))
     }
+    @Test fun doesNotSplitSmsBodyOnAndOrAur() {
+        assertEquals(
+            listOf(ParsedDeviceCommand.SendSms("03001234567", "bread and milk")),
+            CommandIntentParser.parseSequence("send sms to 03001234567 message bread and milk")
+        )
+        assertEquals(
+            listOf(ParsedDeviceCommand.ComposeSms("03001234567", "chai aur biscuit")),
+            CommandIntentParser.parseSequence("sms to 03001234567 message chai aur biscuit")
+        )
+    }
+
+    @Test fun doesNotSplitTypedScreenTextOnAndOrAur() {
+        assertEquals(
+            listOf(ParsedDeviceCommand.ScreenType("bread and milk")),
+            CommandIntentParser.parseSequence("screen type bread and milk")
+        )
+    }
+
     @Test fun parsesScreenAutomationCommands() {
         assertEquals(ParsedDeviceCommand.ScreenTap("Continue"), CommandIntentParser.parse("screen tap Continue"))
         assertEquals(ParsedDeviceCommand.ScreenBack, CommandIntentParser.parse("screen back"))

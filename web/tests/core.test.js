@@ -61,3 +61,25 @@ test("music intent accepts a natural language request", () => {
   const persona = new MoodPersonaEngine();
   assert.match(dispatchCommand(parseCommand("Suggest music for work"), persona), /playlist|music|instrumental/i);
 });
+
+
+test("browser memory records stay partitioned by signed-in account", async () => {
+  const values = new Map();
+  let id = 0;
+  const store = new BrowserMemoryStore({
+    localStorage: {
+      getItem: key => values.get(key) ?? "[]",
+      setItem: (key, value) => values.set(key, value)
+    },
+    crypto: { randomUUID: () => "id-" + (++id) }
+  });
+  store.setOwner("user-a");
+  assert.equal(await store.saveNote("A private note"), true);
+  store.setOwner("user-b");
+  assert.deepEqual(await store.notes(), []);
+  assert.equal(await store.saveNote("B private note"), true);
+  store.setOwner("user-a");
+  assert.deepEqual((await store.notes()).map(note => note.content), ["A private note"]);
+  store.setOwner("user-b");
+  assert.deepEqual((await store.notes()).map(note => note.content), ["B private note"]);
+});

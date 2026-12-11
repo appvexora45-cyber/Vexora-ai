@@ -78,7 +78,6 @@ class VisionPlugin(context: Context) : VexoraPlugin {
                 } else {
                     "Offline Vision OCR (${frame.source}):\n" + localText.take(3500) + "\n\nCloud scene understanding offline available nahi."
                 }
-                if (localText.isNotBlank()) memory.recordVisionObservation("Offline OCR: " + localText.take(700))
                 return@withContext PluginResult.Success(summary, mapOf("source" to frame.source, "ocr_text" to localText.take(3500), "mode" to "OFFLINE_FALLBACK"))
             }
             try {
@@ -87,7 +86,6 @@ class VisionPlugin(context: Context) : VexoraPlugin {
                         val text = extractText(frame.bytes)
                         if (text.isBlank()) PluginResult.Success("Is frame mein readable text nahi mila.", mapOf("source" to frame.source))
                         else {
-                            memory.recordVisionObservation("OCR: " + text.take(700))
                             PluginResult.Success(text.take(5000), mapOf("source" to frame.source, "ocr_text" to text.take(5000)))
                         }
                     }
@@ -148,7 +146,6 @@ class VisionPlugin(context: Context) : VexoraPlugin {
                             append(description)
                             if (ocr.isNotBlank()) append("\n\nOCR text:\n").append(ocr.take(3000))
                         }.take(5000)
-                        memory.recordVisionObservation(combined.take(900))
                         PluginResult.Success(combined, mapOf("source" to frame.source, "ocr_text" to ocr.take(3000), "visual_analysis" to description.take(3000)))
                     }
                     "vision_to_picture" -> {
