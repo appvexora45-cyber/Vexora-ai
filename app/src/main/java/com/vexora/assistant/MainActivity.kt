@@ -47,7 +47,7 @@ import com.vexora.assistant.core.continuity.ApprovedRemoteActionExecutor
 import com.vexora.assistant.core.continuity.Step7BiometricApprovalAdapter
 import com.vexora.assistant.core.continuity.SharedPreferencesRemoteActionReplayGuard
 
-private enum class AppScreen { SPLASH, LOGIN, CHAT, SIDEBAR, VOICE, PLUGINS, MEMORY, SETTINGS, CONTINUITY }
+private enum class AppScreen { SPLASH, LOGIN, CHAT, SIDEBAR, VOICE, PLUGINS, MEMORY, SETTINGS, CONTINUITY, MEDIA }
 
 class MainActivity : FragmentActivity() {
     private val securityPlugin by lazy { SecurityPlugin(applicationContext) }
@@ -115,6 +115,9 @@ class MainActivity : FragmentActivity() {
         if (uri != null) uploadContinuityMedia(uri)
     }
     private val backgroundPrefs by lazy { getSharedPreferences("vexora_background_controls", MODE_PRIVATE) }
+    private val aiPrefs by lazy { getSharedPreferences("vexora_ai_settings", MODE_PRIVATE) }
+    private var aiDepartment by mutableStateOf("chat")
+    private var aiProvider by mutableStateOf("auto")
     private var wakeWordEnabled by mutableStateOf(false)
     private var wakeWordCommandInProgress = false
     private var floatingOrbEnabled by mutableStateOf(false)
@@ -140,6 +143,8 @@ class MainActivity : FragmentActivity() {
         auth = SupabaseClient(applicationContext)
         scheduleMemorySync()
         voiceLanguageTag = backgroundPrefs.getString("voice_language_tag", "ur-PK") ?: "ur-PK"
+        aiDepartment = aiPrefs.getString("department", "chat") ?: "chat"
+        aiProvider = aiPrefs.getString("provider", "auto") ?: "auto"
         wakeWordEnabled = backgroundPrefs.getBoolean("wake_word_enabled", false)
         floatingOrbEnabled = backgroundPrefs.getBoolean("floating_orb_enabled", false)
         recordingActive = getSharedPreferences("vexora_recorder_state", MODE_PRIVATE).getBoolean("recording_active", false)
@@ -156,7 +161,7 @@ class MainActivity : FragmentActivity() {
                     BackHandler(enabled = screen != AppScreen.CHAT && screen != AppScreen.SPLASH) {
                         screen = when (screen) {
                             AppScreen.SIDEBAR -> AppScreen.CHAT
-                            AppScreen.VOICE, AppScreen.PLUGINS, AppScreen.MEMORY -> AppScreen.CHAT
+                            AppScreen.VOICE, AppScreen.PLUGINS, AppScreen.MEMORY, AppScreen.MEDIA -> AppScreen.CHAT
                             AppScreen.CONTINUITY -> AppScreen.SETTINGS
                             AppScreen.SETTINGS -> AppScreen.SIDEBAR
                             AppScreen.LOGIN -> AppScreen.SPLASH
@@ -195,8 +200,13 @@ class MainActivity : FragmentActivity() {
                             onStopAutomation = { chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi screen automation active nahi hai." },
                             onNewChat = { selectedChatId = null; messages.clear(); chatError = null },
                             recordingActive = recordingActive,
-                            connectivityMode = connectivityMode.name
+                            connectivityMode = connectivityMode.name,
+                            aiDepartment = aiDepartment,
+                            aiProvider = aiProvider,
+                            onAISelection = ::updateAiSelection,
+                            onMedia = { screen = AppScreen.MEDIA }
                         )
+                        AppScreen.MEDIA -> MediaStudioScreen(onBack = { screen = AppScreen.CHAT })
                         AppScreen.SIDEBAR -> SidebarScreen(
                             chats = chats,
                             onBack = { screen = AppScreen.CHAT },
@@ -1220,6 +1230,22 @@ class MainActivity : FragmentActivity() {
                 it is com.vexora.assistant.plugins.ParsedDeviceCommand.ComposeSms
         } == true
 
+
+    private fun updateAiSelection(department: String, provider: String) {
+        val allowed = if (department == "coding") setOf("auto", "google", "openai", "deepseek", "openrouter")
+            else setOf("auto", "google", "openai", "groq", "sambanova", "openrouter", "cloudflare", "cohere", "deepseek")
+        val safeDepartment = if (department == "coding") "coding" else "chat"
+        val safeProvider = if (provider in allowed) provider else "auto"
+        aiDepartment = safeDepartment
+        aiProvider = safeProvider
+        aiPrefs.edit().putString("department", safeDepartment).putString("provider", safeProvider).apply()
+        val active = session ?: return
+        lifecycleScope.launch {
+            runCatching { withContext(Dispatchers.IO) { auth.saveAiSettings(active, safeDepartment, safeProvider) } }
+                .onFailure { chatError = "AI settings is device par save hain; account sync baad mein retry hogi." }
+        }
+    }
+
     private fun sendMessage(text: String, skipPermissionCheck: Boolean = false) {
         if (text.isBlank()) { finishWakeWordCommand(); return }
         if (text.trim().lowercase(java.util.Locale.ROOT) in setOf("repeat last workflow", "run last workflow", "repeat last task")) {
@@ -1346,7 +1372,7 @@ class MainActivity : FragmentActivity() {
                 val geminiReply = withContext(Dispatchers.IO) {
                     val active = auth.validSession()
                     val relevant = memoryPlugin.relevantContext(active, text) + commandMemoryBrain.recentContext(text, 5)
-                    auth.askGemini(active, history.map { it.role to it.content }, relevant)
+                    auth.askGemini(active, history.map { it.role to it.content }, relevant, aiDepartment, aiProvider)
                 }
                 if (geminiReply.startsWith("__VEXORA_FUNCTION__")) {
                     if (!commandRouter.isVisionFunctionReply(geminiReply)) {
