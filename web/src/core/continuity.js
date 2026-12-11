@@ -1,9 +1,12 @@
 const ALLOWED_DROP_KINDS = new Set(["note", "command", "link", "image", "voice", "video", "media"]);
 const ALLOWED_REMOTE_ACTIONS = new Set(["open_app", "set_torch", "read_screen", "tap_text", "type_text", "navigate_back", "scroll_forward", "continue_session"]);
+const OFFLINE_QUEUE_KEY = "vexora.continuity.offline.v1";
+const SENSITIVE_CONTENT = /(?:password|passcode|secret|api key|otp|cvv|cvc)\\s*[:=]\\s*\\S+|\\b\\d{12,19}\\b/i;
 
 function cleanText(value, max = 4000) {
   const text = String(value ?? "").trim();
   if (!text || text.length > max) throw new TypeError("Drop content is empty or too large.");
+  if (SENSITIVE_CONTENT.test(text)) throw new TypeError("Sensitive credentials cannot be sent through Drop.");
   return text;
 }
 export function safePayload(kind, value) {
@@ -108,15 +111,60 @@ export class ContinuityClient {
     });
     return { paired: true, sourceDeviceId: invite.source_device_id };
   }
+  readOfflineQueue() {
+    try { return JSON.parse(this.storage?.getItem(OFFLINE_QUEUE_KEY) ?? "[]"); }
+    catch { return []; }
+  }
+  writeOfflineQueue(items) {
+    this.storage?.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(items.slice(-50)));
+  }
   async sendDrop(kind, value, targetDeviceId = null) {
-    await this.register();
-    const session = await this.auth.getSession();
     const payload = safePayload(kind, value);
-    const rows = await this.request("continuity_drop_items", "", {
-      method: "POST", headers: { Prefer: "return=representation" },
-      body: JSON.stringify([{ user_id: session.user.id, source_device_id: this.id, target_device_id: targetDeviceId, kind, payload }])
-    });
-    return rows[0];
+    const session = await this.auth.getSession();
+    if (!session?.user?.id) throw new Error("Sign in before sending a Drop.");
+    if (globalThis.navigator?.onLine === false) {
+      const queued = this.readOfflineQueue();
+      queued.push({ id: this.crypto.randomUUID(), user_id: session.user.id, source_device_id: this.id, target_device_id: targetDeviceId, kind, payload, queued_at: new Date().toISOString() });
+      this.writeOfflineQueue(queued);
+      return { queued: true };
+    }
+    try {
+      await this.register();
+      const rows = await this.request("continuity_drop_items", "", {
+        method: "POST", headers: { Prefer: "return=representation" },
+        body: JSON.stringify([{ user_id: session.user.id, source_device_id: this.id, target_device_id: targetDeviceId, kind, payload }])
+      });
+      return rows[0];
+    } catch (error) {
+      if (!(error instanceof TypeError) && !/\\((?:5|429)\\d{2}\\)/.test(error.message)) throw error;
+      const queued = this.readOfflineQueue();
+      queued.push({ id: this.crypto.randomUUID(), user_id: session.user.id, source_device_id: this.id, target_device_id: targetDeviceId, kind, payload, queued_at: new Date().toISOString() });
+      this.writeOfflineQueue(queued);
+      return { queued: true };
+    }
+  }
+  async flushOfflineQueue() {
+    const queued = this.readOfflineQueue();
+    if (!queued.length) return 0;
+    const session = await this.auth.getSession();
+    if (!session?.user?.id) return 0;
+    await this.register();
+    let sent = 0;
+    while (queued.length) {
+      const item = queued[0];
+      if (item.user_id !== session.user.id || item.source_device_id !== this.id) {
+        queued.shift();
+        continue;
+      }
+      await this.request("continuity_drop_items", "", {
+        method: "POST", headers: { Prefer: "return=minimal" },
+        body: JSON.stringify([{ user_id: item.user_id, source_device_id: this.id, target_device_id: item.target_device_id, kind: item.kind, payload: item.payload }])
+      });
+      queued.shift();
+      sent++;
+      this.writeOfflineQueue(queued);
+    }
+    return sent;
   }
   async inbox() {
     await this.register();
