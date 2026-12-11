@@ -8,6 +8,8 @@ sealed interface ParsedDeviceCommand {
     data object TorchOn : ParsedDeviceCommand
     data object TorchOff : ParsedDeviceCommand
     data object RecorderStart : ParsedDeviceCommand
+    data object RecorderPause : ParsedDeviceCommand
+    data object RecorderResume : ParsedDeviceCommand
     data object RecorderStop : ParsedDeviceCommand
     data object RecorderList : ParsedDeviceCommand
     data class OpenApp(val target: String) : ParsedDeviceCommand
@@ -48,6 +50,8 @@ object CommandIntentParser {
         if (input.lowercase() in setOf("torch on", "turn torch on", "flashlight on", "light on", "torch start", "torch chalao", "torch jalao", "torch on karo", "torch on kar do", "ٹارچ جلاؤ", "ٹارچ آن کرو")) return ParsedDeviceCommand.TorchOn
         if (input.lowercase() in setOf("torch off", "turn torch off", "flashlight off", "light off", "torch stop", "torch band", "torch band karo", "torch band kar do", "torch bujhao", "ٹارچ بند", "ٹارچ بند کرو")) return ParsedDeviceCommand.TorchOff
         if (input.lowercase() in setOf("start recording", "recording shuru", "recording start", "record karo")) return ParsedDeviceCommand.RecorderStart
+        if (input.lowercase() in setOf("pause recording", "recording pause", "recording rok do", "recording waqfa")) return ParsedDeviceCommand.RecorderPause
+        if (input.lowercase() in setOf("resume recording", "recording resume", "continue recording", "recording jari rakho")) return ParsedDeviceCommand.RecorderResume
         if (input.lowercase() in setOf("stop recording", "recording band", "recording stop", "recording rok")) return ParsedDeviceCommand.RecorderStop
         if (input.lowercase() in setOf("recordings", "recording list", "list recordings", "meri recordings", "recordings dikhao")) return ParsedDeviceCommand.RecorderList
         Regex("^(?:call|dial|phone|call karo|number milao)\\s+([+0-9() .-]{3,32})$", RegexOption.IGNORE_CASE)
