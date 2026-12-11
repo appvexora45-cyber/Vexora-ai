@@ -1,7 +1,330 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "total_slots": 15,
-  "selection_policy": "Only entries with status=configured and enabled=true may be shown as selectable. Reserved slots are intentionally empty until a provider, model ID, server-side secret name, and adapter are implemented and tested.",
+  "selection_policy": "Only providers whose server-side secret is present and whose configured model is enabled are selectable. Provider credentials are never returned to clients. Slots 13-15 are reserved.",
+  "departments": {
+    "chat": [
+      "google",
+      "openai",
+      "groq",
+      "sambanova",
+      "openrouter",
+      "cloudflare",
+      "cohere",
+      "deepseek"
+    ],
+    "coding": [
+      "google",
+      "openai",
+      "deepseek",
+      "openrouter"
+    ],
+    "image": [
+      "pollinations"
+    ],
+    "video": [
+      "agnes"
+    ],
+    "voice": [
+      "fish_audio"
+    ]
+  },
+  "providers": [
+    {
+      "provider": "google",
+      "name": "Google Gemini",
+      "secret_names": [
+        "GEMINI_API_KEY_LITE",
+        "GEMINI_API_KEY_2"
+      ],
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+      "adapter": "gemini-generate-content",
+      "departments": [
+        "chat",
+        "coding"
+      ],
+      "models": {
+        "chat": "gemini-3-flash-preview",
+        "coding": "gemini-3-flash-preview"
+      },
+      "priority": {
+        "chat": 1,
+        "coding": 1
+      },
+      "backup_order": {
+        "chat": 1,
+        "coding": 1
+      },
+      "free_tier": "Google AI Studio quota varies by model and account; Gemini preview models may change.",
+      "slots": [
+        1,
+        2
+      ]
+    },
+    {
+      "provider": "openai",
+      "name": "OpenAI",
+      "secret_names": [
+        "VEXORA_AI_OPENAI_3"
+      ],
+      "endpoint": "https://api.openai.com/v1/responses",
+      "adapter": "openai-responses",
+      "departments": [
+        "chat",
+        "coding"
+      ],
+      "models": {
+        "chat": "gpt-6-luna",
+        "coding": "gpt-6-luna"
+      },
+      "priority": {
+        "chat": 2,
+        "coding": 2
+      },
+      "backup_order": {
+        "chat": 2,
+        "coding": 2
+      },
+      "free_tier": "No general free API tier is assumed; usage may be billable.",
+      "slots": [
+        3
+      ]
+    },
+    {
+      "provider": "groq",
+      "name": "Groq",
+      "secret_names": [
+        "GROQ_API_KEY_4"
+      ],
+      "endpoint": "https://api.groq.com/openai/v1/chat/completions",
+      "adapter": "openai-chat-completions",
+      "departments": [
+        "chat"
+      ],
+      "models": {
+        "chat": "openai/gpt-oss-120b"
+      },
+      "priority": {
+        "chat": 3
+      },
+      "backup_order": {
+        "chat": 3
+      },
+      "free_tier": "Developer-tier rate limits and model availability vary; check Groq console.",
+      "slots": [
+        4
+      ]
+    },
+    {
+      "provider": "sambanova",
+      "name": "SambaNova",
+      "secret_names": [
+        "SAMBANOVA_API_KEY_5"
+      ],
+      "endpoint": "https://api.sambanova.ai/v1/chat/completions",
+      "adapter": "openai-chat-completions",
+      "departments": [
+        "chat"
+      ],
+      "models": {
+        "chat": "GLM-5.3"
+      },
+      "priority": {
+        "chat": 4
+      },
+      "backup_order": {
+        "chat": 4
+      },
+      "free_tier": "Model access and usage limits depend on current SambaCloud account terms.",
+      "slots": [
+        5
+      ]
+    },
+    {
+      "provider": "openrouter",
+      "name": "OpenRouter",
+      "secret_names": [
+        "OPENROUTER_API_KEY_6"
+      ],
+      "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+      "adapter": "openai-chat-completions",
+      "departments": [
+        "chat",
+        "coding"
+      ],
+      "models": {
+        "chat": "openrouter/auto",
+        "coding": "openai/gpt-oss-120b"
+      },
+      "priority": {
+        "chat": 5,
+        "coding": 4
+      },
+      "backup_order": {
+        "chat": 5,
+        "coding": 4
+      },
+      "free_tier": "Free model variants and provider availability are dynamic; do not assume a free route.",
+      "slots": [
+        6
+      ]
+    },
+    {
+      "provider": "cloudflare",
+      "name": "Cloudflare Workers AI",
+      "secret_names": [
+        "CLOUDFLARE_API_TOKEN_7",
+        "CLOUDFLARE_ACCOUNT_ID"
+      ],
+      "endpoint": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1/chat/completions",
+      "adapter": "openai-chat-completions",
+      "departments": [
+        "chat"
+      ],
+      "models": {
+        "chat": "@cf/openai/gpt-oss-120b"
+      },
+      "priority": {
+        "chat": 6
+      },
+      "backup_order": {
+        "chat": 6
+      },
+      "free_tier": "Workers AI uses account quotas and model pricing; verify account limits.",
+      "slots": [
+        7
+      ]
+    },
+    {
+      "provider": "cohere",
+      "name": "Cohere",
+      "secret_names": [
+        "COHERE_API_KEY_8"
+      ],
+      "endpoint": "https://api.cohere.com/v2/chat",
+      "adapter": "cohere-v2-chat",
+      "departments": [
+        "chat"
+      ],
+      "models": {
+        "chat": "command-a-plus-05-2026"
+      },
+      "priority": {
+        "chat": 7
+      },
+      "backup_order": {
+        "chat": 7
+      },
+      "free_tier": "Trial access is limited; Command A+ may be billable depending on account.",
+      "slots": [
+        8
+      ]
+    },
+    {
+      "provider": "deepseek",
+      "name": "DeepSeek",
+      "secret_names": [
+        "DEEPSEEK_API_KEY_9"
+      ],
+      "endpoint": "https://api.deepseek.com/chat/completions",
+      "adapter": "openai-chat-completions",
+      "departments": [
+        "chat",
+        "coding"
+      ],
+      "models": {
+        "chat": "deepseek-flash",
+        "coding": "deepseek-v4-pro"
+      },
+      "priority": {
+        "chat": 8,
+        "coding": 3
+      },
+      "backup_order": {
+        "chat": 8,
+        "coding": 3
+      },
+      "free_tier": "API usage is account/credit based; no free quota is assumed.",
+      "slots": [
+        9
+      ]
+    },
+    {
+      "provider": "pollinations",
+      "name": "Pollinations",
+      "secret_names": [
+        "POLLINATIONS_API_KEY_10"
+      ],
+      "endpoint": "https://gen.pollinations.ai/image/{prompt}",
+      "adapter": "pollinations-image",
+      "departments": [
+        "image"
+      ],
+      "models": {
+        "image": "black-forest-labs/flux.1-schnell"
+      },
+      "priority": {
+        "image": 1
+      },
+      "backup_order": {
+        "image": 1
+      },
+      "free_tier": "Per-key budget, permissions and expiry apply; verify key dashboard.",
+      "slots": [
+        10
+      ]
+    },
+    {
+      "provider": "agnes",
+      "name": "Agnes AI",
+      "secret_names": [
+        "AGNES_API_KEY_11"
+      ],
+      "endpoint": "https://apihub.agnes-ai.com/v1/videos",
+      "adapter": "agnes-video",
+      "departments": [
+        "video"
+      ],
+      "models": {
+        "video": "agnes-video-v2.0"
+      },
+      "priority": {
+        "video": 1
+      },
+      "backup_order": {
+        "video": 1
+      },
+      "free_tier": "Default access reference is about one executable video request per minute; verify current console limits.",
+      "slots": [
+        11
+      ]
+    },
+    {
+      "provider": "fish_audio",
+      "name": "Fish Audio",
+      "secret_names": [
+        "FISH_AUDIO_API_KEY_12"
+      ],
+      "endpoint": "https://api.fish.audio/v1/tts",
+      "adapter": "fish-tts",
+      "departments": [
+        "voice"
+      ],
+      "models": {
+        "voice": "s3-pro-free"
+      },
+      "priority": {
+        "voice": 1
+      },
+      "backup_order": {
+        "voice": 1
+      },
+      "free_tier": "s3-pro-free is free to call but has no latency or uptime guarantee.",
+      "slots": [
+        12
+      ]
+    }
+  ],
   "slots": [
     {
       "slot": 1,
@@ -10,130 +333,118 @@
       "enabled": true,
       "provider": "google",
       "display_name": "Gemini Flash",
-      "model_id": "gemini-2.5-flash",
-      "secret_name": "GEMINI_API_KEY",
-      "adapter": "gemini-generate-content"
+      "model_id": "gemini-3-flash-preview",
+      "secret_name": "GEMINI_API_KEY_LITE"
     },
     {
       "slot": 2,
       "id": "model-slot-02",
-      "status": "reserved",
-      "enabled": false,
-      "provider": null,
-      "display_name": null,
-      "model_id": null,
-      "secret_name": null,
-      "adapter": null
+      "status": "configured",
+      "enabled": true,
+      "provider": "google",
+      "display_name": "Gemini Flash Backup",
+      "model_id": "gemini-3-flash-preview",
+      "secret_name": "GEMINI_API_KEY_2"
     },
     {
       "slot": 3,
       "id": "model-slot-03",
-      "status": "reserved",
-      "enabled": false,
-      "provider": null,
-      "display_name": null,
-      "model_id": null,
-      "secret_name": null,
-      "adapter": null
+      "status": "configured",
+      "enabled": true,
+      "provider": "openai",
+      "display_name": "OpenAI GPT-6 Luna",
+      "model_id": "gpt-6-luna",
+      "secret_name": "VEXORA_AI_OPENAI_3"
     },
     {
       "slot": 4,
       "id": "model-slot-04",
-      "status": "reserved",
-      "enabled": false,
-      "provider": null,
-      "display_name": null,
-      "model_id": null,
-      "secret_name": null,
-      "adapter": null
+      "status": "configured",
+      "enabled": true,
+      "provider": "groq",
+      "display_name": "Groq GPT-OSS 120B",
+      "model_id": "openai/gpt-oss-120b",
+      "secret_name": "GROQ_API_KEY_4"
     },
     {
       "slot": 5,
       "id": "model-slot-05",
-      "status": "reserved",
-      "enabled": false,
-      "provider": null,
-      "display_name": null,
-      "model_id": null,
-      "secret_name": null,
-      "adapter": null
+      "status": "configured",
+      "enabled": true,
+      "provider": "sambanova",
+      "display_name": "SambaNova GLM-5.3",
+      "model_id": "GLM-5.3",
+      "secret_name": "SAMBANOVA_API_KEY_5"
     },
     {
       "slot": 6,
       "id": "model-slot-06",
-      "status": "reserved",
-      "enabled": false,
-      "provider": null,
-      "display_name": null,
-      "model_id": null,
-      "secret_name": null,
-      "adapter": null
+      "status": "configured",
+      "enabled": true,
+      "provider": "openrouter",
+      "display_name": "OpenRouter Auto",
+      "model_id": "openrouter/auto",
+      "secret_name": "OPENROUTER_API_KEY_6"
     },
     {
       "slot": 7,
       "id": "model-slot-07",
-      "status": "reserved",
-      "enabled": false,
-      "provider": null,
-      "display_name": null,
-      "model_id": null,
-      "secret_name": null,
-      "adapter": null
+      "status": "configured",
+      "enabled": true,
+      "provider": "cloudflare",
+      "display_name": "Cloudflare GPT-OSS 120B",
+      "model_id": "@cf/openai/gpt-oss-120b",
+      "secret_name": "CLOUDFLARE_API_TOKEN_7"
     },
     {
       "slot": 8,
       "id": "model-slot-08",
-      "status": "reserved",
-      "enabled": false,
-      "provider": null,
-      "display_name": null,
-      "model_id": null,
-      "secret_name": null,
-      "adapter": null
+      "status": "configured",
+      "enabled": true,
+      "provider": "cohere",
+      "display_name": "Cohere Command A+",
+      "model_id": "command-a-plus-05-2026",
+      "secret_name": "COHERE_API_KEY_8"
     },
     {
       "slot": 9,
       "id": "model-slot-09",
-      "status": "reserved",
-      "enabled": false,
-      "provider": null,
-      "display_name": null,
-      "model_id": null,
-      "secret_name": null,
-      "adapter": null
+      "status": "configured",
+      "enabled": true,
+      "provider": "deepseek",
+      "display_name": "DeepSeek V4 Flash",
+      "model_id": "deepseek-flash",
+      "secret_name": "DEEPSEEK_API_KEY_9"
     },
     {
       "slot": 10,
       "id": "model-slot-10",
-      "status": "reserved",
-      "enabled": false,
-      "provider": null,
-      "display_name": null,
-      "model_id": null,
-      "secret_name": null,
-      "adapter": null
+      "status": "configured",
+      "enabled": true,
+      "provider": "pollinations",
+      "display_name": "Pollinations Flux Schnell",
+      "model_id": "black-forest-labs/flux.1-schnell",
+      "secret_name": "POLLINATIONS_API_KEY_10"
     },
     {
       "slot": 11,
       "id": "model-slot-11",
-      "status": "reserved",
-      "enabled": false,
-      "provider": null,
-      "display_name": null,
-      "model_id": null,
-      "secret_name": null,
-      "adapter": null
+      "status": "configured",
+      "enabled": true,
+      "provider": "agnes",
+      "display_name": "Agnes Video",
+      "model_id": "agnes-video-v2.0",
+      "secret_name": "AGNES_API_KEY_11"
     },
     {
       "slot": 12,
       "id": "model-slot-12",
-      "status": "reserved",
-      "enabled": false,
-      "provider": null,
-      "display_name": null,
-      "model_id": null,
-      "secret_name": null,
-      "adapter": null
+      "status": "configured",
+      "enabled": true,
+      "provider": "fish_audio",
+      "display_name": "Fish Audio S3 Pro Free",
+      "model_id": "s3-pro-free",
+      "secret_name": "FISH_AUDIO_API_KEY_12"
     },
     {
       "slot": 13,
@@ -143,8 +454,7 @@
       "provider": null,
       "display_name": null,
       "model_id": null,
-      "secret_name": null,
-      "adapter": null
+      "secret_name": null
     },
     {
       "slot": 14,
@@ -154,8 +464,7 @@
       "provider": null,
       "display_name": null,
       "model_id": null,
-      "secret_name": null,
-      "adapter": null
+      "secret_name": null
     },
     {
       "slot": 15,
@@ -165,8 +474,7 @@
       "provider": null,
       "display_name": null,
       "model_id": null,
-      "secret_name": null,
-      "adapter": null
+      "secret_name": null
     }
   ]
 }

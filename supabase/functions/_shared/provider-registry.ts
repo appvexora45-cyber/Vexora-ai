@@ -1,0 +1,125 @@
+export type Department = "chat" | "coding";
+type ProviderId = "google" | "openai" | "groq" | "sambanova" | "openrouter" | "cloudflare" | "cohere" | "deepseek";
+type ChatMessage = { role: string; parts: { text: string }[] };
+type ToolDecl = { functionDeclarations: Array<{name:string;description:string;parameters:Record<string,unknown>}> };
+type Provider = { id:ProviderId; label:string; secretNames:string[]; endpoint:string; adapter:string; models:Record<Department,string>; priority:Record<Department,number>; freeTier:string };
+const providers: Provider[] = [
+  {id:"google",label:"Google Gemini",secretNames:["GEMINI_API_KEY_LITE","GEMINI_API_KEY_2"],endpoint:"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",adapter:"gemini",models:{chat:"gemini-3-flash-preview",coding:"gemini-3-flash-preview"},priority:{chat:1,coding:1},freeTier:"Google AI Studio quota varies by model and account."},
+  {id:"openai",label:"OpenAI",secretNames:["VEXORA_AI_OPENAI_3"],endpoint:"https://api.openai.com/v1/responses",adapter:"responses",models:{chat:"gpt-6-luna",coding:"gpt-6-luna"},priority:{chat:2,coding:2},freeTier:"No general free API tier is assumed; usage may be billable."},
+  {id:"groq",label:"Groq",secretNames:["GROQ_API_KEY_4"],endpoint:"https://api.groq.com/openai/v1/chat/completions",adapter:"chat",models:{chat:"openai/gpt-oss-120b",coding:"openai/gpt-oss-120b"},priority:{chat:3,coding:9},freeTier:"Developer-tier rate limits and model availability vary."},
+  {id:"sambanova",label:"SambaNova",secretNames:["SAMBANOVA_API_KEY_5"],endpoint:"https://api.sambanova.ai/v1/chat/completions",adapter:"chat",models:{chat:"GLM-5.3",coding:"GLM-5.3"},priority:{chat:4,coding:9},freeTier:"Model access and usage limits depend on current account terms."},
+  {id:"openrouter",label:"OpenRouter",secretNames:["OPENROUTER_API_KEY_6"],endpoint:"https://openrouter.ai/api/v1/chat/completions",adapter:"chat",models:{chat:"openrouter/auto",coding:"openai/gpt-oss-120b"},priority:{chat:5,coding:4},freeTier:"Free variants and provider availability are dynamic."},
+  {id:"cloudflare",label:"Cloudflare Workers AI",secretNames:["CLOUDFLARE_API_TOKEN_7","CLOUDFLARE_ACCOUNT_ID"],endpoint:"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1/chat/completions",adapter:"chat",models:{chat:"@cf/openai/gpt-oss-120b",coding:"@cf/openai/gpt-oss-120b"},priority:{chat:6,coding:9},freeTier:"Workers AI account quotas and model pricing apply."},
+  {id:"cohere",label:"Cohere",secretNames:["COHERE_API_KEY_8"],endpoint:"https://api.cohere.com/v2/chat",adapter:"cohere",models:{chat:"command-a-plus-05-2026",coding:"command-a-plus-05-2026"},priority:{chat:7,coding:9},freeTier:"Trial access is limited; model usage may be billable."},
+  {id:"deepseek",label:"DeepSeek",secretNames:["DEEPSEEK_API_KEY_9"],endpoint:"https://api.deepseek.com/chat/completions",adapter:"chat",models:{chat:"deepseek-flash",coding:"deepseek-v4-pro"},priority:{chat:8,coding:3},freeTier:"API usage is account/credit based; no free quota is assumed."}
+];
+const secret = (name:string) => Deno.env.get(name) ?? "";
+const hasSecrets = (p:Provider) => p.secretNames.every(name => !!secret(name));
+const toolList = (tools:ToolDecl) => tools.flatMap(group => group.functionDeclarations.map(fn => ({
+  type:"function", function:{name:fn.name,description:fn.description,parameters:fn.parameters}
+})));
+function openAiMessages(system:string,messages:ChatMessage[]) {
+  return [{role:"system",content:system},...messages.map(m=>({role:m.role==="model"?"assistant":m.role,content:m.parts.map(p=>p.text).join("")}))];
+}
+function parseOpenAiTools(message:any) {
+  const call=message?.tool_calls?.[0]?.function;
+  if(call?.name) return {function_call:{name:call.name,args:typeof call.arguments==="string"?safeJson(call.arguments):call.arguments??{}}};
+  return null;
+}
+function safeJson(value:string) { try{return JSON.parse(value)}catch{return {}} }
+async function callProvider(p:Provider,department:Department,system:string,messages:ChatMessage[],tools:ToolDecl,key:string) {
+  const model=p.models[department];
+  if(p.adapter==="gemini") {
+    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
+      method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},
+      body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:messages,tools:[tools],toolConfig:{functionCallingConfig:{mode:"AUTO"}},generationConfig:{temperature:0.65,maxOutputTokens:1600}}),
+      signal:AbortSignal.timeout(35000)
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok) throw new ProviderHttpError(response.status,String(data?.error?.message??"Gemini request failed."));
+    const parts=data?.candidates?.[0]?.content?.parts??[];
+    const fc=parts.find((part:any)=>part?.functionCall)?.functionCall;
+    if(fc?.name) return {function_call:{name:fc.name,args:fc.args??{}},provider:p.id,model};
+    const reply=parts.map((part:any)=>part?.text??"").join("").trim();
+    if(!reply) throw new Error("Gemini returned an empty response.");
+    return {reply,provider:p.id,model};
+  }
+  if(p.adapter==="responses") {
+    const response=await fetch(p.endpoint,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
+      body:JSON.stringify({model,instructions:system,input:messages.map(m=>({role:m.role==="model"?"assistant":m.role,content:[{type:"input_text",text:m.parts.map(x=>x.text).join("")}]})),
+        tools:tools.functionDeclarations.map(fn=>({type:"function",name:fn.name,description:fn.description,parameters:fn.parameters,strict:false})),max_output_tokens:1600}),
+      signal:AbortSignal.timeout(35000)});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok) throw new ProviderHttpError(response.status,String(data?.error?.message??"OpenAI request failed."));
+    const call=data?.output?.find((x:any)=>x.type==="function_call");
+    if(call?.name) return {function_call:{name:call.name,args:safeJson(call.arguments??"{}")},provider:p.id,model};
+    const reply=(data?.output??[]).filter((x:any)=>x.type==="message").flatMap((x:any)=>x.content??[]).filter((x:any)=>x.type==="output_text").map((x:any)=>x.text).join("").trim() || String(data?.output_text??"").trim();
+    if(!reply) throw new Error("OpenAI returned an empty response.");
+    return {reply,provider:p.id,model};
+  }
+  if(p.adapter==="cohere") {
+    const response=await fetch(p.endpoint,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
+      body:JSON.stringify({model,messages:[{role:"system",content:system},...messages.map(m=>({role:m.role==="model"?"assistant":m.role,content:m.parts.map(x=>x.text).join("")}))],
+        tools:tools.functionDeclarations.map(fn=>({type:"function",function:{name:fn.name,description:fn.description,parameters:fn.parameters}})),max_tokens:1600}),
+      signal:AbortSignal.timeout(35000)});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok) throw new ProviderHttpError(response.status,String(data?.message??"Cohere request failed."));
+    const call=data?.message?.tool_calls?.[0];
+    if(call?.function?.name) return {function_call:{name:call.function.name,args:call.function.arguments??{}},provider:p.id,model};
+    const reply=(data?.message?.content??[]).map((x:any)=>x.text??"").join("").trim();
+    if(!reply) throw new Error("Cohere returned an empty response.");
+    return {reply,provider:p.id,model};
+  }
+  const endpoint=p.id==="cloudflare"
+    ? "https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(secret("CLOUDFLARE_ACCOUNT_ID"))+"/ai/v1/chat/completions"
+    : p.endpoint;
+  const headers:Record<string,string>={"Content-Type":"application/json",Authorization:"Bearer "+key};
+  if(p.id==="openrouter"){headers["HTTP-Referer"]="https://vexora.ai";headers["X-Title"]="VEXORA AI";}
+  const response=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({model,messages:openAiMessages(system,messages),tools:toolList(tools),tool_choice:"auto",temperature:0.65,max_tokens:1600,
+    ...(p.id==="deepseek"?{thinking:{type:"disabled"}}:{})}),signal:AbortSignal.timeout(35000)});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok) throw new ProviderHttpError(response.status,String(data?.error?.message??data?.message??"Provider request failed."));
+  const message=data?.choices?.[0]?.message??data?.result??{};
+  const toolResult=parseOpenAiTools(message);
+  if(toolResult) return {...toolResult,provider:p.id,model};
+  const reply=String(message?.content??message?.response??data?.response??"").trim();
+  if(!reply) throw new Error(p.label+" returned an empty response.");
+  return {reply,provider:p.id,model};
+}
+export class ProviderHttpError extends Error {
+  constructor(readonly status:number,message:string){super(message);this.name="ProviderHttpError";}
+}
+function retryable(error:unknown) {
+  if(error instanceof ProviderHttpError) return error.status===408||error.status===409||error.status===425||error.status===429||error.status===401||error.status===403||error.status>=500;
+  return true;
+}
+export function getProviderRegistry() {
+  return providers.map(p=>({id:p.id,name:p.label,secret_names:p.secretNames,model_ids:p.models,departments:p.id==="google"||p.id==="openai"||p.id==="openrouter"||p.id==="deepseek"?["chat","coding"]:["chat"],
+    endpoint:p.endpoint,active:hasSecrets(p),status:hasSecrets(p)?"active":"inactive",free_tier:p.freeTier,priority:p.priority}));
+}
+export async function routeChat({department="chat",preferredProvider="auto",system,messages,tools}:{department:Department;preferredProvider?:string;system:string;messages:ChatMessage[];tools:ToolDecl}) {
+  const allowed=providers.filter(p=>p.priority[department]!==undefined).sort((a,b)=>a.priority[department]-b.priority[department]);
+  if(preferredProvider!=="auto") {
+    const selected=allowed.find(p=>p.id===preferredProvider);
+    if(!selected) throw new Error("Selected provider is not compatible with the "+department+" department.");
+    allowed.splice(allowed.indexOf(selected),1);allowed.unshift(selected);
+  }
+  const attempts:string[]=[];
+  for(const p of allowed) {
+    const keys=p.secretNames.filter(n=>n!=="CLOUDFLARE_ACCOUNT_ID").map(secret).filter(Boolean);
+    if(!hasSecrets(p)||keys.length===0){attempts.push(p.id+": secret_missing");continue;}
+    for(let i=0;i<keys.length;i++) {
+      try { return {...await callProvider(p,department,system,messages,tools,keys[i]),fallbacks:attempts}; }
+      catch(error) {
+        const status=error instanceof ProviderHttpError?error.status:0;
+        attempts.push(p.id+": "+(status||"network_error"));
+        console.error("ai_provider_attempt_failed",{provider:p.id,department,status,attempt:i+1});
+        if(!retryable(error)) break;
+      }
+    }
+  }
+  const error=new Error("No compatible AI provider is currently available for the "+department+" department.");
+  (error as any).code="NO_COMPATIBLE_PROVIDER";
+  (error as any).attempts=attempts;
+  throw error;
+}
