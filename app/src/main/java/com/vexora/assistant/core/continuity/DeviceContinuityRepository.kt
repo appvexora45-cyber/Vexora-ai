@@ -97,11 +97,11 @@ class DeviceContinuityRepository(context: Context) {
     /** Returns true when sent or safely queued for replay after connectivity returns. */
     fun sendDrop(session: AuthSession, kind: String, value: String, targetDeviceId: String? = null): Boolean {
         val payload = ContinuityPayloadPolicy.payload(kind, value)
-        register(session)
         val row = JSONObject().put("user_id", session.userId).put("source_device_id", deviceId)
             .put("kind", kind).put("payload", payload)
         if (targetDeviceId != null) row.put("target_device_id", targetDeviceId)
         return try {
+            register(session)
             request(session, "/rest/v1/continuity_drop_items", "POST", JSONArray().put(row).toString(), "return=minimal")
             true
         } catch (error: IOException) {
