@@ -765,7 +765,7 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun authenticateSensitiveAction(action: () -> Unit, onCancel: () -> Unit = {}) {
+    private fun authenticateSensitiveAction(onCancel: () -> Unit = {}, action: () -> Unit) {
         securityPlugin.authenticate(
             this,
             title = "VEXORA: Fingerprint / Phone PIN",
