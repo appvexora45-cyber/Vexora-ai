@@ -130,7 +130,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         refreshAssistantRoleState()
         pendingWidgetVoice = intent?.getBooleanExtra("vexora_widget_voice", false) == true
-        pendingWakeCommand = intent?.getStringExtra(WakeWordService.EXTRA_WAKE_COMMAND)?.takeIf { it.isNotBlank() }
+        pendingWakeCommand = consumeWakeWordCommand(intent)
         auth = SupabaseClient(applicationContext)
         scheduleMemorySync()
         voiceLanguageTag = backgroundPrefs.getString("voice_language_tag", "ur-PK") ?: "ur-PK"
@@ -299,6 +299,15 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun consumeWakeWordCommand(intent: Intent?): String? {
+        val command = intent?.getStringExtra(WakeWordService.EXTRA_WAKE_COMMAND)?.takeIf { it.isNotBlank() } ?: return null
+        val supplied = intent.getStringExtra(WakeWordService.EXTRA_WAKE_COMMAND_TOKEN)
+        val expected = backgroundPrefs.getString("wake_command_token", null)
+        if (supplied.isNullOrBlank() || expected.isNullOrBlank() || supplied != expected) return null
+        backgroundPrefs.edit().remove("wake_command_token").apply()
+        return command
+    }
+
     private fun refreshAssistantRoleState() {
         isDefaultAssistant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val manager = getSystemService(RoleManager::class.java)
@@ -328,7 +337,7 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val wakeCommand = intent.getStringExtra(WakeWordService.EXTRA_WAKE_COMMAND)?.takeIf { it.isNotBlank() }
+        val wakeCommand = consumeWakeWordCommand(intent)
         if (wakeCommand != null) {
             pendingWakeCommand = wakeCommand
             if (screen == AppScreen.CHAT && session != null && (!securityPlugin.isAppLockEnabled() || appUnlocked)) {
