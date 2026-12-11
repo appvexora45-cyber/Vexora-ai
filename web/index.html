@@ -22,7 +22,32 @@
         <h2>Workspace</h2>
         <button class="nav-item active" type="button">✦ Assistant</button>
         <section class="capability-card"><h2>Device capabilities</h2><ul id="capability-list"><li>Detecting browser features…</li></ul></section>
-        <p class="sidebar-note">Some device actions require native Android permissions and are not available in a browser.</p>
+        <p class="sidebar-note">Some device actions require native Android permissions and are not available in a browser.</p>\n        <section id="continuity-panel" class="capability-card" hidden aria-labelledby="continuity-title">
+          <h2 id="continuity-title">Device Drop & Pairing</h2>
+          <p class="sidebar-note">Sign in with the same VEXORA account on both devices. Pairing codes expire after five minutes.</p>
+          <button id="pairing-create" class="quiet-button" type="button">Create pairing code</button>
+          <p id="pairing-code" aria-live="polite"></p>
+          <form id="pair-form">
+            <label for="pair-code">Pair this device with a code</label>
+            <input id="pair-code" autocomplete="one-time-code" inputmode="text" maxlength="12" placeholder="10-character code" required>
+            <button class="quiet-button" type="submit">Pair device</button>
+          </form>
+          <form id="drop-form">
+            <label for="drop-kind">Send a drop</label>
+            <select id="drop-kind">
+              <option value="note">Note</option><option value="command">Command / prompt</option>
+              <option value="link">Link</option><option value="image">Image URL</option>
+              <option value="voice">Voice URL</option><option value="video">Video URL</option><option value="media">Creative media URL</option>
+            </select>
+            <label for="drop-value">Text or HTTPS media link</label>
+            <textarea id="drop-value" rows="2" maxlength="4000" required placeholder="Write a note or paste an HTTPS link…"></textarea>
+            <button class="send-button" type="submit">Send to my devices</button>
+          </form>
+          <div class="panel-heading"><h3>Incoming drops</h3><button id="refresh-drops" class="quiet-button" type="button">Refresh</button></div>
+          <ul id="drop-inbox" class="notes-list"><li>No incoming drops.</li></ul>
+          <p class="sidebar-note">Remote device actions are never executed by the browser. A receiving native device must enforce local biometric/PIN approval.</p>
+        </section>
+
       </aside>
       <section class="main-panel" aria-label="VEXORA assistant">
         <div class="welcome">
