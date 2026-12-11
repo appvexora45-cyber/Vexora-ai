@@ -113,7 +113,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingWidgetVoice = intent?.getBooleanExtra("vexora_widget_voice", false) == true
-        pendingWakeCommand = intent?.getStringExtra(WakeWordService.EXTRA_WAKE_COMMAND)?.takeIf { it.isNotBlank() }
+        pendingWakeCommand = consumeWakeWordCommand(intent)
         auth = SupabaseClient(applicationContext)
         scheduleMemorySync()
         wakeWordEnabled = backgroundPrefs.getBoolean("wake_word_enabled", false)
@@ -262,7 +262,7 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val wakeCommand = intent.getStringExtra(WakeWordService.EXTRA_WAKE_COMMAND)?.takeIf { it.isNotBlank() }
+        val wakeCommand = consumeWakeWordCommand(intent)
         if (wakeCommand != null) {
             pendingWakeCommand = wakeCommand
             if (screen == AppScreen.CHAT && session != null && (!securityPlugin.isAppLockEnabled() || appUnlocked)) {
@@ -284,6 +284,15 @@ class MainActivity : FragmentActivity() {
             } else if (securityPlugin.isAppLockEnabled() && !appUnlocked) screen = AppScreen.SPLASH
         }
         handleCallback(intent)
+    }
+
+    private fun consumeWakeWordCommand(intent: Intent?): String? {
+        val command = intent?.getStringExtra(WakeWordService.EXTRA_WAKE_COMMAND)?.takeIf { it.isNotBlank() } ?: return null
+        val supplied = intent.getStringExtra(WakeWordService.EXTRA_WAKE_COMMAND_TOKEN)
+        val expected = backgroundPrefs.getString("wake_command_token", null)
+        if (supplied.isNullOrBlank() || expected.isNullOrBlank() || supplied != expected) return null
+        backgroundPrefs.edit().remove("wake_command_token").apply()
+        return command
     }
 
     private fun handleCallback(intent: Intent?) {
@@ -737,12 +746,13 @@ class MainActivity : FragmentActivity() {
         // Until speaker verification is installed, never treat speech-to-text as identity.
         // Require the phone owner to approve voice-originated commands with biometrics/PIN.
         authenticateSensitiveAction(
+            onCancel = ::finishWakeWordCommand,
+            subtitle = "Voice command: ${command.take(140)}. Isay chalane ke liye fingerprint ya phone PIN se approve karein.",
             action = {
                 secureCommandApproved = true
                 sendMessage(command)
                 secureCommandApproved = false
-            },
-            onCancel = ::finishWakeWordCommand
+            }
         )
     }
 
@@ -768,11 +778,15 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun authenticateSensitiveAction(onCancel: () -> Unit = {}, action: () -> Unit) {
+    private fun authenticateSensitiveAction(
+        onCancel: () -> Unit = {},
+        subtitle: String = "Sensitive action se pehle apni identity confirm karein.",
+        action: () -> Unit
+    ) {
         securityPlugin.authenticate(
             this,
             title = "VEXORA: Fingerprint / Phone PIN",
-            subtitle = "Sensitive action se pehle apni identity confirm karein."
+            subtitle = subtitle
         ) { authenticated ->
             if (authenticated) action()
             else {
