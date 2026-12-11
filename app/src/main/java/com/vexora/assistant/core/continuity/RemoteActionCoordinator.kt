@@ -18,24 +18,6 @@ sealed interface RemoteActionResult {
     data object Unsupported : RemoteActionResult
     data object Replay : RemoteActionResult
     data class Failed(val reason: String) : RemoteActionResult
-    private fun validArguments(actionName: String, raw: String): Boolean {
-        val args = runCatching { JSONObject(raw) }.getOrNull() ?: return false
-        val keys = args.keys().asSequence().toSet()
-        return when (actionName) {
-            "open_app" -> {
-                val app = args.optString("app").trim()
-                keys == setOf("app") && app.length in 1..80 &&
-                    app.matches(Regex("[\\p{L}\\p{N} ._+\\-]+"))
-            }
-            "tap_text", "type_text" -> {
-                val text = args.optString("text").trim()
-                keys == setOf("text") && text.length in 1..500 &&
-                    runCatching { ContinuityPayloadPolicy.payload("command", text) }.isSuccess
-            }
-            else -> keys.isEmpty()
-        }
-    }
-
 }
 
 fun interface LocalStep7Approval {
@@ -84,6 +66,24 @@ class RemoteActionCoordinator(
             RemoteActionResult.Executed(executor.execute(request.actionName, request.argumentsJson))
         } catch (error: Exception) {
             RemoteActionResult.Failed(error.message ?: "Remote action failed.")
+        }
+    }
+
+    private fun validArguments(actionName: String, raw: String): Boolean {
+        val args = runCatching { JSONObject(raw) }.getOrNull() ?: return false
+        val keys = args.keys().asSequence().toSet()
+        return when (actionName) {
+            "open_app" -> {
+                val app = args.optString("app").trim()
+                keys == setOf("app") && app.length in 1..80 &&
+                    app.matches(Regex("[\\p{L}\\p{N} ._+\\-]+"))
+            }
+            "tap_text", "type_text" -> {
+                val text = args.optString("text").trim()
+                keys == setOf("text") && text.length in 1..500 &&
+                    runCatching { ContinuityPayloadPolicy.payload("command", text) }.isSuccess
+            }
+            else -> keys.isEmpty()
         }
     }
 }
