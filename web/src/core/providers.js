@@ -1,103 +1,112 @@
-const ALLOWED_MEDIA = new Set(["image", "audio", "video"]);
+const ALLOWED_MEDIA = new Set(["image", "video"]);
 
 function requireEndpoint(endpoint, label) {
-  if (typeof endpoint !== "string" || !endpoint.trim()) throw new TypeError(`${label} endpoint is required.`);
+  if (typeof endpoint !== "string" || !endpoint.trim()) throw new TypeError(label + " endpoint is required.");
   const value = endpoint.trim();
   const relative = value.startsWith("/") && !value.startsWith("//");
   const secure = /^https:\/\//i.test(value);
   const localDev = /^http:\/\/localhost(?::\d+)?\//i.test(value);
-  if (!relative && !secure && !localDev) {
-    throw new TypeError(`${label} endpoint must use HTTPS (or localhost during development).`);
-  }
+  if (!relative && !secure && !localDev) throw new TypeError(label + " endpoint must use HTTPS (or localhost during development).");
   return value;
 }
 
-async function authHeaders(tokenProvider) {
+async function authHeaders(tokenProvider, publishableKey) {
   const token = await tokenProvider?.();
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  if (!token) throw new Error("Sign in to VEXORA before using cloud AI.");
+  return { Authorization: "Bearer " + token, ...(publishableKey ? { apikey: publishableKey } : {}) };
 }
 
 async function readJson(response, label) {
-  if (!response?.ok) throw new Error(`${label} request failed (${response?.status ?? "network"}).`);
-  try { return await response.json(); }
-  catch { throw new Error(`${label} returned invalid JSON.`); }
+  let data = {};
+  try { data = await response.json(); } catch {}
+  if (!response?.ok) throw new Error(data.error || data.message || (label + " request failed (" + (response?.status ?? "network") + ")."));
+  return data;
 }
 
-/** Secure browser-to-server assistant contract. Provider secrets stay on the server. */
 export class AssistantApiClient {
-  constructor({ endpoint, tokenProvider, fetchImpl = globalThis.fetch } = {}) {
+  constructor({ endpoint, tokenProvider, publishableKey, fetchImpl = globalThis.fetch } = {}) {
     this.endpoint = requireEndpoint(endpoint, "Assistant");
     if (typeof fetchImpl !== "function") throw new TypeError("Fetch is unavailable.");
     this.tokenProvider = tokenProvider;
+    this.publishableKey = publishableKey;
     this.fetchImpl = fetchImpl;
   }
   async sendMessage({ message, history = [], mood = "JARVIS", signal } = {}) {
     const text = String(message ?? "").trim();
     if (!text || text.length > 12000) throw new TypeError("Message must contain 1–12000 characters.");
+    const messages = history.filter(item => ["user", "assistant"].includes(item?.role) && typeof item.content === "string")
+      .slice(-30).map(item => ({ role: item.role, content: item.content.slice(0, 12000) }));
+    if (!messages.length || messages[messages.length - 1].role !== "user" || messages[messages.length - 1].content !== text) {
+      messages.push({ role: "user", content: text });
+    }
     const response = await this.fetchImpl(this.endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(await authHeaders(this.tokenProvider)) },
-      body: JSON.stringify({ message: text, history: history.slice(-30), mood }),
+      headers: { "Content-Type": "application/json", ...(await authHeaders(this.tokenProvider, this.publishableKey)) },
+      body: JSON.stringify({ messages: messages.slice(-30), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" }),
       signal
     });
     const data = await readJson(response, "Assistant");
-    if (typeof data.reply !== "string" || !data.reply.trim()) throw new Error("Assistant response is missing reply text.");
-    return { reply: data.reply.trim(), mood: typeof data.mood === "string" ? data.mood : mood };
+    if (typeof data.reply !== "string" || !data.reply.trim()) {
+      if (data.function_call?.name) return { reply: "Yeh device action browser mein available nahi. Iske liye VEXORA Android app use karein.", mood };
+      throw new Error("Assistant response is missing reply text.");
+    }
+    return { reply: data.reply.trim(), mood };
   }
 }
 
-/** Image/audio/video generation contract; endpoint must return a hosted HTTPS media URL. */
+function base64Blob(value, mimeType) {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: mimeType });
+}
+
 export class MediaGenerationClient {
-  constructor({ endpoint, tokenProvider, fetchImpl = globalThis.fetch } = {}) {
+  constructor({ endpoint, tokenProvider, publishableKey, fetchImpl = globalThis.fetch } = {}) {
     this.endpoint = requireEndpoint(endpoint, "Media generation");
     if (typeof fetchImpl !== "function") throw new TypeError("Fetch is unavailable.");
     this.tokenProvider = tokenProvider;
+    this.publishableKey = publishableKey;
     this.fetchImpl = fetchImpl;
   }
-  async generate({ kind, prompt, signal } = {}) {
-    if (!ALLOWED_MEDIA.has(kind)) throw new TypeError("Media kind must be image, audio, or video.");
-    const clean = String(prompt ?? "").trim();
-    if (!clean || clean.length > 4000) throw new TypeError("Prompt must contain 1–4000 characters.");
+  async call(action, prompt, interactionId, signal) {
     const response = await this.fetchImpl(this.endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(await authHeaders(this.tokenProvider)) },
-      body: JSON.stringify({ kind, prompt: clean }),
+      headers: { "Content-Type": "application/json", ...(await authHeaders(this.tokenProvider, this.publishableKey)) },
+      body: JSON.stringify({ action, ...(prompt ? { prompt } : {}), ...(interactionId ? { interaction_id: interactionId } : {}) }),
       signal
     });
-    const data = await readJson(response, "Media generation");
-    let url;
-    try { url = new URL(data.url, globalThis.location?.origin ?? "https://localhost"); }
-    catch { throw new Error("Media provider returned an invalid URL."); }
-    if ((url.protocol !== "https:" && url.hostname !== "localhost") || url.username || url.password) throw new Error("Generated media must be served over HTTPS without embedded credentials.");
-    if (!ALLOWED_MEDIA.has(data.kind ?? kind)) throw new Error("Media provider returned an unsupported media type.");
-    return { kind: data.kind ?? kind, url: url.href, mimeType: String(data.mimeType ?? ""), filename: String(data.filename ?? `vexora-${kind}`) };
+    return readJson(response, "Media generation");
   }
-}
-
-/** Generic authenticated sync transport. Server enforces per-user row ownership and RLS. */
-export class HttpMemorySyncAdapter {
-  constructor({ endpoint, tokenProvider, fetchImpl = globalThis.fetch } = {}) {
-    this.endpoint = requireEndpoint(endpoint, "Memory sync");
-    if (typeof fetchImpl !== "function") throw new TypeError("Fetch is unavailable.");
-    this.tokenProvider = tokenProvider;
-    this.fetchImpl = fetchImpl;
-  }
-  async pullChanges(since = 0) {
-    const url = new URL(this.endpoint, globalThis.location?.origin ?? "https://localhost");
-    url.searchParams.set("since", String(Math.max(0, Number(since) || 0)));
-    const response = await this.fetchImpl(url.href, { headers: await authHeaders(this.tokenProvider) });
-    const data = await readJson(response, "Memory sync");
-    if (!Array.isArray(data.records)) throw new Error("Memory sync response must contain a records array.");
-    return data.records;
-  }
-  async pushChanges(records) {
-    if (!Array.isArray(records) || records.length > 1000) throw new TypeError("Sync batch must contain at most 1000 records.");
-    const response = await this.fetchImpl(this.endpoint, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", ...(await authHeaders(this.tokenProvider)) },
-      body: JSON.stringify({ records })
-    });
-    await readJson(response, "Memory sync");
-    return true;
+  async generate({ kind, prompt, signal } = {}) {
+    if (!ALLOWED_MEDIA.has(kind)) throw new TypeError("Media kind must be image or video. Voice preview uses browser speech.");
+    const clean = String(prompt ?? "").trim();
+    if (!clean || clean.length > 4000) throw new TypeError("Prompt must contain 1–4000 characters.");
+    if (kind === "image") {
+      const data = await this.call("generate_image", clean, null, signal);
+      if (typeof data.image_base64 !== "string") throw new Error("Image provider returned no image data.");
+      const blob = base64Blob(data.image_base64, data.mime_type || "image/png");
+      return { kind, url: URL.createObjectURL(blob), mimeType: blob.type, filename: "vexora-image" };
+    }
+    const started = await this.call("start_video", clean, null, signal);
+    const id = started.interaction_id;
+    if (typeof id !== "string") throw new Error("Video provider did not return a job ID.");
+    for (let attempt = 0; attempt < 45; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 4000));
+      const status = await this.call("video_status", null, id, signal);
+      if (status.status === "failed" || status.status === "cancelled") throw new Error(status.error || "Video generation failed.");
+      if (status.status !== "completed") continue;
+      if (typeof status.video_base64 === "string") {
+        const blob = base64Blob(status.video_base64, status.mime_type || "video/mp4");
+        return { kind, url: URL.createObjectURL(blob), mimeType: blob.type, filename: "vexora-video.mp4" };
+      }
+      if (typeof status.video_uri === "string") {
+        const url = new URL(status.video_uri);
+        if (url.protocol !== "https:" || url.username || url.password) throw new Error("Video provider returned an unsafe URL.");
+        return { kind, url: url.href, mimeType: status.mime_type || "video/mp4", filename: "vexora-video.mp4" };
+      }
+      throw new Error("Video completed but no playable output was returned.");
+    }
+    throw new Error("Video generation is still processing. Please retry the status check later.");
   }
 }
