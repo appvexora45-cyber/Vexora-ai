@@ -339,10 +339,24 @@ class MainActivity : FragmentActivity() {
                 loadChats()
                 restoreContinuitySession()
                 dispatchPendingWakeCommand()
-            } catch (_: Exception) {
-                withContext(Dispatchers.IO) { auth.signOut() }
-                session = null
-                screen = AppScreen.LOGIN
+            } catch (error: Exception) {
+                val rejectedRefresh = (error as? SupabaseHttpException)?.isRefreshTokenRejected == true
+                if (rejectedRefresh) {
+                    withContext(Dispatchers.IO) { auth.signOut() }
+                    session = null
+                    screen = AppScreen.LOGIN
+                } else {
+                    val cachedSession = auth.currentSession()
+                    if (cachedSession != null) {
+                        session = cachedSession
+                        screen = if (pendingWidgetVoice) { pendingWidgetVoice = false; AppScreen.VOICE } else AppScreen.CHAT
+                        chatError = "Internet ya Supabase server available nahi. Aap offline mode mein kaam jari rakh sakte hain."
+                        dispatchPendingWakeCommand()
+                    } else {
+                        session = null
+                        screen = AppScreen.LOGIN
+                    }
+                }
             } finally { authBusy = false }
         }
     }
