@@ -112,13 +112,13 @@ Deno.serve(async (req: Request) => {
         contents: [{ role: "user", parts }],
         generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
       });
-      const parts = result?.candidates?.[0]?.content?.parts ?? [];
-      const imagePart = parts.find((p: any) => p?.inlineData?.data && typeof p.inlineData.data === "string");
+      const responseParts = result?.candidates?.[0]?.content?.parts ?? [];
+      const imagePart = responseParts.find((p: any) => p?.inlineData?.data && typeof p.inlineData.data === "string");
       if (!imagePart) throw new Error("Gemini ne image return nahi ki. Prompt ko dobara try karein.");
       return json({
         image_base64: imagePart.inlineData.data,
         mime_type: imagePart.inlineData.mimeType ?? "image/png",
-        text: parts.map((p: any) => typeof p?.text === "string" ? p.text : "").join("").slice(0, 1200),
+        text: responseParts.map((p: any) => typeof p?.text === "string" ? p.text : "").join("").slice(0, 1200),
       });
     }
 
