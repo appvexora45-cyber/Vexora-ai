@@ -3,7 +3,10 @@ const ALLOWED_MEDIA = new Set(["image", "audio", "video"]);
 function requireEndpoint(endpoint, label) {
   if (typeof endpoint !== "string" || !endpoint.trim()) throw new TypeError(`${label} endpoint is required.`);
   const value = endpoint.trim();
-  if (!value.startsWith("/") && !/^https:\/\//i.test(value) && !/^http:\/\/localhost(?::\d+)?\//i.test(value)) {
+  const relative = value.startsWith("/") && !value.startsWith("//");
+  const secure = /^https:\/\//i.test(value);
+  const localDev = /^http:\/\/localhost(?::\d+)?\//i.test(value);
+  if (!relative && !secure && !localDev) {
     throw new TypeError(`${label} endpoint must use HTTPS (or localhost during development).`);
   }
   return value;
