@@ -201,17 +201,16 @@ export async function flushOfflineMedia(options = {}) {
   const userId = String(session?.user?.id ?? "");
   const device = String(options.deviceId ?? "");
   if (!userId || !device) throw new Error("Sign in and register this device before syncing offline media.");
-  const queued = await listOfflineMedia();
+  const queued = await (options.listOfflineMedia ?? listOfflineMedia)();
+  const removeQueued = options.removeOfflineMedia ?? removeOfflineMedia;
   let uploaded = 0;
   for (const item of queued) {
-    if (item.userId !== userId || item.deviceId !== device) {
-      await removeOfflineMedia(item.objectPath);
-      continue;
-    }
+    // Keep other accounts' or devices' encrypted items until their owner reconnects.
+    if (item.userId !== userId || item.deviceId !== device) continue;
     const result = await uploadPrivateMedia({ ...options, blob: item.blob, kind: item.kind, offlineStore: async () => {} });
     if (result.stored) {
       if (options.continuityClient) await options.continuityClient.sendPrivateMediaDrop(item.kind, result.objectPath, item.blob.type);
-      await removeOfflineMedia(item.objectPath);
+      await removeQueued(item.objectPath);
       uploaded++;
     }
   }
