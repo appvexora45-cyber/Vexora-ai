@@ -72,7 +72,7 @@ export class BrowserMemoryStore {
     const clean = String(content ?? "").trim();
     if (!clean || clean.length > 12000 || SENSITIVE_VALUE.test(clean) || !["user", "assistant"].includes(role)) return false;
     const id = this.env.crypto?.randomUUID?.() ?? `message-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    return this.put({ id, kind: "message", role, content: clean, updatedAt: Date.now(), deletedAt: null, synced: false });
+    return this.put({ id, kind: "message", role, content: clean, created_at: new Date().toISOString(), updatedAt: Date.now(), deletedAt: null, synced: false });
   }
   async messages(limit = 300) {
     return (await this.list()).filter(item => item.kind === "message" && !item.deletedAt)
