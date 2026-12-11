@@ -450,7 +450,8 @@ class MainActivity : FragmentActivity() {
                 }
                 val version = snapshot.optLong("version", 0L)
                 val prefs = getSharedPreferences("vexora_continuity", MODE_PRIVATE)
-                if (version <= prefs.getLong("last_imported_session_version", 0L)) return@launch
+                val importedVersionKey = "last_imported_session_version_" + active.userId
+                if (version <= prefs.getLong(importedVersionKey, 0L)) return@launch
                 val remoteMessages = snapshot.optJSONArray("messages") ?: JSONArray()
                 if (remoteMessages.length() == 0) return@launch
                 val importedChat = withContext(Dispatchers.IO) {
@@ -468,7 +469,7 @@ class MainActivity : FragmentActivity() {
                 selectedChatId = importedChat.first.id
                 messages.clear()
                 messages.addAll(importedChat.second)
-                prefs.edit().putLong("last_imported_session_version", version).apply()
+                prefs.edit().putLong(importedVersionKey, version).apply()
                 continuityStatus = "Continued a session from another VEXORA device."
             } catch (error: Exception) {
                 continuityStatus = "Shared session restore pending: " + (error.message ?: "network unavailable")
