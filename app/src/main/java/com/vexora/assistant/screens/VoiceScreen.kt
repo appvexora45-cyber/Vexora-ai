@@ -10,6 +10,10 @@ import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -36,6 +40,7 @@ fun VoiceScreen(onClose:()->Unit,onCommand:(String)->Unit,onPresenceState:(Strin
     val latestCommand by rememberUpdatedState(onCommand)
 
     fun beginListening() {
+        if (listening) return
         if(!SpeechRecognizer.isRecognitionAvailable(context)) { status="Speech recognition is not available on this phone."; return }
         runCatching {
             recognizer?.destroy()
@@ -46,9 +51,10 @@ fun VoiceScreen(onClose:()->Unit,onCommand:(String)->Unit,onPresenceState:(Strin
                     override fun onRmsChanged(rmsdB:Float){}
                     override fun onBufferReceived(buffer:ByteArray?){}
                     override fun onEndOfSpeech(){status="Processing…";onPresenceState("thinking")}
-                    override fun onError(error:Int){listening=false;status="Could not hear clearly. Tap microphone and try again.";onPresenceState("idle")}
+                    override fun onError(error:Int){listening=false;status="Could not hear clearly. Tap microphone and try again.";onPresenceState("idle");runCatching { speech.cancel() }}
                     override fun onResults(results:Bundle?) {
                         listening=false
+                        onPresenceState("idle")
                         val phrase=results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                         if(phrase.isBlank()) { status="No speech detected. Try again."; onPresenceState("idle") }
                         else { transcript=phrase; status="Command received"; onPresenceState("thinking"); latestCommand(phrase) }
@@ -74,7 +80,7 @@ fun VoiceScreen(onClose:()->Unit,onCommand:(String)->Unit,onPresenceState:(Strin
     }
     DisposableEffect(Unit) { onDispose { runCatching { recognizer?.cancel();recognizer?.destroy() };recognizer=null;onPresenceState("idle") } }
 
-    Box(Modifier.fillMaxSize().padding(24.dp)) {
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(24.dp)) {
         IconButton(onClick=onClose,modifier=Modifier.align(Alignment.TopEnd)){Icon(Icons.Default.Close,"Close voice",tint=VexoraColors.TextPrimary)}
         Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally) {
             Text("VEXORA VOICE",color=VexoraColors.Cyan,letterSpacing=2.sp)
@@ -88,7 +94,7 @@ fun VoiceScreen(onClose:()->Unit,onCommand:(String)->Unit,onPresenceState:(Strin
             Spacer(Modifier.height(26.dp))
             FilledTonalIconButton(
                 onClick={
-                    if(listening){runCatching{recognizer?.cancel()};listening=false;status="Stopped"}
+                    if(listening){listening=false;runCatching{recognizer?.cancel()};status="Stopped";onPresenceState("idle")}
                     else if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) beginListening()
                     else permission.launch(Manifest.permission.RECORD_AUDIO)
                 },
