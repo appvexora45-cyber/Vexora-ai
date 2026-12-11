@@ -295,12 +295,13 @@ class MainActivity : FragmentActivity() {
             }
         } else if (intent.getBooleanExtra(EXTRA_OPEN_LIVE_MEDIA, false)) {
             if (session == null) screen = AppScreen.LOGIN else requestLiveMediaAccess()
-        } else if (intent.getBooleanExtra(WakeWordService.EXTRA_OPEN_VOICE, false)) {
+        } else if (intent.getBooleanExtra("vexora_widget_voice", false) || intent.getBooleanExtra(WakeWordService.EXTRA_OPEN_VOICE, false)) {
             pendingWidgetVoice = true
-            if (screen == AppScreen.CHAT && session != null && (!securityPlugin.isAppLockEnabled() || appUnlocked)) {
-                pendingWidgetVoice = false
-                screen = AppScreen.VOICE
-            } else if (securityPlugin.isAppLockEnabled() && !appUnlocked) screen = AppScreen.SPLASH
+            when {
+                session == null -> screen = AppScreen.LOGIN
+                securityPlugin.isAppLockEnabled() && !appUnlocked -> screen = AppScreen.SPLASH
+                else -> { pendingWidgetVoice = false; screen = AppScreen.VOICE }
+            }
         }
         handleCallback(intent)
     }
