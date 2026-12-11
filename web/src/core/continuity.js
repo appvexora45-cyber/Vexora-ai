@@ -27,7 +27,7 @@ export function makeCode(cryptoImpl = globalThis.crypto) {
   cryptoImpl.getRandomValues(bytes);
   return [...bytes].map(value => (value % 36).toString(36)).join("").toUpperCase();
 }
-export function deviceId(storage, cryptoImpl = globalThis.crypto) {
+export function randomId(cryptoImpl = globalThis.crypto) {\n  if (typeof cryptoImpl.randomUUID === "function") return cryptoImpl.randomUUID();\n  const bytes = new Uint8Array(16); cryptoImpl.getRandomValues(bytes);\n  return [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");\n}\nexport function deviceId(storage, cryptoImpl = globalThis.crypto) {
   let id = storage?.getItem("vexora.continuity.device.v1");
   if (!id) {
     const bytes = new Uint8Array(16);
@@ -124,7 +124,7 @@ export class ContinuityClient {
     if (!session?.user?.id) throw new Error("Sign in before sending a Drop.");
     if (globalThis.navigator?.onLine === false) {
       const queued = this.readOfflineQueue();
-      queued.push({ id: this.crypto.randomUUID(), user_id: session.user.id, source_device_id: this.id, target_device_id: targetDeviceId, kind, payload, queued_at: new Date().toISOString() });
+      queued.push({ id: randomId(this.crypto), user_id: session.user.id, source_device_id: this.id, target_device_id: targetDeviceId, kind, payload, queued_at: new Date().toISOString() });
       this.writeOfflineQueue(queued);
       return { queued: true };
     }
@@ -136,7 +136,7 @@ export class ContinuityClient {
       });
       return rows[0];
     } catch (error) {
-      if (!(error instanceof TypeError) && !/\\((?:5|429)\\d{2}\\)/.test(error.message)) throw error;
+      if (!(error instanceof TypeError) && !/\((?:5|429)\d{2}\)/.test(error.message)) throw error;
       const queued = this.readOfflineQueue();
       queued.push({ id: this.crypto.randomUUID(), user_id: session.user.id, source_device_id: this.id, target_device_id: targetDeviceId, kind, payload, queued_at: new Date().toISOString() });
       this.writeOfflineQueue(queued);
