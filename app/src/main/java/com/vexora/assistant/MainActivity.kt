@@ -243,7 +243,7 @@ class MainActivity : FragmentActivity() {
                             onCreatePairingCode = ::createContinuityPairingCode,
                             onPair = ::pairContinuityDevice, onSendDrop = ::sendContinuityDrop,
                             onRefresh = ::refreshContinuityData, onMarkDelivered = ::markContinuityDropDelivered,
-                            onRevoke = ::revokeContinuityDevice, onCheckRemoteActions = ::dispatchContinuityRemoteActions
+                            onRevoke = ::revokeContinuityDevice, onCheckRemoteActions = ::dispatchContinuityRemoteActions,\n                            onRequestRemoteAction = ::requestContinuityRemoteAction
                         )
                     }
                 }
@@ -523,6 +523,28 @@ class MainActivity : FragmentActivity() {
                 continuityStatus = "Device access revoked."
                 refreshContinuityData()
             } catch (error: Exception) { continuityStatus = error.message ?: "Device revoke failed." }
+        }
+    }
+
+    private fun requestContinuityRemoteAction(deviceId: String, actionName: String, argument: String) {
+        lifecycleScope.launch {
+            try {
+                val args = JSONObject()
+                when (actionName) {
+                    "open_app" -> args.put("app", argument.trim())
+                    "tap_text" -> args.put("text", argument.trim())
+                    "type_text" -> args.put("text", argument)
+                }
+                if (actionName in setOf("open_app", "tap_text", "type_text") && argument.isBlank()) {
+                    throw IllegalArgumentException("Enter the app name or text for this remote action.")
+                }
+                val id = withContext(Dispatchers.IO) {
+                    continuityRepository.requestRemoteAction(auth.validSession(), deviceId, actionName, args)
+                }
+                continuityStatus = if (id.isNotBlank()) "Remote action request sent. The other device must approve it locally." else "Remote request could not be created."
+            } catch (error: Exception) {
+                continuityStatus = error.message ?: "Remote action request failed."
+            }
         }
     }
 
