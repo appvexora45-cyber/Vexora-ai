@@ -326,6 +326,7 @@ class MainActivity : FragmentActivity() {
             } catch (error: Exception) {
                 val rejectedRefresh = (error as? SupabaseHttpException)?.isRefreshTokenRejected == true
                 if (rejectedRefresh) {
+                    commandMemoryBrain.shortTerm.clear()
                     withContext(Dispatchers.IO) { auth.signOut() }
                     session = null
                     screen = AppScreen.LOGIN
