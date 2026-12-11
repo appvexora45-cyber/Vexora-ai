@@ -12,6 +12,7 @@ import { uploadPrivateMedia, downloadPrivateMedia, flushOfflineMedia } from "./c
 const $ = id => document.getElementById(id);
 const persona = new MoodPersonaEngine();
 const memory = new BrowserMemoryStore();
+let generatedObjectUrl = null;
 const config = window.VEXORA_CONFIG ?? {};
 const authClient = config.supabaseUrl && config.supabasePublishableKey
   ? new SupabaseAuthClient({ url: config.supabaseUrl, publishableKey: config.supabasePublishableKey })
@@ -245,6 +246,7 @@ window.addEventListener("online", () => {
   continuityClient?.flushOfflineQueue().catch(error => console.warn("Drop replay pending:", error.message));
 });
 window.addEventListener("offline", renderCapabilities);
+window.addEventListener("pagehide", () => { if (generatedObjectUrl) URL.revokeObjectURL(generatedObjectUrl); });
 
 $("remote-action-form")?.addEventListener("submit", async event => {
   event.preventDefault();
@@ -360,13 +362,34 @@ $("media-form").addEventListener("submit", async event => {
     if (!mediaClient) throw new Error("Media generation backend is not configured.");
     if (!(await authClient?.getSession())) throw new Error("Sign in to generate AI media.");
     const media = await mediaClient.generate({ kind, prompt });
-    const host = $("generated-media"); host.replaceChildren();
+    const host = $("generated-media");
+    if (generatedObjectUrl) URL.revokeObjectURL(generatedObjectUrl);
+    generatedObjectUrl = media.url.startsWith("blob:") ? media.url : null;
+    host.replaceChildren();
     const preview = document.createElement(media.kind === "image" ? "img" : media.kind === "video" ? "video" : "audio");
     preview.src = media.url; preview.controls = media.kind !== "image"; preview.alt = media.kind === "image" ? "Generated VEXORA media" : "";
     if (media.kind === "video") preview.playsInline = true;
     const download = document.createElement("a"); download.href = media.url; download.download = media.filename; download.textContent = "Download media"; download.rel = "noopener";
     const share = document.createElement("button"); share.type = "button"; share.className = "quiet-button"; share.textContent = "Share";
-    share.addEventListener("click", async () => { try { if (navigator.share) await navigator.share({ title: "VEXORA generated media", url: media.url }); else { await navigator.clipboard.writeText(media.url); toast("Media link copied."); } } catch { toast("Sharing was cancelled or is unavailable."); } });
+    share.addEventListener("click", async () => {
+      try {
+        if (media.url.startsWith("blob:")) {
+          const response = await fetch(media.url);
+          const blob = await response.blob();
+          const file = new File([blob], media.filename, { type: media.mimeType || blob.type });
+          if (navigator.canShare?.({ files: [file] }) && navigator.share) {
+            await navigator.share({ title: "VEXORA generated media", files: [file] });
+          } else {
+            toast("Is browser mein file sharing available nahi. Pehle media download karein.");
+          }
+        } else if (navigator.share) {
+          await navigator.share({ title: "VEXORA generated media", url: media.url });
+        } else {
+          await navigator.clipboard.writeText(media.url);
+          toast("Media link copied.");
+        }
+      } catch { toast("Sharing was cancelled or is unavailable."); }
+    });
     host.append(preview, download, share);
     await memory.saveMedia(media.url, media.kind);
     await syncContinuitySession();
