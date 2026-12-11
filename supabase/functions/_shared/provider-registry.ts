@@ -47,7 +47,7 @@ async function callProvider(p:Provider,department:Department,system:string,messa
   }
   if(p.adapter==="responses") {
     const response=await fetch(p.endpoint,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
-      body:JSON.stringify({model,instructions:system,input:messages.map(m=>({role:m.role==="model"?"assistant":m.role,content:[{type:"input_text",text:m.parts.map(x=>x.text).join("")}]})),
+      body:JSON.stringify({model,instructions:system,input:messages.map(m=>({role:m.role==="model"?"assistant":m.role,content:m.parts.map(x=>x.text).join("")})),
         tools:tools.functionDeclarations.map(fn=>({type:"function",name:fn.name,description:fn.description,parameters:fn.parameters,strict:false})),max_output_tokens:1600}),
       signal:AbortSignal.timeout(35000)});
     const data=await response.json().catch(()=>({}));
@@ -99,7 +99,7 @@ export function getProviderRegistry() {
     endpoint:p.endpoint,active:hasSecrets(p),status:hasSecrets(p)?"active":"inactive",free_tier:p.freeTier,priority:p.priority}));
 }
 export async function routeChat({department="chat",preferredProvider="auto",system,messages,tools}:{department:Department;preferredProvider?:string;system:string;messages:ChatMessage[];tools:ToolDecl}) {
-  const allowed=providers.filter(p=>p.priority[department]!==undefined).sort((a,b)=>a.priority[department]-b.priority[department]);
+  const allowed=providers.filter(p=>p.priority[department]!==undefined).sort((a,b)=>(a.priority[department]??999)-(b.priority[department]??999));
   if(preferredProvider!=="auto") {
     const selected=allowed.find(p=>p.id===preferredProvider);
     if(!selected) throw new Error("Selected provider is not compatible with the "+department+" department.");

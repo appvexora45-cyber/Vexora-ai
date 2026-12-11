@@ -139,12 +139,12 @@ private fun generateStudioMedia(context: Context, kind: StudioKind, prompt: Stri
             val id = started.optString("interaction_id")
             require(id.isNotBlank()) { started.optString("error", "Agnes did not return a video job ID.") }
             var ready: JSONObject? = null
-            repeat(45) { attempt ->
+            for (attempt in 0 until 45) {
                 if (attempt > 0) Thread.sleep(6500)
                 val result = client.requestMedia(JSONObject().put("action", "video_status").put("interaction_id", id))
                 val state = result.optString("status")
                 if (state == "failed" || state == "cancelled") throw IllegalStateException(result.optString("error", "Agnes video generation failed."))
-                if (state == "completed" && result.has("video_base64")) { ready = result; return@repeat }
+                if (state == "completed" && result.has("video_base64")) { ready = result; break }
             }
             val result = ready ?: throw IllegalStateException("Video is still processing. Try the status check again later.")
             Triple(result.optString("video_base64"), result.optString("mime_type", "video/mp4"), "vexora-video-" + System.currentTimeMillis() + ".mp4")
