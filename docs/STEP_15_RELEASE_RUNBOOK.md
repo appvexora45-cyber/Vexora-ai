@@ -19,7 +19,7 @@ This runbook separates CI evidence from checks that require a configured Supabas
 3. Download and install the APK on Android 8.0+; test on Pixel/AOSP and at least one Samsung/Xiaomi/OPPO/Vivo device.
 4. Exercise permission denial then recovery for camera, microphone, notifications, phone, SMS, and Accessibility. Confirm no action bypasses explicit confirmation/biometric or device PIN.
 5. Test portrait/landscape, split-screen, tablet, and fold/unfold transitions; verify keyboard, navigation, and error states.
-6. Test release signing only in a protected release workflow with `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` GitHub secrets. Do not commit keystores or passwords.
+6. Test release signing only in a protected release workflow with `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` environment variables. In CI, decode a protected `ANDROID_KEYSTORE_BASE64` secret to a temporary runner file and set `ANDROID_KEYSTORE_PATH` to that file. Do not commit keystores or passwords.
 
 ## 3. iPhone / iPad PWA
 
