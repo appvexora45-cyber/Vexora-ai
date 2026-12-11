@@ -25,6 +25,8 @@ declare
   v_row public.continuity_session_snapshots%rowtype;
 begin
   if v_user_id is null then raise exception 'Authentication required'; end if;
+  if p_device_id is null or char_length(p_device_id) not between 1 and 128 then raise exception 'Invalid device id'; end if;
+  if p_active_chat_id is not null and char_length(p_active_chat_id) > 128 then raise exception 'Invalid active chat id'; end if;
   if not exists (
     select 1 from public.continuity_devices d
     where d.user_id = v_user_id and d.device_id = p_device_id and d.revoked_at is null
