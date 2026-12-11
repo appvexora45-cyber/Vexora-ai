@@ -6,16 +6,18 @@ export function detectPlatform(env = globalThis) {
   const isAndroid = /Android/i.test(ua);
   const isDesktop = !isIOS && !isAndroid && !/Mobile/i.test(ua);
   const media = env.navigator?.mediaDevices;
+  const nativeBridge = env.VEXORA_NATIVE_BRIDGE ?? env.AndroidBridge;
+  const isNativeAndroid = isAndroid && Boolean(nativeBridge);
   const SpeechRecognition = env.SpeechRecognition || env.webkitSpeechRecognition;
   return Object.freeze({
-    kind: isIOS ? "ios" : isAndroid ? "android-browser" : isDesktop ? "desktop-browser" : "mobile-browser",
-    isIOS, isAndroid, isDesktop,
+    kind: isIOS ? "ios" : isNativeAndroid ? "android-native" : isAndroid ? "android-browser" : isDesktop ? "desktop-browser" : "mobile-browser",
+    isIOS, isAndroid, isNativeAndroid, isDesktop,
     isPwa: env.matchMedia?.("(display-mode: standalone)")?.matches === true || env.navigator?.standalone === true,
     camera: typeof media?.getUserMedia === "function",
     screenShare: typeof media?.getDisplayMedia === "function",
     speechInput: typeof SpeechRecognition === "function",
-    speechOutput: typeof env.speechSynthesis?.speak === "function",
-    nativeAccessibility: false
+    speechOutput: typeof env.speechSynthesis?.speak === "function" && typeof env.SpeechSynthesisUtterance === "function",
+    nativeAccessibility: typeof nativeBridge?.performAccessibilityAction === "function"
   });
 }
 
