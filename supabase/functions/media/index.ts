@@ -26,6 +26,53 @@ async function verifiedUser(req: Request): Promise<string | null> {
   return typeof user?.id === "string" ? user.id : null;
 }
 
+async function mediaJobHeaders() {
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const url = Deno.env.get("SUPABASE_URL");
+  if (!serviceKey || !url) throw new Error("Media job authorization server config missing hai.");
+  return {
+    baseUrl: url.replace(/\/$/, ""),
+    headers: {
+      apikey: serviceKey,
+      Authorization: "Bearer " + serviceKey,
+      "Content-Type": "application/json",
+    },
+  };
+}
+
+async function recordMediaJob(userId: string, interactionId: string): Promise<void> {
+  const { baseUrl, headers } = await mediaJobHeaders();
+  const response = await fetch(baseUrl + "/rest/v1/vexora_media_jobs", {
+    method: "POST",
+    headers: { ...headers, Prefer: "return=minimal" },
+    body: JSON.stringify({ interaction_id: interactionId, user_id: userId }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) {
+    console.error("media.job_record_failed", response.status);
+    throw new Error("Video job ownership save nahi ho saki.");
+  }
+}
+
+async function ownsMediaJob(userId: string, interactionId: string): Promise<boolean> {
+  const { baseUrl, headers } = await mediaJobHeaders();
+  const url = new URL(baseUrl + "/rest/v1/vexora_media_jobs");
+  url.searchParams.set("select", "interaction_id");
+  url.searchParams.set("interaction_id", "eq." + interactionId);
+  url.searchParams.set("user_id", "eq." + userId);
+  url.searchParams.set("limit", "1");
+  const response = await fetch(url, {
+    headers,
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) {
+    console.error("media.job_owner_check_failed", response.status);
+    throw new Error("Video job owner verify nahi ho saka.");
+  }
+  const rows = await response.json();
+  return Array.isArray(rows) && rows.length > 0;
+}
+
 async function gemini(path: string, method: string, body?: unknown) {
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) throw new Error("GEMINI_API_KEY server secret configure nahi hai.");
@@ -134,12 +181,14 @@ Deno.serve(async (req: Request) => {
       });
       const id = typeof result?.id === "string" ? result.id : typeof result?.name === "string" ? result.name : "";
       if (!id) throw new Error("Video job start nahi hui. Gemini response mein job ID nahi mili.");
+      await recordMediaJob(userId, id);
       return json({ interaction_id: id, status: result.status ?? "in_progress" }, 202);
     }
 
     if (action === "video_status") {
       const id = typeof payload.interaction_id === "string" ? payload.interaction_id : "";
       if (!/^[A-Za-z0-9_:-]{8,220}$/.test(id)) return json({ error: "Video job ID invalid hai." }, 400);
+      if (!(await ownsMediaJob(userId, id))) return json({ error: "Video job nahi mila." }, 404);
       const result = await gemini("/v1beta/interactions/" + encodeURIComponent(id), "GET");
       const status = typeof result?.status === "string" ? result.status : "unknown";
       if (status !== "completed") {
