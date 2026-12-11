@@ -24,7 +24,12 @@ test("assistant client sends bounded chat history with Supabase auth headers", a
   assert.equal(request.options.headers.apikey, "sb_publishable_public");
   assert.deepEqual(JSON.parse(request.options.body).messages, [{ role: "user", content: "Hi" }]);
   await assert.rejects(() => client.sendMessage({ message: " " }), /1–12000/);
-  await assert.rejects(() => client.sendMessage({ message: "Hi" }), /Sign in/ .test ? /Sign in/ : /Sign in/);
+  const unauthenticated = new AssistantApiClient({
+    endpoint: "/functions/v1/chat",
+    tokenProvider: async () => null,
+    fetchImpl: async () => { throw new Error("must not call"); }
+  });
+  await assert.rejects(() => unauthenticated.sendMessage({ message: "Hi" }), /Sign in/);
   assert.throws(() => new AssistantApiClient({ endpoint: "http://unsafe.example/api" }), /HTTPS/);
   assert.throws(() => new AssistantApiClient({ endpoint: "//unsafe.example/api" }), /HTTPS/);
 });
