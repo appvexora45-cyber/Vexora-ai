@@ -39,12 +39,13 @@ fun ContinuityScreen(
     onRefresh: () -> Unit,
     onMarkDelivered: (String) -> Unit,
     onRevoke: (String) -> Unit,
-    onCheckRemoteActions: () -> Unit
+    onCheckRemoteActions: () -> Unit,
+    onRequestRemoteAction: (String, String, String) -> Unit
 ) {
     var pairCode by remember { mutableStateOf("") }
     var dropKind by remember { mutableStateOf("note") }
     var dropValue by remember { mutableStateOf("") }
-    val kinds = listOf("note", "command", "link", "image", "voice", "video", "media")
+    val kinds = listOf("note", "command", "link", "image", "voice", "video", "media")\n    var remoteAction by remember { mutableStateOf("read_screen") }\n    var remoteArgument by remember { mutableStateOf("") }
 
     ScreenFrame {
         ScreenHeader("Device Drop & Sync", "Phone • iPhone • Laptop", onBack)
@@ -81,6 +82,24 @@ fun ContinuityScreen(
             OutlinedButton(onClick = onCheckRemoteActions, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Check remote actions") }
         }
         Text(status, color = VexoraColors.TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
+        var remoteExpanded by remember { mutableStateOf(false) }
+        SectionCard(Modifier.padding(vertical = 8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("REMOTE ACTION REQUEST", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                ExposedDropdownMenuBox(expanded = remoteExpanded, onExpandedChange = { remoteExpanded = it }) {
+                    OutlinedTextField(remoteAction, {}, Modifier.menuAnchor().fillMaxWidth(), readOnly = true, label = { Text("Action to request") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(remoteExpanded) })
+                    ExposedDropdownMenu(expanded = remoteExpanded, onDismissRequest = { remoteExpanded = false }) {
+                        listOf("read_screen", "open_app", "tap_text", "type_text", "navigate_back", "scroll_forward").forEach { action ->
+                            DropdownMenuItem(text = { Text(action) }, onClick = { remoteAction = action; remoteExpanded = false })
+                        }
+                    }
+                }
+                if (remoteAction in setOf("open_app", "tap_text", "type_text")) {
+                    OutlinedTextField(remoteArgument, { remoteArgument = it }, Modifier.fillMaxWidth(), label = { Text(if (remoteAction == "open_app") "App name" else "Text") }, singleLine = true)
+                }
+                Text("Choose a paired device below to send this request. Its owner must approve it locally.", color = VexoraColors.TextSecondary, fontSize = 10.sp)
+            }
+        }
         Text("PAIRED DEVICES", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
         if (devices.isEmpty()) Text("No other device registered yet.", color = VexoraColors.TextSecondary, fontSize = 12.sp)
         devices.forEach { device ->
@@ -90,7 +109,7 @@ fun ContinuityScreen(
                         Text(device.label, color = VexoraColors.TextPrimary)
                         Text("${device.platform} • ${device.lastSeen}", color = VexoraColors.TextSecondary, fontSize = 10.sp)
                     }
-                    TextButton(onClick = { onRevoke(device.id) }) { Text("Revoke", color = VexoraColors.Error) }
+                    Column {\n                        TextButton(onClick = { onRequestRemoteAction(device.id, remoteAction, remoteArgument) }) { Text("Request", color = VexoraColors.Cyan) }\n                        TextButton(onClick = { onRevoke(device.id) }) { Text("Revoke", color = VexoraColors.Error) }\n                    }
                 }
             }
         }
