@@ -164,8 +164,13 @@ const handleRequest = async (req: Request): Promise<Response> => {
     console.error("chat.gemini_request_failed", errorDetail(error));
     return failure(timedOut ? "AI_PROVIDER_TIMEOUT" : "AI_PROVIDER_NETWORK_ERROR", timedOut ? "Gemini response timed out. Please retry." : "Gemini connection failed temporarily. Please retry.", timedOut ? 504 : 503, true);
   }
+};
+Deno.serve(async (req: Request) => {
+  const requestId = crypto.randomUUID();
+  try {
+    return await handleRequest(req);
   } catch (error) {
     console.error("chat.unhandled_exception", { requestId, ...errorDetail(error) });
-    return json({ error: "VEXORA chat hit an internal error. Please retry shortly.", code: "INTERNAL_CHAT_ERROR", retryable: true, request_id: requestId }, 500);
+    return json({ error: "VEXORA chat hit an internal error. Please retry shortly.", code: "INTERNAL_CHAT_ERROR", retryable: true, request_id: requestId }, 500, requestId);
   }
 });
