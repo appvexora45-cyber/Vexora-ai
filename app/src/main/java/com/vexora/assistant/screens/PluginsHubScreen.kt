@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun PluginsHubScreen(
     registry: PluginRegistry,
+    hybridManager: PluginManager,
     appContext: Context,
     onBack: () -> Unit
 ) {
@@ -32,6 +33,7 @@ fun PluginsHubScreen(
     var busyPlugin by remember { mutableStateOf<String?>(null) }
     var feedback by remember { mutableStateOf<String?>(null) }
     val plugins = remember(registry, refresh) { registry.all() }
+    val hybridPlugins = remember(hybridManager, refresh) { hybridManager.all() }
     var pendingPresenceStart by remember { mutableStateOf(false) }
 
     val executePresenceTool: (String, Map<String, String>) -> Unit = { toolName, args ->
@@ -82,10 +84,47 @@ fun PluginsHubScreen(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             ScreenHeader("Plugins Hub", "Registered VEXORA plugins", onBack)
             Text(
-                "Yahan woh plugins dikhte hain jo app startup par PluginRegistry mein register hue hain.",
+                "Yahan legacy device plugins aur hybrid offline/online plugins dono ka live status milta hai.",
                 color = VexoraColors.TextSecondary,
                 style = MaterialTheme.typography.bodyMedium
             )
+            SectionCard(Modifier.padding(top = 12.dp, bottom = 12.dp)) {
+                Text("HYBRID PLUGINS", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "${hybridPlugins.count { hybridManager.isEnabled(it.id) }} / ${hybridPlugins.size} enabled · ${hybridManager.pendingCount()} pending action(s)",
+                    color = VexoraColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+                if (hybridPlugins.isEmpty()) {
+                    Text("No hybrid plugins discovered.", color = VexoraColors.TextSecondary, fontSize = 12.sp)
+                } else hybridPlugins.forEach { plugin ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(plugin.name, color = VexoraColors.TextPrimary, style = MaterialTheme.typography.titleSmall)
+                            Text("${plugin.id} · ${plugin.mode} · ${plugin.inputSchema.size} tool(s)", color = VexoraColors.TextSecondary, fontSize = 10.sp)
+                            Text(plugin.description, color = VexoraColors.TextSecondary, fontSize = 11.sp)
+                        }
+                        Switch(
+                            checked = hybridManager.isEnabled(plugin.id),
+                            onCheckedChange = { checked ->
+                                hybridManager.setEnabled(plugin.id, checked)
+                                feedback = "${plugin.name}: ${if (checked) "enabled" else "disabled"}"
+                                refresh++
+                            }
+                        )
+                    }
+                    plugin.inputSchema.forEach { (toolName, schema) ->
+                        Text(
+                            "• $toolName" + if (schema.required.isEmpty()) " · no required input" else " · requires ${schema.required.joinToString()}",
+                            color = VexoraColors.TextSecondary,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+            }
             if (feedback != null) {
                 Spacer(Modifier.height(8.dp))
                 Text(feedback.orEmpty(), color = VexoraColors.Cyan, style = MaterialTheme.typography.bodySmall)
