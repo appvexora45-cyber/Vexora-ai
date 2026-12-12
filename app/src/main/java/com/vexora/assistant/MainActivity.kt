@@ -1255,8 +1255,12 @@ class MainActivity : FragmentActivity() {
             chatError = null
             lifecycleScope.launch {
                 try {
-                    val signals = vexoraApp.runtimeSignalsProvider.sample()
-                    val report = vexoraApp.pluginAutoProvisioner.handle(text, signals, inputChannel)
+                    val sampledSignals = vexoraApp.runtimeSignalsProvider.sample()
+                    val routedSignals = if (vexoraApp.autoNetworkRouter.evaluateForRequest().mode ==
+                        com.vexora.assistant.network.router.NetworkMode.OFFLINE) {
+                        sampledSignals.copy(network = com.vexora.assistant.core.plugin.NetworkQuality.OFFLINE)
+                    } else sampledSignals
+                    val report = vexoraApp.pluginAutoProvisioner.handle(text, routedSignals, inputChannel)
                     if (report != null) {
                         if (report.event.status == "PERMISSION_REQUIRED") {
                             val missingPermission = report.event.requiredPermissions.firstOrNull {
