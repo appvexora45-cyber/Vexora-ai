@@ -27,7 +27,7 @@ The tracker resets its usage counter on the device's local calendar day. At 15% 
 
 ## Backend deployment
 
-The client targets the repository's configured `SupabaseConfig.CHAT_FUNCTION`. The `supabase/functions/chat/index.ts` change in this branch adds Gzip decoding and tier-based output limits. Deploy this function to the same Supabase project configured by the app after reviewing the target project:
+The client targets the repository's configured `SupabaseConfig.CHAT_FUNCTION`. Apply `supabase/migrations/202612120003_user_ai_preferences.sql` first so per-user department/provider selections have a table protected by row-level security. The `supabase/functions/chat/index.ts` change in this branch adds Gzip decoding and tier-based output limits. Deploy this function to the same Supabase project configured by the app after reviewing the target project:
 
 ```bash
 supabase functions deploy chat
