@@ -31,8 +31,8 @@ The client targets the repository's configured `SupabaseConfig.CHAT_FUNCTION`. T
 supabase functions deploy chat
 ```
 
-Ensure `GEMINI_API_KEY` and the normal Supabase Edge Function environment are configured as server-side secrets. Never put Gemini/provider keys in Android source, build config, or APK. The client sends only the user's short-lived Supabase access token and the public Supabase publishable key.
+The existing live provider registry is preserved in `supabase/functions/chat/_shared/provider-registry.ts`; it continues to route across the configured Google, OpenAI, Groq, SambaNova, OpenRouter, Cloudflare, Cohere, DeepSeek, Pollinations, Agnes, and Fish Audio adapters. Ensure every key named in that registry's `secretNames` (and `CLOUDFLARE_ACCOUNT_ID`) remains configured as server-side secrets. Never put provider keys in Android source, build config, or APK. The client sends only the user's short-lived Supabase access token and the public Supabase publishable key.
 
 ## Verification scope
 
-Android CI runs all app, plugin API, and modular-plugin unit tests, Android lint, debug APK assembly, and unsigned release assembly for PRs targeting `integration/hybrid-master`. A green workflow is required before calling the integration verified. Supabase Edge Function deployment and a real authenticated end-to-end request still require the intended Supabase project and its server-side secrets.
+Android CI runs Deno type-checking for the chat Edge Function, all app/plugin/module unit tests, Android lint, debug APK assembly, and unsigned release assembly for PRs targeting `integration/hybrid-master`. A green workflow is required before calling the integration verified. Supabase Edge Function deployment and a real authenticated end-to-end request still require the intended Supabase project and its server-side secrets.
