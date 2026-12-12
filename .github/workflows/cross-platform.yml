@@ -28,6 +28,8 @@ jobs:
         run: deno check supabase/functions/chat/index.ts supabase/functions/media/index.ts
       - name: Test AI provider routing and compatible failover
         run: deno test --allow-env --allow-net --allow-read=supabase/model-catalog.json supabase/functions/_shared/provider-registry.test.ts
+      - name: Test secure image, video and voice media handling
+        run: deno test --allow-env --allow-net supabase/functions/_shared/media-security.test.ts
   web-checks:
     runs-on: ubuntu-latest
     steps:
