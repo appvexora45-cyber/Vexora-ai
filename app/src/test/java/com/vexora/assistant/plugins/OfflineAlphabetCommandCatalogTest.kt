@@ -22,6 +22,17 @@ class OfflineAlphabetCommandCatalogTest {
         assertNull(bluetooth?.second?.actionId)
     }
 
+    @Test fun onlyRegisteredLocalActionsBecomeExecutableRequests() {
+        val open = OfflineAlphabetCommandCatalog.actionRequestForExact(
+            "open TikTok",
+            mapOf("app" to "TikTok")
+        )
+        assertEquals("open_app", open?.actionId)
+        assertEquals("TikTok", open?.parameters?.get("app"))
+        assertNull(OfflineAlphabetCommandCatalog.actionRequestForExact("open TikTok"))
+        assertNull(OfflineAlphabetCommandCatalog.actionRequestForExact("connect Bluetooth device"))
+    }
+
     @Test fun commandAvailabilityCountsCoverAllEntries() {
         val counts = OfflineAlphabetCommandCatalog.availabilitySummary()
         assertEquals(52, counts.values.sum())
