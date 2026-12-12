@@ -11,6 +11,9 @@ class PluginManager(context: Context) {
     private val plugins = LinkedHashMap<String, BasePlugin>()
     private val enabled = LinkedHashSet<String>()
 
+    /** Compile-time discovery hook: the app composition root supplies feature modules. */
+    fun discover(candidates: Iterable<BasePlugin>) { candidates.forEach(::register) }
+
     @Synchronized fun register(plugin: BasePlugin) {
         require(plugin.id.isNotBlank() && plugin.name.isNotBlank())
         require(plugin.inputSchema.isNotEmpty()) { "A plugin must expose at least one tool schema." }
@@ -60,9 +63,15 @@ class PluginManager(context: Context) {
                 .filter { it.third > 0 }.maxByOrNull { it.third }
         } ?: return null
         val (plugin, tool, _) = candidate
-        val args = when (tool) {
-            "flashlight_on", "flashlight_off", "wifi_settings", "bluetooth_settings", "create_alarm" -> emptyMap()
-            "note_search", "note_read" -> mapOf("query" to prompt.substringAfterLast("for ", prompt).trim())
+        val args: Map<String, Any?> = when (tool) {
+            "flashlight_on", "flashlight_off", "wifi_settings", "bluetooth_settings" -> emptyMap()
+            "create_alarm" -> {
+                val time = Regex("""\\b([01]?\\d|2[0-3]):([0-5]\\d)\\b""").find(prompt)
+                if (time == null) return PluginResult.Failure("ALARM_TIME_REQUIRED", "Alarm ka time HH:mm format mein batayein.")
+                mapOf("hour" to time.groupValues[1].toInt(), "minutes" to time.groupValues[2].toInt(), "message" to "VEXORA Alarm")
+            }
+            "note_search" -> mapOf("query" to prompt.substringAfterLast("for ", prompt).trim())
+            "note_read" -> mapOf("id" to prompt.substringAfterLast(" ", "").trim())
             "note_write" -> mapOf("content" to prompt.substringAfter("note", prompt).trim())
             else -> emptyMap()
         }
