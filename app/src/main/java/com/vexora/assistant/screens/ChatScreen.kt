@@ -15,6 +15,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.viewinterop.AndroidView
+import android.widget.VideoView
+import android.widget.MediaController
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -58,7 +61,9 @@ fun ChatScreen(
     aiProvider: String = "auto",
     onAISelection: (String, String) -> Unit = { _, _ -> },
     onMedia: () -> Unit = {},
-    onNetworkModeToggle: () -> Unit = {}
+    onNetworkModeToggle: () -> Unit = {},
+    generatedVideoPath: String? = null,
+    generatedVideoName: String? = null
 ) {
     val clipboard = LocalClipboardManager.current
     var input by remember { mutableStateOf("") }
@@ -132,6 +137,35 @@ fun ChatScreen(
                 }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onMedia) { Text("Media & Downloads", color = VexoraColors.Cyan, fontSize = 10.sp) }
+            }
+
+            if (!generatedVideoPath.isNullOrBlank()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = VexoraColors.Surface)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                        Text("LATEST GENERATED VIDEO", color = VexoraColors.Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(generatedVideoName ?: "VEXORA video", color = VexoraColors.TextPrimary, fontSize = 12.sp)
+                        key(generatedVideoPath) {
+                            AndroidView(
+                                factory = { context ->
+                                    val player = VideoView(context)
+                                    val controller = MediaController(context)
+                                    controller.setAnchorView(player)
+                                    player.setMediaController(controller)
+                                    player.setVideoPath(generatedVideoPath)
+                                    player.setOnPreparedListener { prepared ->
+                                        prepared.isLooping = true
+                                        player.start()
+                                    }
+                                    player
+                                },
+                                modifier = Modifier.fillMaxWidth().height(190.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             if (messages.isEmpty()) {
