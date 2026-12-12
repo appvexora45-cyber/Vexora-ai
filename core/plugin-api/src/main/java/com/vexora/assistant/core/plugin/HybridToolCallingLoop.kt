@@ -20,7 +20,7 @@ class HybridToolCallingLoop(
     suspend fun run(prompt: String, context: PluginContext, signals: RuntimeSignals, need: DetailNeed = DetailNeed.BRIEF): String {
         val selection = selector.select(signals, need)
         if (!context.isOnline || selection.mode == RuntimeMode.OFFLINE) {
-            val local = manager.routeOffline(prompt, context)
+            val local = manager.routeOffline(prompt, context, lightweightOnly = selection.tier == SizeTier.SMALL)
             return (local?.let(::resultText) ?: "Offline mode: is command ke liye local plugin match nahi mila.").take(selection.maxResponseChars)
         }
         manager.flushPending(context)
@@ -33,7 +33,9 @@ class HybridToolCallingLoop(
                 val tool = call.arguments["tool"] as? String ?: return "Tool call mein 'tool' name missing hai."
                 @Suppress("UNCHECKED_CAST")
                 val params = call.arguments["arguments"] as? Map<String, Any?> ?: emptyMap()
-                val result = manager.execute(call.pluginId, mapOf("tool" to tool, "arguments" to params), context)
+                val result = if (selection.tier == SizeTier.SMALL && manager.find(call.pluginId)?.isLightweight != true) {
+                    PluginResult.Failure("LIGHTWEIGHT_ONLY", "SMALL mode mein heavy plugin execute nahi kiya.")
+                } else manager.execute(call.pluginId, mapOf("tool" to tool, "arguments" to params), context)
                 history += PluginExecution(call.pluginId, tool, params, result)
             }
         }
