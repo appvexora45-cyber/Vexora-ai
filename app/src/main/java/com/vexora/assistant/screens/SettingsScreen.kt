@@ -3,6 +3,7 @@ package com.vexora.assistant.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
@@ -13,6 +14,7 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import com.vexora.assistant.plugins.security.SecurityPlugin
+import com.vexora.assistant.AiProviderSettings
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -36,14 +38,105 @@ fun SettingsScreen(
     onVoiceOutputEnabledChange: (Boolean) -> Unit,
     onVoiceOutputMutedChange: (Boolean) -> Unit,
     onVoiceOutputStop: () -> Unit,
-    onContinuity: () -> Unit = {}
+    onContinuity: () -> Unit = {},
+    aiProviderSettings: AiProviderSettings?,
+    aiProviderBusy: Boolean,
+    aiProviderStatus: String,
+    onLoadAiProviderSettings: () -> Unit,
+    onSaveAiProviderSettings: (String, String) -> Unit
 ) {
     val context = LocalContext.current
+    var selectedAiDepartment by remember(aiProviderSettings?.department) {
+        mutableStateOf(aiProviderSettings?.department ?: "chat")
+    }
+    var selectedAiProvider by remember(aiProviderSettings?.preferredProvider) {
+        mutableStateOf(aiProviderSettings?.preferredProvider ?: "auto")
+    }
+    LaunchedEffect(Unit) { onLoadAiProviderSettings() }
     val security = remember { SecurityPlugin(context) }
     var securityStatus by remember { mutableStateOf("Biometric check abhi nahi hua.") }
     var appLockEnabled by remember { mutableStateOf(security.isAppLockEnabled()) }
     ScreenFrame {
         ScreenHeader("Settings", "VEXORA background controls", onBack)
+
+        SectionCard(Modifier.padding(bottom = 10.dp)) {
+            Column {
+                Text("AI MODEL & DEPARTMENT ROUTING", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Chat ya Coding department select karein. Auto mode available free/eligible providers ko priority deta hai; provider API keys sirf Supabase server par rehti hain.",
+                    color = VexoraColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = selectedAiDepartment == "chat",
+                        onClick = { selectedAiDepartment = "chat"; selectedAiProvider = "auto" },
+                        label = { Text("CHAT") }
+                    )
+                    FilterChip(
+                        selected = selectedAiDepartment == "coding",
+                        onClick = { selectedAiDepartment = "coding"; selectedAiProvider = "auto" },
+                        label = { Text("CODING") }
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("Provider", color = VexoraColors.TextPrimary, style = MaterialTheme.typography.titleSmall)
+                FilterChip(
+                    selected = selectedAiProvider == "auto",
+                    onClick = { selectedAiProvider = "auto" },
+                    enabled = !aiProviderBusy,
+                    label = { Text("AUTO — recommended fallback routing") }
+                )
+                val availableProviders = aiProviderSettings?.providers
+                    ?.filter { selectedAiDepartment in it.departments }
+                    .orEmpty()
+                availableProviders.forEach { provider ->
+                    FilterChip(
+                        selected = selectedAiProvider == provider.id,
+                        onClick = { selectedAiProvider = provider.id },
+                        enabled = provider.active && !aiProviderBusy,
+                        label = {
+                            Column {
+                                Text(provider.name)
+                                Text(
+                                    (if (provider.active) "ACTIVE" else "NOT CONFIGURED") +
+                                        (provider.modelId.takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""),
+                                    color = VexoraColors.TextSecondary,
+                                    fontSize = 9.sp
+                                )
+                            }
+                        }
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                val selectedProviderInfo = availableProviders.firstOrNull { it.id == selectedAiProvider }
+                if (selectedProviderInfo != null) {
+                    Text(
+                        selectedProviderInfo.freeTier,
+                        color = VexoraColors.TextSecondary,
+                        fontSize = 10.sp
+                    )
+                    Text(
+                        "Cost class: " + selectedProviderInfo.costClass,
+                        color = VexoraColors.TextSecondary,
+                        fontSize = 10.sp
+                    )
+                }
+                Text(
+                    aiProviderStatus + if (aiProviderSettings?.storageAvailable == false) " Server-side preference table/migration configure karna hoga." else "",
+                    color = VexoraColors.TextSecondary,
+                    fontSize = 10.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                VexoraPrimaryButton(
+                    text = if (aiProviderBusy) "SAVING / LOADING..." else "SAVE AI PROVIDER SETTINGS",
+                    onClick = { onSaveAiProviderSettings(selectedAiDepartment, selectedAiProvider) },
+                    enabled = !aiProviderBusy && aiProviderSettings?.storageAvailable == true
+                )
+            }
+        }
 
         SectionCard(Modifier.padding(bottom = 10.dp)) {
             Column {
