@@ -10,38 +10,77 @@ class DualTtsEngine(context: Context) : TextToSpeech.OnInitListener {
     @Volatile private var ready = false
     @Volatile var offlineVoiceAvailable: Boolean = false
         private set
+    @Volatile var femaleVoiceAvailable: Boolean = false
+        private set
+    @Volatile var femaleVoicePreferred: Boolean = true
+        private set
     @Volatile var enabled: Boolean = true
         private set
     @Volatile var muted: Boolean = false
         private set
+    @Volatile private var languageTag: String = Locale.getDefault().toLanguageTag()
 
     override fun onInit(status: Int) {
         ready = status == TextToSpeech.SUCCESS
-        if (ready) {
-            val locale = Locale.getDefault()
-            val offlineVoice = engine?.voices
-                ?.filter { !it.isNetworkConnectionRequired && it.locale.language == locale.language }
-                ?.maxByOrNull { it.quality }
-            if (offlineVoice != null) {
-                engine?.voice = offlineVoice
-                offlineVoiceAvailable = true
-            } else {
-                engine?.language = locale
-                offlineVoiceAvailable = false
-            }
+        if (ready) configureVoice()
+    }
+
+    private fun configureVoice() {
+        val voices = engine?.voices.orEmpty()
+        val candidates = voices.map { voice ->
+            VoiceCandidate(
+                name = voice.name,
+                languageTag = voice.locale.toLanguageTag(),
+                quality = voice.quality,
+                networkRequired = voice.isNetworkConnectionRequired,
+                features = voice.features.orEmpty()
+            )
+        }
+        val selection = VoiceSelectionPolicy.select(candidates, languageTag, femaleVoicePreferred)
+        val selected = selection?.let { choice -> voices.firstOrNull { it.name == choice.voiceName } }
+        if (selected != null) {
+            engine?.voice = selected
+            offlineVoiceAvailable = !selected.isNetworkConnectionRequired
+            femaleVoiceAvailable = selection.femaleMatched
+        } else {
+            engine?.language = Locale.forLanguageTag(languageTag)
+            offlineVoiceAvailable = false
+            femaleVoiceAvailable = false
         }
     }
+
+    fun setFemaleVoicePreferred(value: Boolean) {
+        femaleVoicePreferred = value
+        if (ready) configureVoice()
+    }
+
+    fun setLanguageTag(value: String) {
+        if (value.isBlank()) return
+        languageTag = value
+        if (ready) configureVoice()
+    }
+
     fun setEnabled(value: Boolean) { enabled = value; if (!value) stop() }
     fun setMuted(value: Boolean) { muted = value; if (value) stop() }
+
     fun speak(text: String) {
         if (!ready || !enabled || muted || text.isBlank()) return
         engine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "vexora-" + System.nanoTime())
     }
+
     fun speakOffline(text: String): Boolean {
         if (!offlineVoiceAvailable) return false
         speak(text)
         return true
     }
+
     fun stop() { engine?.stop() }
-    fun close() { ready = false; offlineVoiceAvailable = false; engine?.stop(); engine?.shutdown(); engine = null }
+    fun close() {
+        ready = false
+        offlineVoiceAvailable = false
+        femaleVoiceAvailable = false
+        engine?.stop()
+        engine?.shutdown()
+        engine = null
+    }
 }
