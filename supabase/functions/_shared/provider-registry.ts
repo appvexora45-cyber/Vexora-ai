@@ -89,12 +89,38 @@ async function callProvider(p:Provider,department:Department,system:string,messa
     return {reply,provider:p.id,model};
   }
   if(p.adapter==="responses") {
+    const streaming=!!onChunk && tools.functionDeclarations.length===0;
     const response=await fetch(p.endpoint,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
-      body:JSON.stringify({model,instructions:system,input:messages.map(m=>({role:m.role==="model"?"assistant":m.role,content:m.parts.map(x=>x.text).join("")})),
-        tools:tools.functionDeclarations.map(fn=>({type:"function",name:fn.name,description:fn.description,parameters:normalizeSchema(fn.parameters),strict:false})),max_output_tokens:maxOutputTokens}),
+      body:JSON.stringify({model,instructions:system,input:messages.map(m=>({role:m.role==="model"?"assistant":m.role,content:m.parts.map(x=>x.text??"").join("")})),
+        tools:tools.functionDeclarations.map(fn=>({type:"function",name:fn.name,description:fn.description,parameters:normalizeSchema(fn.parameters),strict:false})),max_output_tokens:maxOutputTokens,...(streaming?{stream:true}:{})}),
       signal:AbortSignal.timeout(35000)});
+    if(!response.ok) {
+      const data=await response.json().catch(()=>({}));
+      throw new ProviderHttpError(response.status,String(data?.error?.message??"OpenAI request failed."));
+    }
+    if(streaming) {
+      if(!response.body) throw new Error("OpenAI stream body unavailable.");
+      const reader=response.body.getReader(), decoder=new TextDecoder();
+      let buffer="", reply="";
+      const consume=(line:string) => {
+        if(!line.startsWith("data:")) return;
+        const payload=line.slice(5).trim();
+        if(!payload || payload==="[DONE]") return;
+        let event:any; try { event=JSON.parse(payload); } catch { return; }
+        const delta=event?.type==="response.output_text.delta" ? event.delta : "";
+        if(typeof delta==="string" && delta) { reply+=delta; onChunk(delta); }
+      };
+      while(true) {
+        const {value,done}=await reader.read(); if(done) break;
+        buffer+=decoder.decode(value,{stream:true});
+        const lines=buffer.split("\n"); buffer=lines.pop()??"";
+        for(const line of lines) consume(line);
+      }
+      if(buffer.trim()) consume(buffer);
+      if(!reply.trim()) throw new Error("OpenAI returned an empty streamed response.");
+      return {reply:reply.trim(),provider:p.id,model};
+    }
     const data=await response.json().catch(()=>({}));
-    if(!response.ok) throw new ProviderHttpError(response.status,String(data?.error?.message??"OpenAI request failed."));
     const call=data?.output?.find((x:any)=>x.type==="function_call");
     if(call?.name) return {function_call:{name:call.name,args:safeJson(call.arguments??"{}")},provider:p.id,model};
     const reply=(data?.output??[]).filter((x:any)=>x.type==="message").flatMap((x:any)=>x.content??[]).filter((x:any)=>x.type==="output_text").map((x:any)=>x.text).join("").trim() || String(data?.output_text??"").trim();
@@ -119,10 +145,37 @@ async function callProvider(p:Provider,department:Department,system:string,messa
     : p.endpoint;
   const headers:Record<string,string>={"Content-Type":"application/json",Authorization:"Bearer "+key};
   if(p.id==="openrouter"){headers["HTTP-Referer"]="https://vexora.ai";headers["X-Title"]="VEXORA AI";}
-  const response=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({model,messages:openAiMessages(system,messages),tools:toolList(tools),tool_choice:"auto",temperature:0.65,max_tokens:1600,
+  const streaming=!!onChunk && tools.functionDeclarations.length===0;
+  const response=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({model,messages:openAiMessages(system,messages),tools:toolList(tools),tool_choice:"auto",temperature:0.65,max_tokens:1600,stream:streaming,
     ...(p.id==="deepseek"?{thinking:{type:"disabled"}}:{})}),signal:AbortSignal.timeout(35000)});
+  if(!response.ok) {
+    const data=await response.json().catch(()=>({}));
+    throw new ProviderHttpError(response.status,String(data?.error?.message??data?.message??"Provider request failed."));
+  }
+  if(streaming) {
+    if(!response.body) throw new Error(p.label+" stream body unavailable.");
+    const reader=response.body.getReader(), decoder=new TextDecoder();
+    let buffer="", reply="";
+    const consume=(line:string) => {
+      if(!line.startsWith("data:")) return;
+      const payload=line.slice(5).trim();
+      if(!payload || payload==="[DONE]") return;
+      let event:any; try { event=JSON.parse(payload); } catch { return; }
+      const raw=event?.choices?.[0]?.delta?.content ?? event?.delta ?? "";
+      const delta=typeof raw==="string" ? raw : Array.isArray(raw) ? raw.map((part:any)=>part?.text??"").join("") : "";
+      if(delta) { reply+=delta; onChunk(delta); }
+    };
+    while(true) {
+      const {value,done}=await reader.read(); if(done) break;
+      buffer+=decoder.decode(value,{stream:true});
+      const lines=buffer.split("\n"); buffer=lines.pop()??"";
+      for(const line of lines) consume(line);
+    }
+    if(buffer.trim()) consume(buffer);
+    if(!reply.trim()) throw new Error(p.label+" returned an empty streamed response.");
+    return {reply:reply.trim(),provider:p.id,model};
+  }
   const data=await response.json().catch(()=>({}));
-  if(!response.ok) throw new ProviderHttpError(response.status,String(data?.error?.message??data?.message??"Provider request failed."));
   const message=data?.choices?.[0]?.message??data?.result??{};
   const toolResult=parseOpenAiTools(message);
   if(toolResult) return {...toolResult,provider:p.id,model};
@@ -130,6 +183,7 @@ async function callProvider(p:Provider,department:Department,system:string,messa
   if(!reply) throw new Error(p.label+" returned an empty response.");
   return {reply,provider:p.id,model};
 }
+
 type CooldownReason = "rate_limited" | "auth_error" | "server_error" | "provider_error";
 type CooldownState = { until: number; reason: CooldownReason };
 const providerCooldowns = new Map<string, CooldownState>();
