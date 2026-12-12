@@ -38,5 +38,7 @@ interface BasePlugin {
     val mode: PluginMode
     val inputSchema: Map<String, PluginInputSchema>
     val offlineKeywords: Map<String, List<String>> get() = emptyMap()
+    /** Plugins may opt out of SMALL-tier automatic startup. */
+    val isLightweight: Boolean get() = true
     suspend fun execute(params: Map<String, Any?>, context: PluginContext): PluginResult
 }
