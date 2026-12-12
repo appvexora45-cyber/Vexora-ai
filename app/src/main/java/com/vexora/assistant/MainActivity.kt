@@ -415,12 +415,12 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         if (!backgroundReplyReceiverRegistered) {
             val filter = IntentFilter(WakeWordService.ACTION_BACKGROUND_REPLY)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(backgroundReplyReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            } else {
-                @Suppress("DEPRECATION")
-                registerReceiver(backgroundReplyReceiver, filter)
-            }
+            androidx.core.content.ContextCompat.registerReceiver(
+                this,
+                backgroundReplyReceiver,
+                filter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
             backgroundReplyReceiverRegistered = true
         }
         consumePendingBackgroundVoiceReply()
