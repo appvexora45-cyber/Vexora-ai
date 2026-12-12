@@ -92,7 +92,7 @@ fun ChatScreen(
     val messageListState = rememberLazyListState()
     val offline = connectivityMode == "OFFLINE" || connectivityMode == "OFFLINE_FALLBACK"
     val online = !offline
-    val connectionLabel = if (offline) "OFFLINE" else if (connectivityMode == "LOW_DATA_ONLINE") "LOW DATA" else "ONLINE"
+    val connectionLabel = if (offline) "OFFLINE" else "ONLINE"
     val suggestions = listOf("Aaj ka plan banao", "Mujhe kuch samjhao", "Message likh do", "Ideas explore karo")
     fun submitMessage() {
         val clean = input.trim()
