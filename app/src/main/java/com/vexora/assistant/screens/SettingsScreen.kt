@@ -33,6 +33,8 @@ fun SettingsScreen(
     onFloatingOrbChange: (Boolean) -> Unit,
     voiceOutputEnabled: Boolean,
     voiceOutputMuted: Boolean,
+    femaleVoicePreferred: Boolean,
+    onFemaleVoicePreferenceChange: (Boolean) -> Unit,
     voiceLanguageTag: String,
     onVoiceLanguageChange: (String) -> Unit,
     onVoiceOutputEnabledChange: (Boolean) -> Unit,
@@ -259,6 +261,21 @@ fun SettingsScreen(
                     Switch(checked = voiceOutputMuted, onCheckedChange = onVoiceOutputMutedChange, enabled = voiceOutputEnabled)
                 }
                 TextButton(onClick = onVoiceOutputStop) { Text("STOP SPEAKING", color = VexoraColors.Cyan) }
+            }
+        }
+
+        SectionCard(Modifier.padding(bottom = 10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("FEMALE ASSISTANT VOICE", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "VEXORA ke spoken replies ke liye phone ki installed female TTS voice prefer karein. Agar Urdu/Roman Urdu female voice installed nahi, Android available voice use karega.",
+                        color = VexoraColors.TextSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+                Switch(checked = femaleVoicePreferred, onCheckedChange = onFemaleVoicePreferenceChange)
             }
         }
 
