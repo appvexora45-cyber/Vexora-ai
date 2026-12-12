@@ -97,6 +97,8 @@ class MainActivity : FragmentActivity() {
     private var aiProviderSettings by mutableStateOf<AiProviderSettings?>(null)
     private var aiProviderBusy by mutableStateOf(false)
     private var aiProviderStatus by mutableStateOf("AI provider settings load nahi hui.")
+    private var dailyDataBudgetMb by mutableStateOf("")
+    private var dailyDataBudgetStatus by mutableStateOf("Daily data limit optional hai; blank rakhne se limit off rahegi.")
     private var isDefaultAssistant by mutableStateOf(false)
     private val memoryPlugin by lazy { MemoryPlugin(applicationContext) }
     private val commandMemoryBrain by lazy { CommandMemoryBrain(applicationContext, memoryPlugin) }
@@ -166,6 +168,8 @@ class MainActivity : FragmentActivity() {
         }
         if (floatingOrbEnabled && Settings.canDrawOverlays(this)) startFloatingOrbService()
         session = auth.currentSession()
+        dailyDataBudgetMb = (application as VexoraApplication).dailyDataBudgetTracker.dailyLimitBytes()
+            .takeIf { it > 0L }?.let { (it / (1024L * 1024L)).toString() }.orEmpty()
         setContent {
             VexoraTheme {
                 val connectivityMode by (application as VexoraApplication).connectivityMonitor.mode.collectAsState()
@@ -280,7 +284,11 @@ class MainActivity : FragmentActivity() {
                             aiProviderBusy = aiProviderBusy,
                             aiProviderStatus = aiProviderStatus,
                             onLoadAiProviderSettings = ::loadAiProviderSettings,
-                            onSaveAiProviderSettings = ::saveAiProviderSettings
+                            onSaveAiProviderSettings = ::saveAiProviderSettings,
+                            dailyDataBudgetMb = dailyDataBudgetMb,
+                            dailyDataBudgetStatus = dailyDataBudgetStatus,
+                            dailyDataUsageSummary = dailyDataUsageSummary(),
+                            onSaveDailyDataBudget = ::saveDailyDataBudget
                         )
                         AppScreen.CONTINUITY -> ContinuityScreen(
                             pairingCode = continuityPairingCode, pairingExpiry = continuityPairingExpiry,
@@ -612,6 +620,41 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun dailyDataUsageSummary(): String {
+        val tracker = (application as VexoraApplication).dailyDataBudgetTracker
+        val used = tracker.usageBytesToday()
+        val limit = tracker.dailyLimitBytes()
+        val remaining = tracker.remainingPercent()
+        fun format(bytes: Long): String = when {
+            bytes >= 1024L * 1024L * 1024L -> String.format(java.util.Locale.ROOT, "%.1f GiB", bytes / (1024.0 * 1024.0 * 1024.0))
+            bytes >= 1024L * 1024L -> String.format(java.util.Locale.ROOT, "%.1f MiB", bytes / (1024.0 * 1024.0))
+            bytes >= 1024L -> String.format(java.util.Locale.ROOT, "%.1f KiB", bytes / 1024.0)
+            else -> "$bytes B"
+        }
+        return if (limit > 0L) {
+            "AI traffic today ${format(used)} / ${format(limit)} • ${remaining ?: 0}% remaining"
+        } else {
+            "AI traffic today ${format(used)} • no daily limit configured"
+        }
+    }
+
+    private fun saveDailyDataBudget(value: String) {
+        val tracker = (application as VexoraApplication).dailyDataBudgetTracker
+        val megabytes = value.trim().toLongOrNull()
+        if (value.isBlank() || megabytes == 0L) {
+            tracker.setDailyLimitBytes(0L)
+            dailyDataBudgetMb = ""
+            dailyDataBudgetStatus = "Daily data limit off kar di gayi."
+            return
+        }
+        if (megabytes == null || megabytes !in 1L..1_000_000L) {
+            dailyDataBudgetStatus = "Limit 1 se 1,000,000 MB ke darmiyan dein, ya blank chhor dein."
+            return
+        }
+        tracker.setDailyLimitBytes(megabytes * 1024L * 1024L)
+        dailyDataBudgetMb = megabytes.toString()
+        dailyDataBudgetStatus = "Daily AI data budget ${megabytes} MB save ho gaya."
+    }
     private fun loadAiProviderSettings() {
         if (aiProviderBusy) return
         aiProviderBusy = true
