@@ -1167,7 +1167,7 @@ class MainActivity : FragmentActivity() {
             subtitle = "Voice command: ${command.take(140)}. Isay chalane ke liye fingerprint ya phone PIN se approve karein."
         ) {
             secureCommandApproved = true
-            sendMessage(command)
+            sendMessage(command, inputChannel = com.vexora.assistant.core.plugin.InputChannel.VOICE)
             secureCommandApproved = false
         }
     }
@@ -1220,7 +1220,7 @@ class MainActivity : FragmentActivity() {
                 it is com.vexora.assistant.plugins.ParsedDeviceCommand.ComposeSms
         } == true
 
-    private fun sendMessage(text: String, skipPermissionCheck: Boolean = false) {
+    private fun sendMessage(text: String, skipPermissionCheck: Boolean = false, inputChannel: com.vexora.assistant.core.plugin.InputChannel = com.vexora.assistant.core.plugin.InputChannel.TEXT) {
         if (text.isBlank()) { finishWakeWordCommand(); return }
         if (text.trim().lowercase(java.util.Locale.ROOT) in setOf("repeat last workflow", "run last workflow", "repeat last task")) {
             val routine = commandMemoryBrain.latestWorkflow()
@@ -1234,6 +1234,43 @@ class MainActivity : FragmentActivity() {
             return
         }
         if (chatBusy) { finishWakeWordCommand(); return }
+        val vexoraApp = application as VexoraApplication
+        val pluginCommand = com.vexora.assistant.core.plugin.PluginCommandParser().parse(text, vexoraApp.hybridPluginManager.all(), inputChannel)
+        if (pluginCommand != null) {
+            chatBusy = true
+            chatError = null
+            lifecycleScope.launch {
+                try {
+                    val signals = vexoraApp.runtimeSignalsProvider.sample()
+                    val report = vexoraApp.pluginAutoProvisioner.handle(text, signals, inputChannel)
+                    if (report != null) {
+                        if (report.event.status == "PERMISSION_REQUIRED") {
+                            val missingPermission = report.event.requiredPermissions.firstOrNull {
+                                checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+                            }
+                            if (missingPermission != null) {
+                                pendingDeviceCommand = text
+                                devicePermissionLauncher.launch(missingPermission)
+                                chatError = "Plugin permission maang raha hai. Allow karne ke baad command dobara chalegi."
+                                return@launch
+                            }
+                        }
+                        val reply = report.event.status + ": " + report.event.message + " [" + report.event.tier + "]"
+                        val now = java.time.Instant.now().toString()
+                        val localChat = selectedChatId ?: "plugin-local"
+                        messages.add(StoredMessage("plugin-user-$now", localChat, "user", text, now))
+                        messages.add(StoredMessage("plugin-assistant-$now", localChat, "assistant", reply, now))
+                        dualTts.speakOffline(reply)
+                    }
+                } catch (error: Exception) {
+                    chatError = error.message ?: "Plugin command execute nahi ho saka."
+                } finally {
+                    chatBusy = false
+                    finishWakeWordCommand()
+                }
+            }
+            return
+        }
         commandMemoryBrain.recordCommand(text)
         if (listOf("i prefer", "i like", "mujhe pasand", "meri preference", "مجھے پسند").any { text.contains(it, true) }) commandMemoryBrain.recordPreference(text)
         val requiredPermission = if (skipPermissionCheck) null else commandRouter.requiredPermission(text)
@@ -1255,7 +1292,7 @@ class MainActivity : FragmentActivity() {
                 subtitle = subtitle
             ) {
                 secureCommandApproved = true
-                sendMessage(text, skipPermissionCheck)
+                sendMessage(text, skipPermissionCheck, inputChannel)
                 secureCommandApproved = false
             }
             return
@@ -1296,7 +1333,19 @@ class MainActivity : FragmentActivity() {
                     } else emptyList()
                     val localPersona = (application as VexoraApplication).pluginRegistry.find("assistant.persona")
                         as? com.vexora.assistant.plugins.persona.PersonaPlugin
-                    val reply = localCommand?.reply ?: when {
+                    val hybridPluginResult = if (localCommand == null) withContext(Dispatchers.IO) {
+                        (application as VexoraApplication).hybridPluginManager.routeOffline(
+                            text,
+                            com.vexora.assistant.core.plugin.PluginContext(applicationContext, false, session?.userId)
+                        )
+                    } else null
+                    val hybridPluginReply = when (hybridPluginResult) {
+                        is com.vexora.assistant.core.plugin.PluginResult.Success -> hybridPluginResult.message
+                        is com.vexora.assistant.core.plugin.PluginResult.Failure -> hybridPluginResult.message
+                        is com.vexora.assistant.core.plugin.PluginResult.PermissionRequired -> hybridPluginResult.message
+                        null -> null
+                    }
+                    val reply = localCommand?.reply ?: hybridPluginReply ?: when {
                         localMatches.isNotEmpty() && listOf("remember", "recall", "yaad", "memory", "pasand", "preference", "mood", "what did i say").any { text.contains(it, true) } ->
                             "Phone ki local memory se yeh mila:\\n" + localMatches.joinToString("\\n")
                         localPersona != null && listOf("sad", "upset", "pareshan", "udaas", "lonely", "calm", "relax", "sukoon", "tension", "joke", "funny", "music", "song", "اداس", "پریشان").any { text.contains(it, true) } ->
@@ -1343,7 +1392,20 @@ class MainActivity : FragmentActivity() {
                 val history = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), chatId)
                 }
-                val geminiReply = withContext(Dispatchers.IO) {
+                val hybridOnlineResult = withContext(Dispatchers.IO) {
+                    val active = auth.validSession()
+                    (application as VexoraApplication).hybridPluginManager.routeOnline(
+                        text,
+                        com.vexora.assistant.core.plugin.PluginContext(applicationContext, true, active.userId)
+                    )
+                }
+                val hybridOnlineReply = when (hybridOnlineResult) {
+                    is com.vexora.assistant.core.plugin.PluginResult.Success -> hybridOnlineResult.message
+                    is com.vexora.assistant.core.plugin.PluginResult.Failure -> hybridOnlineResult.message
+                    is com.vexora.assistant.core.plugin.PluginResult.PermissionRequired -> hybridOnlineResult.message
+                    null -> null
+                }
+                val geminiReply = hybridOnlineReply ?: withContext(Dispatchers.IO) {
                     val active = auth.validSession()
                     val relevant = memoryPlugin.relevantContext(active, text) + commandMemoryBrain.recentContext(text, 5)
                     auth.askGemini(active, history.map { it.role to it.content }, relevant)
