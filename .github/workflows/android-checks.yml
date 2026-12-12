@@ -38,9 +38,9 @@ jobs:
       - name: Generate Gradle wrapper
         run: gradle wrapper --gradle-version "8.10.2"
       - name: Run all Android unit tests
-        run: ./gradlew --no-daemon :core:plugin-api:testDebugUnitTest :app:testDebugUnitTest :plugins:torch:testDebugUnitTest :plugins:security:testDebugUnitTest :plugins:device-actions:testDebugUnitTest :plugins:phone_call:testDebugUnitTest :plugins:sms:testDebugUnitTest :plugins:app_launcher:testDebugUnitTest :plugins:accessibility:testDebugUnitTest
+        run: ./gradlew --no-daemon :core:plugin-api:testDebugUnitTest :app:testDebugUnitTest :plugins:torch:testDebugUnitTest :plugins:security:testDebugUnitTest :plugins:device-actions:testDebugUnitTest :plugins:phone_call:testDebugUnitTest :plugins:sms:testDebugUnitTest :plugins:app_launcher:testDebugUnitTest :plugins:accessibility:testDebugUnitTest :plugins:device_control:testDebugUnitTest :plugins:local_notes_vault:testDebugUnitTest :plugins:low_data_web_fetcher:testDebugUnitTest
       - name: Run Android lint
-        run: ./gradlew --no-daemon :app:lintDebug :plugins:torch:lintDebug :plugins:security:lintDebug :plugins:device-actions:lintDebug :plugins:phone_call:lintDebug :plugins:sms:lintDebug :plugins:app_launcher:lintDebug :plugins:accessibility:lintDebug
+        run: ./gradlew --no-daemon :app:lintDebug :plugins:torch:lintDebug :plugins:security:lintDebug :plugins:device-actions:lintDebug :plugins:phone_call:lintDebug :plugins:sms:lintDebug :plugins:app_launcher:lintDebug :plugins:accessibility:lintDebug :plugins:device_control:lintDebug :plugins:local_notes_vault:lintDebug :plugins:low_data_web_fetcher:lintDebug
       - name: Assemble debug APK
         run: ./gradlew --no-daemon :app:assembleDebug
       - name: Upload VEXORA debug APK
