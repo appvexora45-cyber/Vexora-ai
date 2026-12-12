@@ -1424,10 +1424,10 @@ class MainActivity : FragmentActivity() {
                     val relevant = memoryPlugin.relevantContext(active, text) + commandMemoryBrain.recentContext(text, 5)
                     val app = application as VexoraApplication
                     val detailNeed = when {
-                        listOf("detailed", "full detail", "in detail", "tafseel", "tafseel se", "detail mein")
+                        listOf("detailed", "full detail", "full mode", "full answer", "complete detail", "in detail", "tafseel", "tafseel se", "poori tafseel", "detail mein")
                             .any { text.contains(it, ignoreCase = true) } ->
                             com.vexora.assistant.core.plugin.DetailNeed.DETAILED
-                        listOf("explain", "samjhao", "wazahat", "normal detail")
+                        listOf("explain", "samjhao", "wazahat", "normal detail", "thora detail", "thoda detail")
                             .any { text.contains(it, ignoreCase = true) } ->
                             com.vexora.assistant.core.plugin.DetailNeed.NORMAL
                         else -> com.vexora.assistant.core.plugin.DetailNeed.BRIEF
