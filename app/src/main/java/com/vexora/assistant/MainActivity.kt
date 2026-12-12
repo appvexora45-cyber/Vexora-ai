@@ -1220,7 +1220,7 @@ class MainActivity : FragmentActivity() {
                 it is com.vexora.assistant.plugins.ParsedDeviceCommand.ComposeSms
         } == true
 
-    private fun sendMessage(text: String, skipPermissionCheck: Boolean = false) {
+    private fun sendMessage(text: String, skipPermissionCheck: Boolean = false, inputChannel: com.vexora.assistant.core.plugin.InputChannel = com.vexora.assistant.core.plugin.InputChannel.TEXT) {
         if (text.isBlank()) { finishWakeWordCommand(); return }
         if (text.trim().lowercase(java.util.Locale.ROOT) in setOf("repeat last workflow", "run last workflow", "repeat last task")) {
             val routine = commandMemoryBrain.latestWorkflow()
@@ -1234,6 +1234,32 @@ class MainActivity : FragmentActivity() {
             return
         }
         if (chatBusy) { finishWakeWordCommand(); return }
+        val vexoraApp = application as VexoraApplication
+        val pluginCommand = com.vexora.assistant.core.plugin.PluginCommandParser().parse(text, vexoraApp.hybridPluginManager.all(), inputChannel)
+        if (pluginCommand != null) {
+            chatBusy = true
+            chatError = null
+            lifecycleScope.launch {
+                try {
+                    val signals = vexoraApp.runtimeSignalsProvider.sample()
+                    val report = vexoraApp.pluginAutoProvisioner.handle(text, signals, inputChannel)
+                    if (report != null) {
+                        val reply = report.event.status + ": " + report.event.message + " [" + report.event.tier + "]"
+                        val now = java.time.Instant.now().toString()
+                        val localChat = selectedChatId ?: "plugin-local"
+                        messages.add(StoredMessage("plugin-user-$now", localChat, "user", text, now))
+                        messages.add(StoredMessage("plugin-assistant-$now", localChat, "assistant", reply, now))
+                        dualTts.speakOffline(reply)
+                    }
+                } catch (error: Exception) {
+                    chatError = error.message ?: "Plugin command execute nahi ho saka."
+                } finally {
+                    chatBusy = false
+                    finishWakeWordCommand()
+                }
+            }
+            return
+        }
         commandMemoryBrain.recordCommand(text)
         if (listOf("i prefer", "i like", "mujhe pasand", "meri preference", "مجھے پسند").any { text.contains(it, true) }) commandMemoryBrain.recordPreference(text)
         val requiredPermission = if (skipPermissionCheck) null else commandRouter.requiredPermission(text)
@@ -1255,7 +1281,7 @@ class MainActivity : FragmentActivity() {
                 subtitle = subtitle
             ) {
                 secureCommandApproved = true
-                sendMessage(text, skipPermissionCheck)
+                sendMessage(text, skipPermissionCheck, inputChannel)
                 secureCommandApproved = false
             }
             return
