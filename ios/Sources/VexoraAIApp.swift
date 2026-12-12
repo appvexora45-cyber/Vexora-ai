@@ -242,7 +242,9 @@ final class VexoraAppModel: ObservableObject {
         defer { mediaBusy = false }
         do {
             let data = try await request(path: "/functions/v1/media", method: "POST", token: token, body: ["action": "video_status", "interaction_id": videoInteractionId])
-            if let encoded = data["video_base64"] as? String, let bytes = Data(base64Encoded: encoded), !bytes.isEmpty {
+            if let providerError = data["error"] as? String, !providerError.isEmpty {
+                mediaStatus = providerError
+            } else if let encoded = data["video_base64"] as? String, let bytes = Data(base64Encoded: encoded), !bytes.isEmpty {
                 let file = FileManager.default.temporaryDirectory.appendingPathComponent("VEXORA-" + UUID().uuidString + ".mp4")
                 try bytes.write(to: file, options: .atomic)
                 generatedVideoURL = file
