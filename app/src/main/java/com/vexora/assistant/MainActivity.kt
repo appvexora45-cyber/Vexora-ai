@@ -3,6 +3,9 @@ package com.vexora.assistant
 import android.Manifest
 import android.app.role.RoleManager
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -147,6 +150,14 @@ class MainActivity : FragmentActivity() {
     private var recordingActive by mutableStateOf(false)
     private var latestGeneratedVideoPath by mutableStateOf<String?>(null)
     private var latestGeneratedVideoName by mutableStateOf<String?>(null)
+    private var backgroundReplyReceiverRegistered = false
+    private val backgroundReplyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val command = intent?.getStringExtra(WakeWordService.EXTRA_BACKGROUND_COMMAND).orEmpty()
+            val reply = intent?.getStringExtra(WakeWordService.EXTRA_BACKGROUND_REPLY).orEmpty()
+            appendBackgroundVoiceReply(command, reply)
+        }
+    }
     private var pendingOrbPermission = false
 
     private val assistantRoleLauncher = registerForActivityResult(
@@ -377,13 +388,58 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (!backgroundReplyReceiverRegistered) {
+            val filter = IntentFilter(WakeWordService.ACTION_BACKGROUND_REPLY)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(backgroundReplyReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(backgroundReplyReceiver, filter)
+            }
+            backgroundReplyReceiverRegistered = true
+        }
+        consumePendingBackgroundVoiceReply()
+    }
+
     override fun onStop() {
+        if (backgroundReplyReceiverRegistered) {
+            runCatching { unregisterReceiver(backgroundReplyReceiver) }
+            backgroundReplyReceiverRegistered = false
+        }
         super.onStop()
         if (securityPlugin.isAppLockEnabled() && screen != AppScreen.LOGIN && !openingLiveMedia) {
             appUnlocked = false
             VisionFrameStore.setPaused(true)
             screen = AppScreen.SPLASH
         }
+    }
+
+    private fun consumePendingBackgroundVoiceReply() {
+        val command = backgroundPrefs.getString("background_voice_command", null)
+        val reply = backgroundPrefs.getString("background_voice_reply", null)
+        if (!command.isNullOrBlank() && !reply.isNullOrBlank()) {
+            appendBackgroundVoiceReply(command, reply)
+            backgroundPrefs.edit()
+                .remove("background_voice_command")
+                .remove("background_voice_reply")
+                .apply()
+        }
+    }
+
+    private fun appendBackgroundVoiceReply(command: String, reply: String) {
+        if (command.isBlank() || reply.isBlank()) return
+        val now = Instant.now().toString()
+        val chatId = selectedChatId ?: "background-voice"
+        if (messages.none { it.content == command && it.role == "user" && it.chatId == chatId }) {
+            messages.add(StoredMessage("background-user-$now", chatId, "user", command, now))
+            messages.add(StoredMessage("background-assistant-$now", chatId, "assistant", reply, now))
+        }
+        backgroundPrefs.edit()
+            .remove("background_voice_command")
+            .remove("background_voice_reply")
+            .apply()
     }
 
     private fun consumeWakeWordCommand(intent: Intent?): String? {
