@@ -40,9 +40,9 @@ class SmallFirstSelector {
         val tier = when {
             constrained -> SizeTier.SMALL
             need == DetailNeed.DETAILED && signals.network == NetworkQuality.FAST &&
-                (signals.batteryPercent == null || signals.batteryPercent >= 40) &&
-                (signals.availableMemoryPercent == null || signals.availableMemoryPercent >= 35) &&
-                (signals.dailyDataRemainingPercent == null || signals.dailyDataRemainingPercent >= 40) -> SizeTier.FULL
+                (signals.batteryPercent != null && signals.batteryPercent >= 40) &&
+                (signals.availableMemoryPercent != null && signals.availableMemoryPercent >= 35) &&
+                (signals.dailyDataRemainingPercent != null && signals.dailyDataRemainingPercent >= 40) -> SizeTier.FULL
             need == DetailNeed.NORMAL && signals.network in setOf(NetworkQuality.NORMAL, NetworkQuality.FAST) -> SizeTier.MEDIUM
             else -> SizeTier.SMALL
         }
