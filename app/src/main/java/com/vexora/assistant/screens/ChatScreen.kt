@@ -271,101 +271,6 @@ fun ChatScreen(
                 TextButton(onClick = onMedia) { Text("Media & Downloads", color = VexoraColors.Cyan, fontSize = 10.sp) }
             }
 
-            if (!generatedMediaPath.isNullOrBlank()) {
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
-                    colors = CardDefaults.cardColors(containerColor = VexoraColors.Surface)
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("LATEST GENERATED MEDIA", color = VexoraColors.Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text(generatedMediaName ?: "VEXORA media", color = VexoraColors.TextPrimary, fontSize = 12.sp)
-                        when {
-                            generatedMediaMime?.startsWith("video/") == true -> key(generatedMediaPath) {
-                                AndroidView(
-                                    factory = { viewContext ->
-                                        val player = VideoView(viewContext)
-                                        val controller = MediaController(viewContext)
-                                        controller.setAnchorView(player)
-                                        player.setMediaController(controller)
-                                        player.setVideoPath(generatedMediaPath)
-                                        player.setOnPreparedListener { prepared ->
-                                            prepared.isLooping = false
-                                            player.start()
-                                        }
-                                        player
-                                    },
-                                    modifier = Modifier.fillMaxWidth().height(190.dp)
-                                )
-                            }
-                            generatedMediaMime?.startsWith("image/") == true -> {
-                                if (generatedBitmap != null) {
-                                    Image(
-                                        bitmap = generatedBitmap,
-                                        contentDescription = generatedMediaName ?: "Generated VEXORA image",
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)
-                                    )
-                                } else Text("Image preview unavailable. File can still be downloaded.", color = VexoraColors.TextSecondary, fontSize = 11.sp)
-                            }
-                            generatedMediaMime?.startsWith("audio/") == true -> {
-                                Button(
-                                    onClick = {
-                                        runCatching {
-                                            val current = audioPlayer
-                                            if (current != null) {
-                                                if (audioPlaying) { current.pause(); audioPlaying = false }
-                                                else { current.start(); audioPlaying = true }
-                                            } else {
-                                                val player = MediaPlayer()
-                                                audioPlayer = player
-                                                player.setOnCompletionListener { completed ->
-                                                    audioPlaying = false
-                                                    runCatching { completed.seekTo(0) }
-                                                }
-                                                player.setOnErrorListener { failed, _, _ ->
-                                                    audioPlaying = false
-                                                    audioPlayer = null
-                                                    failed.release()
-                                                    true
-                                                }
-                                                player.setDataSource(generatedMediaPath)
-                                                player.setOnPreparedListener { ready ->
-                                                    ready.start()
-                                                    audioPlaying = true
-                                                }
-                                                player.prepareAsync()
-                                                mediaStatus = "Voice audio loading…"
-                                            }
-                                        }.onFailure { mediaStatus = "Audio playback failed: ${it.message}" }
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text(if (audioPlaying) "Pause generated voice" else "Play generated voice") }
-                            }
-                            else -> Text("Media preview is not supported for this file type.", color = VexoraColors.TextSecondary, fontSize = 11.sp)
-                        }
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    mediaStatus = "Saving to Downloads…"
-                                    mediaStatus = runCatching {
-                                        val uri = withContext(Dispatchers.IO) {
-                                            saveGeneratedMediaToDownloads(
-                                                context, generatedMediaPath,
-                                                generatedMediaName ?: "vexora-media",
-                                                generatedMediaMime ?: "application/octet-stream"
-                                            )
-                                        }
-                                        "Saved to Downloads/VEXORA AI"
-                                    }.getOrElse { "Download failed: ${it.message ?: "storage unavailable"}" }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Download to phone") }
-                        mediaStatus?.let { Text(it, color = VexoraColors.TextSecondary, fontSize = 10.sp) }
-                    }
-                }
-            }
-
             if (messages.isEmpty()) {
                 Column(
                     Modifier.weight(1f).fillMaxWidth().padding(vertical = 24.dp),
@@ -479,6 +384,100 @@ fun ChatScreen(
                             }
                         }
                     }
+                                if (!generatedMediaPath.isNullOrBlank()) item {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
+                                        colors = CardDefaults.cardColors(containerColor = VexoraColors.Surface)
+                                    ) {
+                                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text("LATEST GENERATED MEDIA", color = VexoraColors.Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text(generatedMediaName ?: "VEXORA media", color = VexoraColors.TextPrimary, fontSize = 12.sp)
+                                            when {
+                                                generatedMediaMime?.startsWith("video/") == true -> key(generatedMediaPath) {
+                                                    AndroidView(
+                                                        factory = { viewContext ->
+                                                            val player = VideoView(viewContext)
+                                                            val controller = MediaController(viewContext)
+                                                            controller.setAnchorView(player)
+                                                            player.setMediaController(controller)
+                                                            player.setVideoPath(generatedMediaPath)
+                                                            player.setOnPreparedListener { prepared ->
+                                                                prepared.isLooping = false
+                                                                player.start()
+                                                            }
+                                                            player
+                                                        },
+                                                        modifier = Modifier.fillMaxWidth().height(190.dp)
+                                                    )
+                                                }
+                                                generatedMediaMime?.startsWith("image/") == true -> {
+                                                    if (generatedBitmap != null) {
+                                                        Image(
+                                                            bitmap = generatedBitmap,
+                                                            contentDescription = generatedMediaName ?: "Generated VEXORA image",
+                                                            contentScale = ContentScale.Fit,
+                                                            modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)
+                                                        )
+                                                    } else Text("Image preview unavailable. File can still be downloaded.", color = VexoraColors.TextSecondary, fontSize = 11.sp)
+                                                }
+                                                generatedMediaMime?.startsWith("audio/") == true -> {
+                                                    Button(
+                                                        onClick = {
+                                                            runCatching {
+                                                                val current = audioPlayer
+                                                                if (current != null) {
+                                                                    if (audioPlaying) { current.pause(); audioPlaying = false }
+                                                                    else { current.start(); audioPlaying = true }
+                                                                } else {
+                                                                    val player = MediaPlayer()
+                                                                    audioPlayer = player
+                                                                    player.setOnCompletionListener { completed ->
+                                                                        audioPlaying = false
+                                                                        runCatching { completed.seekTo(0) }
+                                                                    }
+                                                                    player.setOnErrorListener { failed, _, _ ->
+                                                                        audioPlaying = false
+                                                                        audioPlayer = null
+                                                                        failed.release()
+                                                                        true
+                                                                    }
+                                                                    player.setDataSource(generatedMediaPath)
+                                                                    player.setOnPreparedListener { ready ->
+                                                                        ready.start()
+                                                                        audioPlaying = true
+                                                                    }
+                                                                    player.prepareAsync()
+                                                                    mediaStatus = "Voice audio loading…"
+                                                                }
+                                                            }.onFailure { mediaStatus = "Audio playback failed: ${it.message}" }
+                                                        },
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) { Text(if (audioPlaying) "Pause generated voice" else "Play generated voice") }
+                                                }
+                                                else -> Text("Media preview is not supported for this file type.", color = VexoraColors.TextSecondary, fontSize = 11.sp)
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    scope.launch {
+                                                        mediaStatus = "Saving to Downloads…"
+                                                        mediaStatus = runCatching {
+                                                            val uri = withContext(Dispatchers.IO) {
+                                                                saveGeneratedMediaToDownloads(
+                                                                    context, generatedMediaPath,
+                                                                    generatedMediaName ?: "vexora-media",
+                                                                    generatedMediaMime ?: "application/octet-stream"
+                                                                )
+                                                            }
+                                                            "Saved to Downloads/VEXORA AI"
+                                                        }.getOrElse { "Download failed: ${it.message ?: "storage unavailable"}" }
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) { Text("Download to phone") }
+                                            mediaStatus?.let { Text(it, color = VexoraColors.TextSecondary, fontSize = 10.sp) }
+                                        }
+                                    }
+                                }
                     if (busy) item {
                         Text("VEXORA soch raha hai…", Modifier.padding(8.dp), color = VexoraColors.Cyan, fontSize = 12.sp)
                     }
