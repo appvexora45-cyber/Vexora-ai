@@ -15,11 +15,12 @@ This guide separates CI evidence from checks that require a configured Supabase 
 ## 2. Android debug APK
 
 1. Open the Step 15 pull request and wait for Android unit tests, lint, assembleDebug, debug artifact upload, and the unsigned assembleRelease verification to pass.
-2. Open the successful `VEXORA Android source checks` run → Artifacts → `VEXORA-debug-apk`.
-3. Install the APK on Android 8.0+; test Pixel/AOSP and at least one Samsung/Xiaomi/OPPO/Vivo device. From Settings → Continuity, upload an image/audio/video, receive it on the paired device, and download/open it. Test offline upload queueing and reconnect replay.
-4. Exercise permission denial then recovery for camera, microphone, notifications, phone, SMS, and Accessibility. Confirm no action bypasses explicit confirmation/biometric or device PIN.
-5. Test portrait/landscape, split-screen, tablet, and fold/unfold transitions; verify keyboard, navigation, and error states.
-6. The main CI workflow also runs `:app:assembleRelease` without a signing key to verify the release variant. For a signed release, add GitHub Actions secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Run the Android workflow manually with `build_release=true`. The workflow decodes the keystore to a temporary runner file; no keystore is committed.
+2. Open the successful `VEXORA Android source checks` run → Artifacts → `VEXORA-debug-apk`. The artifact includes `app-debug.apk`, `app-debug.apk.sha256`, and `build-info.txt`.
+3. Verify the downloaded APK with `sha256sum -c app-debug.apk.sha256`; confirm the commit SHA in `build-info.txt` matches the intended PR head before installing.
+4. Install the APK on Android 8.0+; test Pixel/AOSP and at least one Samsung/Xiaomi/OPPO/Vivo device. From Settings → Continuity, upload an image/audio/video, receive it on the paired device, and download/open it. Test offline upload queueing and reconnect replay.
+5. Exercise permission denial then recovery for camera, microphone, notifications, phone, SMS, and Accessibility. Confirm no action bypasses explicit confirmation/biometric or device PIN.
+6. Test portrait/landscape, split-screen, tablet, and fold/unfold transitions; verify keyboard, navigation, and error states.
+7. The main CI workflow also runs `:app:assembleRelease` without a signing key to verify the release variant. For a signed release, add GitHub Actions secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Run the Android workflow manually with `build_release=true`. The workflow decodes the keystore to a temporary runner file; no keystore is committed.
 
 ## 3. iPhone / iPad PWA
 
