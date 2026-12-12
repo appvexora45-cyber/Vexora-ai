@@ -43,7 +43,11 @@ fun SettingsScreen(
     aiProviderBusy: Boolean,
     aiProviderStatus: String,
     onLoadAiProviderSettings: () -> Unit,
-    onSaveAiProviderSettings: (String, String) -> Unit
+    onSaveAiProviderSettings: (String, String) -> Unit,
+    dailyDataBudgetMb: String,
+    dailyDataBudgetStatus: String,
+    dailyDataUsageSummary: String,
+    onSaveDailyDataBudget: (String) -> Unit
 ) {
     val context = LocalContext.current
     var selectedAiDepartment by remember(aiProviderSettings?.department) {
@@ -52,6 +56,7 @@ fun SettingsScreen(
     var selectedAiProvider by remember(aiProviderSettings?.preferredProvider) {
         mutableStateOf(aiProviderSettings?.preferredProvider ?: "auto")
     }
+    var budgetInput by remember(dailyDataBudgetMb) { mutableStateOf(dailyDataBudgetMb) }
     LaunchedEffect(Unit) { onLoadAiProviderSettings() }
     val security = remember { SecurityPlugin(context) }
     var securityStatus by remember { mutableStateOf("Biometric check abhi nahi hua.") }
@@ -134,6 +139,34 @@ fun SettingsScreen(
                     text = if (aiProviderBusy) "SAVING / LOADING..." else "SAVE AI PROVIDER SETTINGS",
                     onClick = { onSaveAiProviderSettings(selectedAiDepartment, selectedAiProvider) },
                     enabled = !aiProviderBusy && aiProviderSettings?.storageAvailable == true
+                )
+            }
+        }
+
+        SectionCard(Modifier.padding(bottom = 10.dp)) {
+            Column {
+                Text("LOW-DATA DAILY BUDGET", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "AI requests aur replies ka measured data usage yahan set karein. Blank ya 0 se limit off rahegi; low budget par SmallFirst selector SMALL mode use karega.",
+                    color = VexoraColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = budgetInput,
+                    onValueChange = { budgetInput = it.filter(Char::isDigit).take(7) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Daily AI data limit (MB)") },
+                    singleLine = true
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(dailyDataUsageSummary, color = VexoraColors.TextSecondary, fontSize = 10.sp)
+                Text(dailyDataBudgetStatus, color = VexoraColors.TextSecondary, fontSize = 10.sp)
+                Spacer(Modifier.height(8.dp))
+                VexoraPrimaryButton(
+                    text = "SAVE DAILY DATA BUDGET",
+                    onClick = { onSaveDailyDataBudget(budgetInput) }
                 )
             }
         }
