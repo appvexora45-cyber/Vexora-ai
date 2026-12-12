@@ -329,7 +329,8 @@ class MainActivity : FragmentActivity() {
         }
         val manager = getSystemService(RoleManager::class.java)
         if (manager == null || !manager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
-            chatError = "Is Android version/device par default assistant role available nahi."
+            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+                .onFailure { chatError = "Default apps settings nahi khul sakin." }
             return
         }
         if (manager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
