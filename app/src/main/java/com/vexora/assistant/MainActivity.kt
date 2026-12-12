@@ -69,6 +69,20 @@ class MainActivity : FragmentActivity() {
     private var authBusy by mutableStateOf(false)
     private var chatBusy by mutableStateOf(false)
     private val chatRepository = ChatRepository()
+    private val lowDataAiClient by lazy {
+        val app = application as VexoraApplication
+        com.vexora.assistant.ai.online_engine.LowDataAiClient(
+            endpoint = SupabaseConfig.CHAT_FUNCTION,
+            model = "gemini-2.5-flash",
+            router = app.autoNetworkRouter,
+            cache = com.vexora.assistant.ai.online_engine.SharedPreferencesResponseCache(applicationContext),
+            apiKey = SupabaseConfig.PUBLISHABLE_KEY,
+            tokenProvider = com.vexora.assistant.ai.online_engine.AiTokenProvider {
+                auth.currentSession()?.accessToken
+            },
+            onTrafficMeasured = app.dailyDataBudgetTracker::recordUsage
+        )
+    }
     private val continuityRepository by lazy { DeviceContinuityRepository(applicationContext) }
     private val continuityDrops = mutableStateListOf<ContinuityDropItem>()
     private val continuityDevices = mutableStateListOf<ContinuityDeviceItem>()
@@ -80,6 +94,11 @@ class MainActivity : FragmentActivity() {
     private var voiceOutputEnabled by mutableStateOf(true)
     private var voiceOutputMuted by mutableStateOf(false)
     private var voiceLanguageTag by mutableStateOf("ur-PK")
+    private var aiProviderSettings by mutableStateOf<AiProviderSettings?>(null)
+    private var aiProviderBusy by mutableStateOf(false)
+    private var aiProviderStatus by mutableStateOf("AI provider settings load nahi hui.")
+    private var dailyDataBudgetMb by mutableStateOf("")
+    private var dailyDataBudgetStatus by mutableStateOf("Daily data limit optional hai; blank rakhne se limit off rahegi.")
     private var isDefaultAssistant by mutableStateOf(false)
     private val memoryPlugin by lazy { MemoryPlugin(applicationContext) }
     private val commandMemoryBrain by lazy { CommandMemoryBrain(applicationContext, memoryPlugin) }
@@ -149,6 +168,8 @@ class MainActivity : FragmentActivity() {
         }
         if (floatingOrbEnabled && Settings.canDrawOverlays(this)) startFloatingOrbService()
         session = auth.currentSession()
+        dailyDataBudgetMb = (application as VexoraApplication).dailyDataBudgetTracker.dailyLimitBytes()
+            .takeIf { it > 0L }?.let { (it / (1024L * 1024L)).toString() }.orEmpty()
         setContent {
             VexoraTheme {
                 val connectivityMode by (application as VexoraApplication).connectivityMonitor.mode.collectAsState()
@@ -258,7 +279,16 @@ class MainActivity : FragmentActivity() {
                             onVoiceOutputEnabledChange = { voiceOutputEnabled = it; dualTts.setEnabled(it) },
                             onVoiceOutputMutedChange = { voiceOutputMuted = it; dualTts.setMuted(it) },
                             onVoiceOutputStop = { dualTts.stop() },
-                            onContinuity = { screen = AppScreen.CONTINUITY; refreshContinuityData() }
+                            onContinuity = { screen = AppScreen.CONTINUITY; refreshContinuityData() },
+                            aiProviderSettings = aiProviderSettings,
+                            aiProviderBusy = aiProviderBusy,
+                            aiProviderStatus = aiProviderStatus,
+                            onLoadAiProviderSettings = ::loadAiProviderSettings,
+                            onSaveAiProviderSettings = ::saveAiProviderSettings,
+                            dailyDataBudgetMb = dailyDataBudgetMb,
+                            dailyDataBudgetStatus = dailyDataBudgetStatus,
+                            dailyDataUsageSummary = dailyDataUsageSummary(),
+                            onSaveDailyDataBudget = ::saveDailyDataBudget
                         )
                         AppScreen.CONTINUITY -> ContinuityScreen(
                             pairingCode = continuityPairingCode, pairingExpiry = continuityPairingExpiry,
@@ -587,6 +617,83 @@ class MainActivity : FragmentActivity() {
                     continuityRepository.syncSessionState(auth.validSession(), chatId, snapshot, persona?.currentMoodName())
                 }
             }.onFailure { continuityStatus = "Session sync pending: " + (it.message ?: "network unavailable") }
+        }
+    }
+
+    private fun dailyDataUsageSummary(): String {
+        val tracker = (application as VexoraApplication).dailyDataBudgetTracker
+        val used = tracker.usageBytesToday()
+        val limit = tracker.dailyLimitBytes()
+        val remaining = tracker.remainingPercent()
+        fun format(bytes: Long): String = when {
+            bytes >= 1024L * 1024L * 1024L -> String.format(java.util.Locale.ROOT, "%.1f GiB", bytes / (1024.0 * 1024.0 * 1024.0))
+            bytes >= 1024L * 1024L -> String.format(java.util.Locale.ROOT, "%.1f MiB", bytes / (1024.0 * 1024.0))
+            bytes >= 1024L -> String.format(java.util.Locale.ROOT, "%.1f KiB", bytes / 1024.0)
+            else -> "$bytes B"
+        }
+        return if (limit > 0L) {
+            "AI traffic today ${format(used)} / ${format(limit)} • ${remaining ?: 0}% remaining"
+        } else {
+            "AI traffic today ${format(used)} • no daily limit configured"
+        }
+    }
+
+    private fun saveDailyDataBudget(value: String) {
+        val tracker = (application as VexoraApplication).dailyDataBudgetTracker
+        val megabytes = value.trim().toLongOrNull()
+        if (value.isBlank() || megabytes == 0L) {
+            tracker.setDailyLimitBytes(0L)
+            dailyDataBudgetMb = ""
+            dailyDataBudgetStatus = "Daily data limit off kar di gayi."
+            return
+        }
+        if (megabytes == null || megabytes !in 1L..1_000_000L) {
+            dailyDataBudgetStatus = "Limit 1 se 1,000,000 MB ke darmiyan dein, ya blank chhor dein."
+            return
+        }
+        tracker.setDailyLimitBytes(megabytes * 1024L * 1024L)
+        dailyDataBudgetMb = megabytes.toString()
+        dailyDataBudgetStatus = "Daily AI data budget ${megabytes} MB save ho gaya."
+    }
+    private fun loadAiProviderSettings() {
+        if (aiProviderBusy) return
+        aiProviderBusy = true
+        lifecycleScope.launch {
+            try {
+                val settings = withContext(Dispatchers.IO) { auth.getAiProviderSettings() }
+                aiProviderSettings = settings
+                aiProviderStatus = if (settings.storageAvailable) {
+                    "AI department aur provider preferences Supabase par securely save hongi."
+                } else {
+                    "Provider list load hui, lekin Supabase preference storage abhi configure nahi."
+                }
+            } catch (error: Exception) {
+                aiProviderStatus = error.message ?: "AI provider settings load nahi ho sakin."
+            } finally {
+                aiProviderBusy = false
+            }
+        }
+    }
+
+    private fun saveAiProviderSettings(department: String, provider: String) {
+        if (aiProviderBusy) return
+        aiProviderBusy = true
+        lifecycleScope.launch {
+            try {
+                val saved = withContext(Dispatchers.IO) {
+                    auth.saveAiProviderSettings(department, provider)
+                }
+                if (!saved.optBoolean("saved")) {
+                    throw IllegalStateException(saved.optString("error").ifBlank { "AI provider settings save nahi hui." })
+                }
+                val refreshed = withContext(Dispatchers.IO) { auth.getAiProviderSettings() }
+                aiProviderSettings = refreshed
+                aiProviderStatus = "AI department aur provider selection save ho gayi."
+            } catch (error: Exception) {
+                aiProviderStatus = error.message ?: "AI provider settings save nahi ho sakin."
+            } finally {
+                aiProviderBusy = false
+            }
         }
     }
 
@@ -1241,8 +1348,12 @@ class MainActivity : FragmentActivity() {
             chatError = null
             lifecycleScope.launch {
                 try {
-                    val signals = vexoraApp.runtimeSignalsProvider.sample()
-                    val report = vexoraApp.pluginAutoProvisioner.handle(text, signals, inputChannel)
+                    val sampledSignals = vexoraApp.runtimeSignalsProvider.sample()
+                    val routedSignals = if (vexoraApp.autoNetworkRouter.evaluateForRequest().mode ==
+                        com.vexora.assistant.network.router.NetworkMode.OFFLINE) {
+                        sampledSignals.copy(network = com.vexora.assistant.core.plugin.NetworkQuality.OFFLINE)
+                    } else sampledSignals
+                    val report = vexoraApp.pluginAutoProvisioner.handle(text, routedSignals, inputChannel)
                     if (report != null) {
                         if (report.event.status == "PERMISSION_REQUIRED") {
                             val missingPermission = report.event.requiredPermissions.firstOrNull {
@@ -1392,12 +1503,35 @@ class MainActivity : FragmentActivity() {
                 val history = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), chatId)
                 }
+                val app = application as VexoraApplication
+                val detailNeed = when {
+                    listOf("detailed", "full detail", "full mode", "full answer", "complete detail", "in detail", "tafseel", "tafseel se", "poori tafseel", "detail mein")
+                        .any { text.contains(it, ignoreCase = true) } ->
+                        com.vexora.assistant.core.plugin.DetailNeed.DETAILED
+                    listOf("explain", "samjhao", "wazahat", "normal detail", "thora detail", "thoda detail")
+                        .any { text.contains(it, ignoreCase = true) } ->
+                        com.vexora.assistant.core.plugin.DetailNeed.NORMAL
+                    else -> com.vexora.assistant.core.plugin.DetailNeed.BRIEF
+                }
+                val selection = app.smallFirstSelector.select(app.runtimeSignalsProvider.sample(), detailNeed)
+                val routerOnline = app.autoNetworkRouter.evaluateForRequest().mode ==
+                    com.vexora.assistant.network.router.NetworkMode.LOW_DATA_ONLINE
                 val hybridOnlineResult = withContext(Dispatchers.IO) {
                     val active = auth.validSession()
-                    (application as VexoraApplication).hybridPluginManager.routeOnline(
-                        text,
-                        com.vexora.assistant.core.plugin.PluginContext(applicationContext, true, active.userId)
+                    val pluginContext = com.vexora.assistant.core.plugin.PluginContext(
+                        applicationContext, routerOnline, active.userId
                     )
+                    if (routerOnline) {
+                        app.hybridPluginManager.routeOnline(
+                            text, pluginContext,
+                            lightweightOnly = selection.tier == com.vexora.assistant.core.plugin.SizeTier.SMALL
+                        )
+                    } else {
+                        app.hybridPluginManager.routeOffline(
+                            text, pluginContext,
+                            lightweightOnly = selection.tier == com.vexora.assistant.core.plugin.SizeTier.SMALL
+                        )
+                    }
                 }
                 val hybridOnlineReply = when (hybridOnlineResult) {
                     is com.vexora.assistant.core.plugin.PluginResult.Success -> hybridOnlineResult.message
@@ -1408,7 +1542,47 @@ class MainActivity : FragmentActivity() {
                 val geminiReply = hybridOnlineReply ?: withContext(Dispatchers.IO) {
                     val active = auth.validSession()
                     val relevant = memoryPlugin.relevantContext(active, text) + commandMemoryBrain.recentContext(text, 5)
-                    auth.askGemini(active, history.map { it.role to it.content }, relevant)
+                    val requestedTier = when (selection.tier) {
+                        com.vexora.assistant.core.plugin.SizeTier.SMALL ->
+                            com.vexora.assistant.ai.online_engine.AiSizeTier.SMALL
+                        com.vexora.assistant.core.plugin.SizeTier.MEDIUM ->
+                            com.vexora.assistant.ai.online_engine.AiSizeTier.MEDIUM
+                        com.vexora.assistant.core.plugin.SizeTier.FULL ->
+                            com.vexora.assistant.ai.online_engine.AiSizeTier.FULL
+                    }
+                    when (val result = lowDataAiClient.ask(
+                        prompt = text,
+                        requestedTier = requestedTier,
+                        history = history.map { it.role to it.content },
+                        relevantMemories = relevant,
+                        timezone = java.util.TimeZone.getDefault().id
+                    )) {
+                        is com.vexora.assistant.ai.online_engine.LowDataAiResult.Success -> {
+                            val call = result.toolCalls.firstOrNull()
+                            if (call != null) {
+                                val args = runCatching { JSONObject(call.argumentsJson) }.getOrElse { JSONObject() }
+                                "__VEXORA_FUNCTION__" + JSONObject()
+                                    .put("name", call.name)
+                                    .put("args", args)
+                                    .toString()
+                            } else result.reply
+                        }
+                        is com.vexora.assistant.ai.online_engine.LowDataAiResult.Offline -> {
+                            val local = app.hybridPluginManager.routeOffline(
+                                text,
+                                com.vexora.assistant.core.plugin.PluginContext(applicationContext, false, active.userId),
+                                lightweightOnly = selection.tier == com.vexora.assistant.core.plugin.SizeTier.SMALL
+                            )
+                            when (local) {
+                                is com.vexora.assistant.core.plugin.PluginResult.Success -> local.message
+                                is com.vexora.assistant.core.plugin.PluginResult.Failure -> local.message
+                                is com.vexora.assistant.core.plugin.PluginResult.PermissionRequired -> local.message
+                                null -> OfflineFeaturePolicy.unavailable("Cloud AI chat")
+                            }
+                        }
+                        is com.vexora.assistant.ai.online_engine.LowDataAiResult.Failure ->
+                            throw IllegalStateException(result.reason)
+                    }
                 }
                 if (geminiReply.startsWith("__VEXORA_FUNCTION__")) {
                     if (!commandRouter.isVisionFunctionReply(geminiReply)) {

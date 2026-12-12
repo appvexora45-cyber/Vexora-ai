@@ -367,6 +367,99 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
    .recoverCatching { java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli() }.getOrNull()
  }
 
+ private fun executeAtoZ(
+  match: com.vexora.assistant.ai.offline_engine.OfflineCommandMatch,
+  raw: String
+ ): LocalCommandResult? {
+  val request = when (match.definition.actionId) {
+   "device.flashlight.toggle" -> ActionRequest(if (Regex("\\b(off|band|bujha)\\b").containsMatchIn(norm(raw))) "torch_off" else "torch_on")
+   "app.open" -> {
+    val target = Regex("^(?:open|launch|start)\\s+(?:app\\s+)?(.+)$").find(norm(raw))?.groupValues?.getOrNull(1)
+    if (target.isNullOrBlank() || target in setOf("app", "application")) null
+    else ActionRequest("open_app", mapOf("app" to target))
+   }
+   "app.camera.open" -> ActionRequest("open_app", mapOf("app" to "Camera"))
+   "app.contacts.open" -> ActionRequest("open_app", mapOf("app" to "Contacts"))
+   "app.email.open" -> ActionRequest("open_app", mapOf("app" to "Email"))
+   "app.files.open" -> ActionRequest("open_app", mapOf("app" to "Files"))
+   "app.gallery.open" -> ActionRequest("open_app", mapOf("app" to "Gallery"))
+   "app.downloads.open" -> ActionRequest("open_app", mapOf("app" to "Downloads"))
+   "app.messages.open" -> ActionRequest("open_app", mapOf("app" to "Messages"))
+   "app.wallet.open" -> ActionRequest("open_app", mapOf("app" to "Wallet"))
+   "app.youtube.open" -> ActionRequest("open_app", mapOf("app" to "YouTube"))
+   "app.qr_scanner.open" -> ActionRequest("open_app", mapOf("app" to "QR Scanner"))
+   "device.apps.list" -> ActionRequest("list_apps")
+   "device.wifi.settings" -> ActionRequest("open_wifi_settings")
+   "device.bluetooth.settings", "device.dnd.settings", "device.accessibility.settings",
+   "device.location.settings", "device.hotspot.settings", "device.internet.settings",
+   "device.keyboard.settings", "device.display.timeout", "device.app.location.permissions",
+   "device.battery.settings", "device.power_saver.settings", "device.usb.settings",
+   "device.vpn.settings", "device.settings" -> ActionRequest("open_system_settings")
+   else -> null
+  }
+  if (request != null) {
+   val result = actionRegistry.executeSequence(listOf(request)).firstOrNull() ?: return null
+   return LocalCommandResult(when (result) {
+    is ActionOutcome.Success -> result.message
+    is ActionOutcome.Failure -> result.message
+   })
+  }
+
+  return when (match.definition.actionId) {
+   "device.battery.status" -> {
+    val battery = app.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+    val percent = battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+    LocalCommandResult(if (percent in 0..100) "Battery $percent% hai." else "Battery status abhi available nahi.")
+   }
+   "device.info" -> LocalCommandResult(
+    "Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}; Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})."
+   )
+   "device.usage.status", "network.zero_data.status" -> {
+    val host = app as? VexoraApplication
+    val tracker = host?.dailyDataBudgetTracker
+    val used = tracker?.usageBytesToday()
+    val limit = tracker?.dailyLimitBytes() ?: 0L
+    val remaining = tracker?.remainingPercent()
+    val network = host?.autoNetworkRouter?.currentDecision()
+    val usage = if (used == null) "AI data usage tracker unavailable" else
+     "AI traffic today ${formatDataBytes(used)}" +
+      if (limit > 0L) "; daily budget ${formatDataBytes(limit)}, ${remaining ?: 0}% remaining" else "; daily budget not configured"
+    val mode = network?.let { "Network ${it.mode}: ${it.reason}" } ?: "Network status unavailable"
+    LocalCommandResult("$usage. $mode.")
+   }
+   "device.quick_settings" -> runCatching {
+    app.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    LocalCommandResult("Android Settings khol di.")
+   }.getOrElse { LocalCommandResult("Quick Settings panel open nahi ho saka.") }
+   "device.home" -> runCatching {
+    app.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    LocalCommandResult("Home screen khol di.")
+   }.getOrElse { LocalCommandResult("Home screen open nahi ho saki.") }
+   "device.timer.create" -> {
+    val minutes = Regex("(\\d+)\\s*(?:minutes?|mins?|min|minute|منٹ)", RegexOption.IGNORE_CASE)
+     .find(raw)?.groupValues?.getOrNull(1)?.toLongOrNull()
+    if (minutes == null || minutes !in 1..10_080) LocalCommandResult("Timer duration batayein, misal: 10 minute timer.")
+    else {
+     val item = reminder.add("Timer", System.currentTimeMillis() + minutes * 60_000L)
+     LocalCommandResult(if (item == null) "Timer set nahi ho saka." else "${minutes} minute ka local timer set ho gaya.")
+    }
+   }
+   "device.screen.lock" -> LocalCommandResult("Phone lock karne ke liye Device Admin permission aur user setup chahiye; yeh action abhi enable nahi hai.")
+   "device.screenshot" -> LocalCommandResult("Screenshot ke liye Android screen-capture consent chahiye; is offline executor mein abhi enable nahi hai.")
+   "files.zip.create" -> LocalCommandResult("ZIP banane ke liye file selection aur archive executor chahiye; yeh module abhi registered nahi.")
+   "vault.note.create", "vault.search", "macro.run" -> null
+   "device.alarm.create", "device.reminder.create" -> null
+   else -> null
+  }
+ }
+
+ private fun formatDataBytes(bytes: Long): String = when {
+  bytes >= 1024L * 1024L * 1024L -> String.format(Locale.ROOT, "%.1f GiB", bytes / (1024.0 * 1024.0 * 1024.0))
+  bytes >= 1024L * 1024L -> String.format(Locale.ROOT, "%.1f MiB", bytes / (1024.0 * 1024.0))
+  bytes >= 1024L -> String.format(Locale.ROOT, "%.1f KiB", bytes / 1024.0)
+  else -> "$bytes B"
+ }
+
  fun execute(raw:String):LocalCommandResult? {
   val s=norm(raw)
   val reminderConfirmation = pending != null && s in setOf("yes","haan","han","ji haan","confirm","theek hai","set kar do","kar do","no","nahi","nahin","cancel","rehne do","جی ہاں","ہاں","نہیں")
@@ -381,6 +474,9 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
     is ActionOutcome.Success -> result.message
     is ActionOutcome.Failure -> result.message
    } })
+  }
+  com.vexora.assistant.ai.offline_engine.OfflineCommandRegistry.match(raw)?.let { match ->
+   executeAtoZ(match, raw)?.let { return it }
   }
   if(isTorchOn(s) || isTorchOff(s)) {
    if (!registry.isEnabled("phone.torch")) return LocalCommandResult("Yeh plugin Plugins Hub mein disabled hai. Pehle enable karein.")

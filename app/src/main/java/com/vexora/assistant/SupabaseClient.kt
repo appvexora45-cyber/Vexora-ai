@@ -25,6 +25,23 @@ class SupabaseHttpException(val statusCode: Int, val serverCode: String, message
 
 class SupabaseNetworkException(message: String, cause: Throwable) : IllegalStateException(message, cause)
 
+data class AiProviderOption(
+    val id: String,
+    val name: String,
+    val active: Boolean,
+    val departments: List<String>,
+    val modelId: String,
+    val freeTier: String,
+    val costClass: String
+)
+
+data class AiProviderSettings(
+    val department: String,
+    val preferredProvider: String,
+    val providers: List<AiProviderOption>,
+    val storageAvailable: Boolean
+)
+
 data class AuthSession(
     val accessToken: String,
     val refreshToken: String,
@@ -118,6 +135,60 @@ class SupabaseClient(private val context: Context) {
         if (functionCall != null) return "__VEXORA_FUNCTION__" + functionCall.toString()
         return response.optString("reply").takeIf { it.isNotBlank() }
             ?: throw IllegalStateException(response.optString("error").ifBlank { "VEXORA jawab nahi de saka. Dobara koshish karein." })
+    }
+
+    fun getAiProviderSettings(): AiProviderSettings {
+        val active = validSession()
+        val response = requestAbsolute(
+            URL(SupabaseConfig.CHAT_FUNCTION),
+            JSONObject().put("action", "get_settings").toString(),
+            active.accessToken,
+            "POST"
+        )
+        val settings = response.optJSONObject("settings") ?: JSONObject()
+        val providersJson = response.optJSONArray("providers") ?: org.json.JSONArray()
+        val providers = buildList {
+            for (index in 0 until providersJson.length()) {
+                val item = providersJson.optJSONObject(index) ?: continue
+                val departmentsJson = item.optJSONArray("departments") ?: org.json.JSONArray()
+                val departments = buildList {
+                    for (departmentIndex in 0 until departmentsJson.length()) {
+                        departmentsJson.optString(departmentIndex).takeIf(String::isNotBlank)?.let(::add)
+                    }
+                }
+                val models = item.optJSONObject("model_ids") ?: JSONObject()
+                val modelId = models.optString(settings.optString("department", "chat"))
+                    .ifBlank { models.optString("chat").ifBlank { models.optString("image").ifBlank { models.optString("video").ifBlank { models.optString("voice") } } } }
+                add(AiProviderOption(
+                    id = item.optString("id"),
+                    name = item.optString("name"),
+                    active = item.optBoolean("active"),
+                    departments = departments,
+                    modelId = modelId,
+                    freeTier = item.optString("free_tier"),
+                    costClass = item.optString("cost_class")
+                ))
+            }
+        }
+        return AiProviderSettings(
+            department = settings.optString("department", "chat").ifBlank { "chat" },
+            preferredProvider = settings.optString("preferred_provider", "auto").ifBlank { "auto" },
+            providers = providers,
+            storageAvailable = response.optBoolean("settings_storage_available", false)
+        )
+    }
+
+    fun saveAiProviderSettings(department: String, preferredProvider: String): JSONObject {
+        require(department in setOf("chat", "coding")) { "AI department selection invalid hai." }
+        val active = validSession()
+        return requestAbsolute(
+            URL(SupabaseConfig.CHAT_FUNCTION),
+            JSONObject().put("action", "save_settings")
+                .put("department", department)
+                .put("preferred_provider", preferredProvider).toString(),
+            active.accessToken,
+            "POST"
+        )
     }
 
     fun requestMedia(payload: JSONObject): JSONObject {
