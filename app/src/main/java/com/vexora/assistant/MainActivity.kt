@@ -81,6 +81,7 @@ class MainActivity : FragmentActivity() {
     private val dualTts by lazy { DualTtsEngine(applicationContext) }
     private var voiceOutputEnabled by mutableStateOf(true)
     private var voiceOutputMuted by mutableStateOf(false)
+    private var femaleVoicePreferred by mutableStateOf(true)
     private var voiceLanguageTag by mutableStateOf("ur-PK")
     private var isDefaultAssistant by mutableStateOf(false)
     private val memoryPlugin by lazy { MemoryPlugin(applicationContext) }
@@ -145,6 +146,9 @@ class MainActivity : FragmentActivity() {
         auth = SupabaseClient(applicationContext)
         scheduleMemorySync()
         voiceLanguageTag = backgroundPrefs.getString("voice_language_tag", "ur-PK") ?: "ur-PK"
+        femaleVoicePreferred = backgroundPrefs.getBoolean("female_voice_preferred", true)
+        dualTts.setFemaleVoicePreferred(femaleVoicePreferred)
+        dualTts.setLanguageTag(voiceLanguageTag)
         aiDepartment = aiPrefs.getString("department", "chat") ?: "chat"
         aiProvider = aiPrefs.getString("provider", "auto") ?: "auto"
         wakeWordEnabled = backgroundPrefs.getBoolean("wake_word_enabled", false)
@@ -265,8 +269,18 @@ class MainActivity : FragmentActivity() {
                             onFloatingOrbChange = ::updateFloatingOrbEnabled,
                             voiceOutputEnabled = voiceOutputEnabled,
                             voiceOutputMuted = voiceOutputMuted,
+                            femaleVoicePreferred = femaleVoicePreferred,
+                            onFemaleVoicePreferenceChange = { preferred ->
+                                femaleVoicePreferred = preferred
+                                backgroundPrefs.edit().putBoolean("female_voice_preferred", preferred).apply()
+                                dualTts.setFemaleVoicePreferred(preferred)
+                            },
                             voiceLanguageTag = voiceLanguageTag,
-                            onVoiceLanguageChange = { tag -> voiceLanguageTag = tag; backgroundPrefs.edit().putString("voice_language_tag", tag).apply() },
+                            onVoiceLanguageChange = { tag ->
+                                voiceLanguageTag = tag
+                                backgroundPrefs.edit().putString("voice_language_tag", tag).apply()
+                                dualTts.setLanguageTag(tag)
+                            },
                             onVoiceOutputEnabledChange = { voiceOutputEnabled = it; dualTts.setEnabled(it) },
                             onVoiceOutputMutedChange = { voiceOutputMuted = it; dualTts.setMuted(it) },
                             onVoiceOutputStop = { dualTts.stop() },
@@ -1208,7 +1222,8 @@ class MainActivity : FragmentActivity() {
             parsedCommands.any { it is com.vexora.assistant.plugins.ParsedDeviceCommand.Dial || it is com.vexora.assistant.plugins.ParsedDeviceCommand.CallContact }
         val sendIntent = value.startsWith("send sms ") || value.startsWith("send message ") || value.startsWith("send text ") ||
             parsedCommands.any { it is com.vexora.assistant.plugins.ParsedDeviceCommand.SendSms }
-        return deleteIntent || securityIntent || phoneIntent || sendIntent || commandRouter.requiresScreenAuthentication(text)
+        val whatsappSendIntent = com.vexora.assistant.plugins.WhatsAppMessageCommandParser.parse(text) != null
+        return deleteIntent || securityIntent || phoneIntent || sendIntent || whatsappSendIntent || commandRouter.requiresScreenAuthentication(text)
     }
 
     private fun requestLiveMediaAccess() {
@@ -1305,6 +1320,11 @@ class MainActivity : FragmentActivity() {
         }
         if (commandRouter.isVisionCommand(text)) {
             executeVisionMessage(text)
+            return
+        }
+        val whatsappRequest = com.vexora.assistant.plugins.WhatsAppMessageCommandParser.parse(text)
+        if (whatsappRequest != null) {
+            executeWhatsAppMessage(text, whatsappRequest, secureCommandApproved)
             return
         }
         if (handleExplicitRemember(text)) return
@@ -1474,6 +1494,41 @@ class MainActivity : FragmentActivity() {
             }
         }
     }
+    private fun executeWhatsAppMessage(
+        originalCommand: String,
+        request: com.vexora.assistant.plugins.WhatsAppMessageRequest,
+        authenticated: Boolean
+    ) {
+        chatBusy = true
+        chatError = null
+        lifecycleScope.launch {
+            try {
+                val reply = withContext(Dispatchers.IO) {
+                    commandRouter.executeWhatsAppMessage(request, authenticated)
+                }
+                val active = withContext(Dispatchers.IO) { auth.currentSession() ?: auth.validSession() }
+                val chatId = selectedChatId ?: withContext(Dispatchers.IO) {
+                    chatRepository.createChat(active, "WhatsApp: " + request.recipient.take(32)).id
+                }
+                selectedChatId = chatId
+                withContext(Dispatchers.IO) {
+                    chatRepository.addMessage(active, chatId, "user", originalCommand)
+                    chatRepository.addMessage(active, chatId, "assistant", reply)
+                }
+                val refreshed = withContext(Dispatchers.IO) { chatRepository.listMessages(auth.validSession(), chatId) }
+                replaceMessagesWithLocal(chatId, refreshed)
+                dualTts.speak(reply)
+                loadChats()
+                chatError = if (reply.startsWith("Automation complete.")) null else reply
+            } catch (error: Exception) {
+                chatError = error.message ?: "WhatsApp message workflow complete nahi ho saka."
+            } finally {
+                chatBusy = false
+                finishWakeWordCommand()
+            }
+        }
+    }
+
     private fun executeVisionMessage(text: String) {
         val authenticatedForWorkflow = secureCommandApproved
         chatBusy = true
