@@ -246,7 +246,7 @@ class MainActivity : FragmentActivity() {
                             messages = messages,
                             busy = chatBusy,
                             error = chatError,
-                            onMenu = { screen = AppScreen.SIDEBAR; loadChats() },
+                            onMenu = { loadChats() },
                             onVoice = { if (wakeWordEnabled) stopService(Intent(this, WakeWordService::class.java)); screen = AppScreen.VOICE },
                             onPlugins = { screen = AppScreen.PLUGINS },
                             onMemory = ::openMemory,
@@ -272,6 +272,10 @@ class MainActivity : FragmentActivity() {
                             generatedMediaPath = latestGeneratedMediaPath,
                             generatedMediaName = latestGeneratedMediaName,
                             generatedMediaMime = latestGeneratedMediaMime,
+                            recentChats = chats,
+                            onOpenChat = ::openChat,
+                            onSettings = { screen = AppScreen.SETTINGS },
+                            onAttachmentSelected = ::sendChatAttachment,
                             onNetworkModeToggle = {
                                 val next = if (networkModeOverride == com.vexora.assistant.network.router.NetworkModeOverride.OFFLINE)
                                     com.vexora.assistant.network.router.NetworkModeOverride.LOW_DATA_ONLINE
@@ -1526,7 +1530,60 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun sendMessage(text: String, skipPermissionCheck: Boolean = false, inputChannel: com.vexora.assistant.core.plugin.InputChannel = com.vexora.assistant.core.plugin.InputChannel.TEXT) {
+    private fun sendChatAttachment(uri: Uri, name: String, mimeType: String) {
+        if (chatBusy) {
+            chatError = "Pehle current response stop ya complete hone dein."
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > 8 * 1024 * 1024) throw IllegalArgumentException("Attachment 8 MB se chhoti honi chahiye.")
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    } ?: throw IllegalStateException("Selected attachment read nahi ho saki.")
+                }
+                when {
+                    mimeType.startsWith("image/") -> {
+                        val safeMime = mimeType.lowercase()
+                        if (safeMime !in setOf("image/jpeg", "image/png", "image/webp")) {
+                            throw IllegalArgumentException("Image ko JPEG, PNG ya WebP format mein select karein.")
+                        }
+                        val active = withContext(Dispatchers.IO) { auth.validSession() }
+                        val uploaded = withContext(Dispatchers.IO) {
+                            continuityRepository.uploadPrivateMedia(active, bytes, safeMime)
+                        }
+                        val objectPath = uploaded.optString("object_path").takeIf { it.isNotBlank() }
+                        sendMessage(
+                            "Please inspect this attached image and answer based on what is visible: $name",
+                            attachmentBytes = bytes,
+                            attachmentMimeType = safeMime,
+                            attachmentLabel = name,
+                            attachmentObjectPath = objectPath
+                        )
+                    }
+                    mimeType == "text/plain" || mimeType == "text/markdown" || mimeType == "application/json" || mimeType == "text/csv" -> {
+                        val text = bytes.toString(Charsets.UTF_8).take(12000)
+                        sendMessage("Please read and help with the attached file $name:\\n\\n$text", attachmentLabel = name)
+                    }
+                    else -> throw IllegalArgumentException("Abhi image aur text/Markdown/JSON/CSV files supported hain. PDF/Word support agle update mein add hoga.")
+                }
+            } catch (error: Exception) {
+                chatError = error.message ?: "Attachment send nahi ho saki."
+            }
+        }
+    }
+
+    private fun sendMessage(text: String, skipPermissionCheck: Boolean = false, inputChannel: com.vexora.assistant.core.plugin.InputChannel = com.vexora.assistant.core.plugin.InputChannel.TEXT, attachmentBytes: ByteArray? = null, attachmentMimeType: String? = null, attachmentLabel: String? = null, attachmentObjectPath: String? = null) {
         if (text.isBlank()) { finishWakeWordCommand(); return }
         if (text.trim().lowercase(java.util.Locale.ROOT) in setOf("repeat last workflow", "run last workflow", "repeat last task")) {
             val routine = commandMemoryBrain.latestWorkflow(session?.userId)
@@ -1607,7 +1664,7 @@ class MainActivity : FragmentActivity() {
             }
             return
         }
-        if (commandRouter.isVisionCommand(text)) {
+        if (attachmentBytes == null && commandRouter.isVisionCommand(text)) {
             executeVisionMessage(text)
             return
         }
@@ -1721,7 +1778,7 @@ class MainActivity : FragmentActivity() {
                     memoryPlugin.captureConversation(activeSession, text)
                     val chat = existingChatId?.let { id -> knownChats.firstOrNull { it.id == id } }
                         ?: chatRepository.createChat(activeSession, text.take(48))
-                    chatRepository.addMessage(activeSession, chat.id, "user", text)
+                    val persistedText = if (attachmentLabel != null) text + "\\n\\n[Attachment: " + attachmentLabel + attachmentObjectPath?.let { " | private object: $it" }.orEmpty() + "]" else text\n                    chatRepository.addMessage(activeSession, chat.id, "user", persistedText)
                     chat.id
                 }
                 selectedChatId = chatId
@@ -1789,7 +1846,9 @@ class MainActivity : FragmentActivity() {
                         onChunk = { chunk ->
                             val current = streamedReply.append(chunk).toString()
                             updateOptimisticMessage(streamingAssistantId, chatId, current)
-                        }
+                        },
+                        imageBytes = attachmentBytes,
+                        imageMimeType = attachmentMimeType
                     )) {
                         is com.vexora.assistant.ai.online_engine.LowDataAiResult.Success -> {
                             val call = result.toolCalls.firstOrNull()
