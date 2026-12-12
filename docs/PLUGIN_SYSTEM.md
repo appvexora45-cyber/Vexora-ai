@@ -24,7 +24,7 @@ flowchart TD
 ## Layout
 
 - `core/plugin-api`: BasePlugin contract, schemas, manager and model-agnostic tool loop.
-- `app/src/main/java/.../plugins/modular`: app-bound starter implementations.
+- `plugins/device_control`, `plugins/local_notes_vault`, `plugins/low_data_web_fetcher`: isolated Android Gradle modules; each has its own source and build file.
 - `plugins/<feature>/`: existing isolated Gradle plugin modules remain unchanged.
 - Each new feature should keep its implementation, tests and manifest in its own module/folder; do not put feature logic in MainActivity.
 
@@ -42,6 +42,6 @@ The model adapter is intentionally provider-neutral. Implement ToolCallingModel 
 
 ## Integration notes
 
-The current app already has a legacy `VexoraPlugin` / `PluginRegistry` contract used by the existing Plugins Hub and command router. This new `BasePlugin` API is additive to avoid breaking those integrations. Register the starter plugins in the app's composition root when wiring the new model adapter; never instantiate Android plugins from a static/global initializer.
+The current app already has a legacy `VexoraPlugin` / `PluginRegistry` contract used by the existing Plugins Hub and command router. This new `BasePlugin` API is additive to avoid breaking those integrations. Starter plugins are registered by VexoraApplication through PluginManager.discover. Offline matching is called from MainActivity's offline path; explicit web lookup intents are routed through PluginManager on the online path. Connect a concrete ToolCallingModel adapter to the authenticated chat function for fully model-selected multi-round calls; never instantiate Android plugins from a static/global initializer.
 
 Before release, add tests for each plugin and connect `HybridToolCallingLoop` to the authenticated Supabase chat Edge Function. Keep RLS and server-side authorization as the security boundary.
