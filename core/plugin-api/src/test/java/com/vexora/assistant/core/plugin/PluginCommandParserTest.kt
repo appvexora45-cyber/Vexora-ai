@@ -34,6 +34,13 @@ class PluginCommandParserTest {
         assertEquals(InputChannel.VOICE, command?.channel)
     }
 
+    @Test fun parsesGenericPluginCommandForSelectionPrompt() {
+        val command = parser.parse("plugin start karo", plugins)
+        assertNotNull(command)
+        assertEquals(ProvisionAction.START, command?.action)
+        assertEquals(null, command?.pluginId)
+    }
+
     @Test fun parsesStopAndStatus() {
         assertEquals(ProvisionAction.STOP, parser.parse("stop Device Control", plugins)?.action)
         assertEquals(ProvisionAction.STATUS, parser.parse("plugin status", plugins)?.action)
