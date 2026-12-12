@@ -1,4 +1,4 @@
-name: VEXORA Cross-Platform Web checks # step 3 stable secret-slot cooldown
+name: VEXORA Cross-Platform Web checks # step 3 final attempt-count check
 
 on:
   push:
