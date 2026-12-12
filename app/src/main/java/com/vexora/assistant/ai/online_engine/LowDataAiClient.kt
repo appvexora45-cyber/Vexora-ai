@@ -2,6 +2,7 @@ package com.vexora.assistant.ai.online_engine
 
 import com.vexora.assistant.network.router.AutoNetworkRouter
 import com.vexora.assistant.network.router.NetworkMode
+import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -152,7 +153,9 @@ class LowDataAiClient(
         timezone: String = "device local timezone",
         department: String = "chat",
         preferredProvider: String = "auto",
-        onChunk: ((String) -> Unit)? = null
+        onChunk: ((String) -> Unit)? = null,
+        imageBytes: ByteArray? = null,
+        imageMimeType: String? = null
     ): LowDataAiResult {
         if (prompt.isBlank()) return LowDataAiResult.Failure("Prompt is empty.", false)
         val decision = router.evaluateForRequest()
@@ -173,6 +176,13 @@ class LowDataAiClient(
         val payload = ResponseOptimizer.buildPayload(
             prompt, tier, model, tools, history, relevantMemories, timezone
         ).put("department", safeDepartment).put("preferred_provider", safeProvider).put("stream", onChunk != null)
+        if (imageBytes != null) {
+            require(imageBytes.size in 1..(8 * 1024 * 1024)) { "Image attachment must be 8 MB or smaller." }
+            require(imageMimeType in setOf("image/jpeg", "image/png", "image/webp")) { "Choose a JPEG, PNG, or WebP image." }
+            payload.put("image", JSONObject()
+                .put("mime_type", imageMimeType)
+                .put("data", Base64.encodeToString(imageBytes, Base64.NO_WRAP)))
+        }
         val compressed = CompressedRequest.from(payload)
         val started = System.nanoTime()
         var streamedCharacters = 0
