@@ -187,9 +187,24 @@ class WakeWordService : Service(), RecognitionListener {
         Thread({
             val reply = runCatching {
                 val client = SupabaseClient(applicationContext)
-                val activeSession = client.validSession()
-                val answer = client.askGemini(activeSession, listOf("user" to command))
-                if (!answer.startsWith("__VEXORA_FUNCTION__")) {
+                val offline = presencePrefs.getString("network_mode_override", "AUTO") == "OFFLINE"
+                val activeSession = if (offline) client.currentSession() else client.validSession()
+                val answer = if (offline) {
+                    val normalized = command.lowercase(Locale.ROOT)
+                    when {
+                        normalized in setOf("hello", "hi", "hey", "salam", "assalamualaikum", "how are you", "kya haal hai") ->
+                            "Hello! VEXORA yahan hai. Offline mode active hai aur main local commands ke liye ready hoon."
+                        normalized.contains("time") || normalized.contains("waqt") ->
+                            "Abhi waqt ${java.text.SimpleDateFormat("hh:mm a", Locale.getDefault()).format(java.util.Date())} hai."
+                        normalized.contains("date") || normalized.contains("tareekh") ->
+                            "Aaj ${java.text.SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(java.util.Date())} hai."
+                        else ->
+                            "VEXORA Offline mode mein active hai. Is sawal ke liye cloud AI chahiye; Online mode on karein. Local device commands app ke andar available hain."
+                    }
+                } else {
+                    client.askGemini(activeSession ?: throw IllegalStateException("Please sign in to VEXORA first."), listOf("user" to command))
+                }
+                if (!answer.startsWith("__VEXORA_FUNCTION__") && activeSession != null) {
                     runCatching {
                         val repository = com.vexora.assistant.ChatRepository()
                         val savedChatId = presencePrefs.getString("background_voice_chat_id", null)
@@ -204,7 +219,7 @@ class WakeWordService : Service(), RecognitionListener {
                 }
                 answer
             }.getOrElse { error ->
-                "Internet/AI service available nahi: ${error.message ?: "request failed"}. VEXORA khol kar dobara try karein."
+                "VEXORA response available nahi: ${error.message ?: "request failed"}. App khol kar dobara try karein."
             }
 
             handler.post {
