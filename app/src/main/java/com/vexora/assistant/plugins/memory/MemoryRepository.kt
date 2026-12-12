@@ -61,12 +61,12 @@ class MemoryRepository(private val dao: MemoryDao) {
     fun isSensitive(text: String): Boolean = MemorySafetyFilter.isSensitive(text)
 
 
-    suspend fun save(session: AuthSession, text: String, category: String = "conversation"): Boolean {
+    suspend fun save(session: AuthSession, text: String, category: String = "conversation", syncRemote: Boolean = true): Boolean {
         val clean = text.trim()
         if (clean.isBlank() || clean.length > 8000 || isSensitive(clean)) return false
         val now = System.currentTimeMillis()
         dao.upsert(MemoryEntity(UUID.randomUUID().toString(), session.userId, clean, category, now, now))
-        runCatching { sync(session) }
+        if (syncRemote) runCatching { sync(session) }
         return true
     }
 
