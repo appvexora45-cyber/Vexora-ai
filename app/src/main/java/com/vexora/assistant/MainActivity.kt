@@ -189,6 +189,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             VexoraTheme {
                 val connectivityMode by (application as VexoraApplication).connectivityMonitor.mode.collectAsState()
+                val networkDecision by (application as VexoraApplication).networkDecision.collectAsState()
                 Surface(Modifier.fillMaxSize(), color = VexoraColors.Background) {
                     BackHandler(enabled = screen != AppScreen.CHAT && screen != AppScreen.SPLASH) {
                         screen = when (screen) {
@@ -232,7 +233,7 @@ class MainActivity : FragmentActivity() {
                             onStopAutomation = { chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi screen automation active nahi hai." },
                             onNewChat = { selectedChatId = null; messages.clear(); chatError = null },
                             recordingActive = recordingActive,
-                            connectivityMode = connectivityMode.name,
+                            connectivityMode = networkDecision?.mode?.name ?: connectivityMode.name,
                             aiDepartment = aiDepartment,
                             aiProvider = aiProvider,
                             onAISelection = ::updateAiSelection,
