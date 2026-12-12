@@ -34,6 +34,7 @@ class WakeWordService : Service(), RecognitionListener {
     private var listening = false
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
+    private var audioFocusHeld = false
     private var paused = false
     private var manuallyPaused = false
     private var lastWakeAt = 0L
@@ -201,32 +202,46 @@ class WakeWordService : Service(), RecognitionListener {
     }
 
     private fun requestAudioFocus(): Boolean {
+        if (audioFocusHeld) return true
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 .setOnAudioFocusChangeListener { change ->
-                    if (change <= AudioManager.AUDIOFOCUS_LOSS_TRANSIENT && listening) {
+                    if ((change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT || change == AudioManager.AUDIOFOCUS_LOSS) && listening) {
                         listening = false
                         handler.removeCallbacksAndMessages(null)
                         runCatching { recognizer?.cancel() }
                         runCatching { recognizer?.destroy() }
                         recognizer = null
+                        if (change == AudioManager.AUDIOFOCUS_LOSS) {
+                            // Permanent loss has no guaranteed gain callback; Resume must reacquire focus.
+                            audioFocusHeld = false
+                            audioFocusRequest = null
+                        }
                         updateNotification("Doosri app audio use kar rahi hai; audio focus wapas aane par resume hoga.")
                     } else if (change == AudioManager.AUDIOFOCUS_GAIN && !manuallyPaused &&
                         presencePrefs.getBoolean("wake_word_enabled", false)) {
                         paused = false
-                        abandonAudioFocus()
+                        audioFocusHeld = true
                         startListening()
                     }
                 }
                 .setWillPauseWhenDucked(true)
                 .build()
-            audioFocusRequest = request
-            audioManager?.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            val granted = audioManager?.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            if (granted) {
+                audioFocusRequest = request
+                audioFocusHeld = true
+            } else {
+                audioManager?.abandonAudioFocusRequest(request)
+                audioFocusRequest = null
+                audioFocusHeld = false
+            }
+            granted
         } else {
             @Suppress("DEPRECATION")
-            audioManager?.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            (audioManager?.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED).also { audioFocusHeld = it }
         }
     }
 
@@ -237,6 +252,7 @@ class WakeWordService : Service(), RecognitionListener {
             audioManager?.abandonAudioFocus(null)
         }
         audioFocusRequest = null
+        audioFocusHeld = false
     }
 
     private fun stopListening() {
