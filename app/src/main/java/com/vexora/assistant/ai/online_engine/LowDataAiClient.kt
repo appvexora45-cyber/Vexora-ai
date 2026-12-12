@@ -5,6 +5,10 @@ import com.vexora.assistant.network.router.NetworkMode
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -65,49 +69,75 @@ class UrlConnectionAiTransport(
         bearerToken: String?,
         apiKey: String?,
         onChunk: (String) -> Unit
-    ): AiHttpResponse = withContext(Dispatchers.IO) {
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = connectTimeoutMs
-            readTimeout = readTimeoutMs
-            doOutput = true
-            setRequestProperty("Content-Type", request.contentType)
-            setRequestProperty("Content-Encoding", request.contentEncoding)
-            setRequestProperty("Accept", "text/event-stream, application/json")
-            setRequestProperty("Accept-Encoding", "identity")
-            apiKey?.takeIf(String::isNotBlank)?.let { setRequestProperty("apikey", it) }
-            bearerToken?.takeIf(String::isNotBlank)?.let { setRequestProperty("Authorization", "Bearer " + it) }
+    ): AiHttpResponse = suspendCancellableCoroutine { continuation ->
+        val connectionRef = AtomicReference<HttpURLConnection?>(null)
+        val workerRef = AtomicReference<Thread?>(null)
+        continuation.invokeOnCancellation {
+            connectionRef.getAndSet(null)?.disconnect()
+            workerRef.get()?.interrupt()
         }
-        try {
-            connection.outputStream.use { it.write(request.body) }
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            if (stream == null) return@withContext AiHttpResponse(status, ByteArray(0))
-            val contentType = connection.contentType.orEmpty()
-            if (!contentType.contains("text/event-stream", ignoreCase = true)) {
-                return@withContext AiHttpResponse(status, stream.readBytes(), connection.getHeaderField("Content-Encoding"))
-            }
-            var finalEvent = JSONObject()
-            stream.bufferedReader(Charsets.UTF_8).useLines { lines ->
-                lines.forEach { line ->
-                    if (line.startsWith("data:")) {
-                        val payload = line.substringAfter("data:").trim()
-                        if (payload.isNotEmpty() && payload != "[DONE]") {
-                            val event = runCatching { JSONObject(payload) }.getOrNull()
-                            if (event != null) {
-                                val delta = event.optString("delta")
-                                if (delta.isNotEmpty()) onChunk(delta)
-                                if (event.optBoolean("done") || event.has("error")) finalEvent = event
+        val worker = Thread({
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = connectTimeoutMs
+                    readTimeout = readTimeoutMs
+                    doOutput = true
+                    setRequestProperty("Content-Type", request.contentType)
+                    setRequestProperty("Content-Encoding", request.contentEncoding)
+                    setRequestProperty("Accept", "text/event-stream, application/json")
+                    setRequestProperty("Accept-Encoding", "identity")
+                    apiKey?.takeIf(String::isNotBlank)?.let { setRequestProperty("apikey", it) }
+                    bearerToken?.takeIf(String::isNotBlank)?.let { setRequestProperty("Authorization", "Bearer " + it) }
+                }
+                connectionRef.set(connection)
+                if (!continuation.isActive) {
+                    connection.disconnect()
+                    return@Thread
+                }
+                connection.outputStream.use { it.write(request.body) }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                if (stream == null) {
+                    if (continuation.isActive) continuation.resume(AiHttpResponse(status, ByteArray(0)))
+                    return@Thread
+                }
+                val contentType = connection.contentType.orEmpty()
+                if (!contentType.contains("text/event-stream", ignoreCase = true)) {
+                    val body = stream.readBytes()
+                    if (continuation.isActive) continuation.resume(AiHttpResponse(status, body, connection.getHeaderField("Content-Encoding")))
+                    return@Thread
+                }
+                var finalEvent = JSONObject()
+                stream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                    lines.forEach { line ->
+                        if (continuation.isActive && line.startsWith("data:")) {
+                            val payload = line.substringAfter("data:").trim()
+                            if (payload.isNotEmpty() && payload != "[DONE]") {
+                                val event = runCatching { JSONObject(payload) }.getOrNull()
+                                if (event != null) {
+                                    val delta = event.optString("delta")
+                                    if (delta.isNotEmpty()) onChunk(delta)
+                                    if (event.optBoolean("done") || event.has("error")) finalEvent = event
+                                }
                             }
                         }
                     }
                 }
+                val error = finalEvent.optString("error")
+                if (continuation.isActive) continuation.resume(
+                    AiHttpResponse(if (error.isNotBlank()) 502 else status, finalEvent.toString().toByteArray(Charsets.UTF_8))
+                )
+            } catch (error: Throwable) {
+                if (continuation.isActive) continuation.resumeWithException(error)
+            } finally {
+                connectionRef.getAndSet(null)?.disconnect()
+                connection?.disconnect()
             }
-            val error = finalEvent.optString("error")
-            AiHttpResponse(if (error.isNotBlank()) 502 else status, finalEvent.toString().toByteArray(Charsets.UTF_8))
-        } finally {
-            connection.disconnect()
-        }
+        }, "VEXORA-chat-stream").apply { isDaemon = true }
+        workerRef.set(worker)
+        worker.start()
     }
 
     private fun InputStream.readFully(encoding: String?): ByteArray {
