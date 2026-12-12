@@ -45,7 +45,7 @@ jobs:
           grep -Fq 'continuity_session_snapshots_media_history_check' "$MIGRATION"
           grep -Fq 'octet_length(p_messages::text) > 1048576' "$MIGRATION"
           grep -Fq 'octet_length(p_media_history::text) > 1048576' "$MIGRATION"
-          grep -Fq 'as $' "$MIGRATION"
+          grep -Fq 'create or replace function public.sync_continuity_session_state' "$MIGRATION"
           git diff --check
   web-checks:
     runs-on: ubuntu-latest
