@@ -155,3 +155,40 @@ Deno.test("rate-limited provider key is cooled down and skipped on the next requ
     names.forEach((name, index) => setSecret(name, old[index]));
   }
 });
+
+Deno.test("provider daily quota and admin disable controls are enforced before network calls", async () => {
+  const names = ["GEMINI_API_KEY_LITE", "GEMINI_API_KEY_2", "GROQ_API_KEY_4", "OPENROUTER_API_KEY_6"];
+  const old = names.map(name => Deno.env.get(name) ?? null);
+  const originalFetch = globalThis.fetch;
+  const called: string[] = [];
+  try {
+    names.forEach((name, index) => setSecret(name, "control-test-" + index));
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      called.push(url);
+      if (url.includes("generativelanguage.googleapis.com")) {
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Gemini" }] } }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ choices: [{ message: { content: "Backup" } }] }), { status: 200 });
+    }) as typeof fetch;
+
+    const quotaFallback = await routeChat({
+      department: "chat", preferredProvider: "auto", system, messages, tools: emptyTools,
+      providerControls: { google: { enabled: true, daily_request_limit: 1 } },
+      usageToday: { google: 1 },
+    });
+    assertEquals(quotaFallback.provider, "groq");
+    assertEquals(called.some(url => url.includes("generativelanguage.googleapis.com")), false);
+
+    called.length = 0;
+    const disabledFallback = await routeChat({
+      department: "chat", preferredProvider: "auto", system, messages, tools: emptyTools,
+      providerControls: { google: { enabled: false }, groq: { enabled: false } },
+    });
+    assertEquals(disabledFallback.provider, "openrouter");
+    assertEquals(called.some(url => url.includes("generativelanguage.googleapis.com") || url.includes("api.groq.com")), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    names.forEach((name, index) => setSecret(name, old[index]));
+  }
+});
