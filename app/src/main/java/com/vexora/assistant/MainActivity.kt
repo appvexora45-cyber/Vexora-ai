@@ -1406,12 +1406,35 @@ class MainActivity : FragmentActivity() {
                 val history = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), chatId)
                 }
+                val app = application as VexoraApplication
+                val detailNeed = when {
+                    listOf("detailed", "full detail", "full mode", "full answer", "complete detail", "in detail", "tafseel", "tafseel se", "poori tafseel", "detail mein")
+                        .any { text.contains(it, ignoreCase = true) } ->
+                        com.vexora.assistant.core.plugin.DetailNeed.DETAILED
+                    listOf("explain", "samjhao", "wazahat", "normal detail", "thora detail", "thoda detail")
+                        .any { text.contains(it, ignoreCase = true) } ->
+                        com.vexora.assistant.core.plugin.DetailNeed.NORMAL
+                    else -> com.vexora.assistant.core.plugin.DetailNeed.BRIEF
+                }
+                val selection = app.smallFirstSelector.select(app.runtimeSignalsProvider.sample(), detailNeed)
+                val routerOnline = app.autoNetworkRouter.evaluateForRequest().mode ==
+                    com.vexora.assistant.network.router.NetworkMode.LOW_DATA_ONLINE
                 val hybridOnlineResult = withContext(Dispatchers.IO) {
                     val active = auth.validSession()
-                    (application as VexoraApplication).hybridPluginManager.routeOnline(
-                        text,
-                        com.vexora.assistant.core.plugin.PluginContext(applicationContext, true, active.userId)
+                    val pluginContext = com.vexora.assistant.core.plugin.PluginContext(
+                        applicationContext, routerOnline, active.userId
                     )
+                    if (routerOnline) {
+                        app.hybridPluginManager.routeOnline(
+                            text, pluginContext,
+                            lightweightOnly = selection.tier == com.vexora.assistant.core.plugin.SizeTier.SMALL
+                        )
+                    } else {
+                        app.hybridPluginManager.routeOffline(
+                            text, pluginContext,
+                            lightweightOnly = selection.tier == com.vexora.assistant.core.plugin.SizeTier.SMALL
+                        )
+                    }
                 }
                 val hybridOnlineReply = when (hybridOnlineResult) {
                     is com.vexora.assistant.core.plugin.PluginResult.Success -> hybridOnlineResult.message
@@ -1422,19 +1445,6 @@ class MainActivity : FragmentActivity() {
                 val geminiReply = hybridOnlineReply ?: withContext(Dispatchers.IO) {
                     val active = auth.validSession()
                     val relevant = memoryPlugin.relevantContext(active, text) + commandMemoryBrain.recentContext(text, 5)
-                    val app = application as VexoraApplication
-                    val detailNeed = when {
-                        listOf("detailed", "full detail", "full mode", "full answer", "complete detail", "in detail", "tafseel", "tafseel se", "poori tafseel", "detail mein")
-                            .any { text.contains(it, ignoreCase = true) } ->
-                            com.vexora.assistant.core.plugin.DetailNeed.DETAILED
-                        listOf("explain", "samjhao", "wazahat", "normal detail", "thora detail", "thoda detail")
-                            .any { text.contains(it, ignoreCase = true) } ->
-                            com.vexora.assistant.core.plugin.DetailNeed.NORMAL
-                        else -> com.vexora.assistant.core.plugin.DetailNeed.BRIEF
-                    }
-                    val selection = app.smallFirstSelector.select(
-                        app.runtimeSignalsProvider.sample(), detailNeed
-                    )
                     val requestedTier = when (selection.tier) {
                         com.vexora.assistant.core.plugin.SizeTier.SMALL ->
                             com.vexora.assistant.ai.online_engine.AiSizeTier.SMALL
