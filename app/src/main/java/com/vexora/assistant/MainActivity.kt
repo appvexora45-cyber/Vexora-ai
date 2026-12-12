@@ -435,6 +435,7 @@ class MainActivity : FragmentActivity() {
                     screen = if (pendingWidgetVoice) { pendingWidgetVoice = false; AppScreen.VOICE } else AppScreen.CHAT
                     loadChats()
                     restoreContinuitySession()
+                    loadAiProviderSettings()
                 } catch (e: Exception) {
                     authError = e.message ?: "Google/GitHub login mukammal nahi hua."
                     screen = AppScreen.LOGIN
@@ -451,6 +452,7 @@ class MainActivity : FragmentActivity() {
                 screen = if (pendingWidgetVoice) { pendingWidgetVoice = false; AppScreen.VOICE } else AppScreen.CHAT
                 loadChats()
                 restoreContinuitySession()
+                loadAiProviderSettings()
                 dispatchPendingWakeCommand()
             } catch (error: Exception) {
                 val rejectedRefresh = (error as? SupabaseHttpException)?.isRefreshTokenRejected == true
@@ -487,6 +489,7 @@ class MainActivity : FragmentActivity() {
                 screen = if (pendingWidgetVoice) { pendingWidgetVoice = false; AppScreen.VOICE } else AppScreen.CHAT
                 loadChats()
                 restoreContinuitySession()
+                loadAiProviderSettings()
                 dispatchPendingWakeCommand()
             } catch (e: Exception) {
                 authError = e.message ?: "Login nahi ho saka. Dobara koshish karein."
@@ -688,6 +691,11 @@ class MainActivity : FragmentActivity() {
             try {
                 val settings = withContext(Dispatchers.IO) { auth.getAiProviderSettings() }
                 aiProviderSettings = settings
+                if (settings.storageAvailable) {
+                    aiDepartment = if (settings.department == "coding") "coding" else "chat"
+                    aiProvider = settings.preferredProvider
+                    aiPrefs.edit().putString("department", aiDepartment).putString("provider", aiProvider).apply()
+                }
                 aiProviderStatus = if (settings.storageAvailable) {
                     "AI department aur provider preferences Supabase par securely save hongi."
                 } else {
