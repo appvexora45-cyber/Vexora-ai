@@ -125,6 +125,7 @@ class LowDataAiClient(
             } else {
                 val json = JSONObject(response.body.toString(Charsets.UTF_8))
                 val reply = ResponseOptimizer.parseReply(json)
+                    .take(ResponseOptimizer.maxResponseCharacters(tier))
                 val calls = parseToolCalls(json)
                 if (reply.isBlank() && calls.isEmpty()) {
                     LowDataAiResult.Failure("AI service returned an empty response.", true)
