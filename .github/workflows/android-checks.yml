@@ -21,6 +21,18 @@ permissions:
   contents: read
 
 jobs:
+  edge-function-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Supabase chat Edge Function
+        run: deno check supabase/functions/chat/index.ts
+
   android-checks:
     runs-on: ubuntu-latest
     steps:
