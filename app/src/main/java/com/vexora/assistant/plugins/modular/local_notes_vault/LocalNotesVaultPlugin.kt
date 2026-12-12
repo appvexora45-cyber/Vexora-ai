@@ -89,7 +89,7 @@ class LocalNotesVaultPlugin(context: Context) : BasePlugin {
     }
     private fun readAll() = runCatching { JSONArray(prefs.getString("notes", "[]")) }.getOrElse { JSONArray() }
     private fun safeFile(filesDir: java.io.File, relative: String): java.io.File? {
-        if (relative.isBlank() || relative.contains('\\\\') || relative.startsWith("/") || relative.split("/").any { it == ".." || it.isBlank() }) return null
+        if (relative.isBlank() || relative.contains('\\') || relative.startsWith("/") || relative.split("/").any { it == ".." || it.isBlank() }) return null
         val root = java.io.File(filesDir, "vexora-vault").canonicalFile
         val file = java.io.File(root, relative).canonicalFile
         return file.takeIf { it.path.startsWith(root.path + java.io.File.separator) }
