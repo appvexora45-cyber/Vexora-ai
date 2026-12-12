@@ -479,8 +479,8 @@
       "status": "registered",
       "enabled": true,
       "provider": "fish_audio",
-      "display_name": "Fish Audio S2.1 Pro Free",
-      "model_id": "s2.1-pro-free",
+      "display_name": "Fish Audio S3 Pro Free",
+      "model_id": "s3-pro-free",
       "secret_name": "FISH_AUDIO_API_KEY_12"
     },
     {
