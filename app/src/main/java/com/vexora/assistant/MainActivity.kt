@@ -73,6 +73,7 @@ class MainActivity : FragmentActivity() {
     private var chatError by mutableStateOf<String?>(null)
     private var authBusy by mutableStateOf(false)
     private var chatBusy by mutableStateOf(false)
+    private var chatGenerationJob: kotlinx.coroutines.Job? = null
     private val chatRepository = ChatRepository()
     private val lowDataAiClient by lazy {
         val app = application as VexoraApplication
@@ -251,7 +252,16 @@ class MainActivity : FragmentActivity() {
                             onMemory = ::openMemory,
                             onLiveMedia = { if (session == null) screen = AppScreen.LOGIN else requestLiveMediaAccess() },
                             onSend = ::sendMessage,
-                            onStopAutomation = { chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi screen automation active nahi hai." },
+                            onStopAutomation = {
+                                val generation = chatGenerationJob
+                                if (generation?.isActive == true) {
+                                    generation.cancel()
+                                    chatBusy = false
+                                    chatError = null
+                                } else {
+                                    chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi active generation ya screen automation nahi hai."
+                                }
+                            },
                             onNewChat = { selectedChatId = null; messages.clear(); chatError = null },
                             recordingActive = recordingActive,
                             connectivityMode = networkDecision?.mode?.name ?: connectivityMode.name,
@@ -1686,7 +1696,25 @@ class MainActivity : FragmentActivity() {
         chatError = null
         val existingChatId = selectedChatId
         val knownChats = chats.toList()
-        lifecycleScope.launch {
+        val requestId = java.util.UUID.randomUUID().toString()
+        val optimisticChatId = existingChatId ?: "pending-$requestId"
+        val optimisticUserId = "optimistic-user-$requestId"
+        val streamingAssistantId = "streaming-assistant-$requestId"
+        val optimisticTime = java.time.Instant.now().toString()
+        messages.add(StoredMessage(optimisticUserId, optimisticChatId, "user", text, optimisticTime))
+        messages.add(StoredMessage(streamingAssistantId, optimisticChatId, "assistant", "Thinking…", optimisticTime))
+        fun updateOptimisticMessage(id: String, chatId: String, content: String) {
+            runOnUiThread {
+                val index = messages.indexOfFirst { it.id == id }
+                if (index >= 0) {
+                    val current = messages[index]
+                    messages[index] = current.copy(chatId = chatId, content = content)
+                } else {
+                    messages.add(StoredMessage(id, chatId, "assistant", content, java.time.Instant.now().toString()))
+                }
+            }
+        }
+        chatGenerationJob = lifecycleScope.launch {
             try {
                 val chatId = withContext(Dispatchers.IO) {
                     val activeSession = auth.currentSession() ?: auth.validSession()
@@ -1697,6 +1725,8 @@ class MainActivity : FragmentActivity() {
                     chat.id
                 }
                 selectedChatId = chatId
+                updateOptimisticMessage(optimisticUserId, chatId, text)
+                updateOptimisticMessage(streamingAssistantId, chatId, "Thinking…")
                 val history = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), chatId)
                 }
@@ -1736,6 +1766,7 @@ class MainActivity : FragmentActivity() {
                     is com.vexora.assistant.core.plugin.PluginResult.PermissionRequired -> hybridOnlineResult.message
                     null -> null
                 }
+                val streamedReply = StringBuilder()
                 val geminiReply = hybridOnlineReply ?: withContext(Dispatchers.IO) {
                     val active = auth.validSession()
                     val relevant = memoryPlugin.relevantContext(active, text) + commandMemoryBrain.recentContext(text, 5, active.userId)
@@ -1754,7 +1785,11 @@ class MainActivity : FragmentActivity() {
                         relevantMemories = relevant,
                         timezone = java.util.TimeZone.getDefault().id,
                         department = aiDepartment,
-                        preferredProvider = aiProvider
+                        preferredProvider = aiProvider,
+                        onChunk = { chunk ->
+                            val current = streamedReply.append(chunk).toString()
+                            updateOptimisticMessage(streamingAssistantId, chatId, current)
+                        }
                     )) {
                         is com.vexora.assistant.ai.online_engine.LowDataAiResult.Success -> {
                             val call = result.toolCalls.firstOrNull()
@@ -1784,6 +1819,7 @@ class MainActivity : FragmentActivity() {
                     }
                 }
                 if (geminiReply.startsWith("__VEXORA_FUNCTION__")) {
+                    updateOptimisticMessage(streamingAssistantId, chatId, "Running the requested action…")
                     if (!commandRouter.isVisionFunctionReply(geminiReply)) {
                         executeFunctionReply(geminiReply)
                         return@launch
@@ -1846,17 +1882,25 @@ class MainActivity : FragmentActivity() {
                 chatError = null
                 loadChats()
             } catch (e: Exception) {
-                chatError = e.message ?: "Message send nahi hua. Dobara koshish karein."
+                if (e is kotlinx.coroutines.CancellationException) {
+                    updateOptimisticMessage(streamingAssistantId, selectedChatId ?: optimisticChatId, "Generation stopped.")
+                    throw e
+                }
+                val message = e.message ?: "Message send nahi hua. Dobara koshish karein."
+                chatError = message
+                updateOptimisticMessage(streamingAssistantId, selectedChatId ?: optimisticChatId, "Could not generate a response: $message")
                 selectedChatId?.let { id ->
                     try {
                         val refreshed = withContext(Dispatchers.IO) {
                             chatRepository.listMessages(auth.validSession(), id)
                         }
                         replaceMessagesWithLocal(id, refreshed)
+                        updateOptimisticMessage(streamingAssistantId, id, "Could not generate a response: $message")
                     } catch (_: Exception) { /* Keep the original readable error. */ }
                 }
             } finally {
                 chatBusy = false
+                chatGenerationJob = null
                 finishWakeWordCommand()
             }
         }
