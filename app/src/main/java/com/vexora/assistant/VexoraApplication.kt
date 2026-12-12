@@ -8,6 +8,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import com.vexora.assistant.core.network.OfflineConnectivityMonitor
+import com.vexora.assistant.network.router.AutoNetworkRouter
 import com.vexora.assistant.core.plugin.AndroidPluginPermissionGate
 import com.vexora.assistant.core.plugin.AndroidRuntimeSignalsProvider
 import com.vexora.assistant.core.plugin.MultiplexPluginHostBridge
@@ -28,6 +29,8 @@ class VexoraApplication : Application() {
     lateinit var hybridPluginManager: PluginManager
         private set
     lateinit var connectivityMonitor: OfflineConnectivityMonitor
+        private set
+    lateinit var autoNetworkRouter: AutoNetworkRouter
         private set
     lateinit var smallFirstSelector: SmallFirstSelector
         private set
@@ -54,6 +57,7 @@ class VexoraApplication : Application() {
             AndroidPluginPermissionGate(applicationContext)
         )
         pluginSdk = VexoraPluginSdk(hybridPluginManager, pluginAutoProvisioner, pluginHostBridge)
+        autoNetworkRouter = AutoNetworkRouter(applicationContext).also { it.start() }
         connectivityMonitor = OfflineConnectivityMonitor(applicationContext).also { it.start() }
         applicationScope.launch {
             connectivityMonitor.mode.collect { mode ->
@@ -66,6 +70,7 @@ class VexoraApplication : Application() {
 
     override fun onTerminate() {
         if (::connectivityMonitor.isInitialized) connectivityMonitor.stop()
+        if (::autoNetworkRouter.isInitialized) autoNetworkRouter.stop()
         applicationScope.cancel()
         super.onTerminate()
     }
