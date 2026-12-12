@@ -42,7 +42,7 @@ function renderAiProviderOptions() {
   if (!department || !provider) return;
   department.value = aiSettings.department === "coding" ? "coding" : "chat";
   const compatible = aiProviders.filter(item => item.departments?.includes(department.value));
-  provider.replaceChildren(new Option("Automatic (recommended)", "auto"));
+  provider.replaceChildren(new Option("Automatic (free-tier routes only)", "auto"));
   compatible.forEach(item => { const option = new Option(item.name + (item.active ? "" : " · key missing") + (item.cost_class === "paid" ? " · paid/manual" : ""), item.id); option.disabled = !item.active; provider.add(option); });
   if (!compatible.some(item => item.id === aiSettings.preferred_provider && item.active)) aiSettings.preferred_provider = "auto";
   provider.value = aiSettings.preferred_provider;

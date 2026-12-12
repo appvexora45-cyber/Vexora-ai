@@ -61,7 +61,9 @@
         2
       ],
       "deep_priority": 3,
-      "coding_role": "coding_model"
+      "coding_role": "coding_model",
+      "cost_class": "free-tier",
+      "auto_eligible": true
     },
     {
       "provider": "openai",
@@ -92,7 +94,9 @@
         3
       ],
       "deep_priority": 1,
-      "coding_role": "coding_model"
+      "coding_role": "coding_model",
+      "cost_class": "paid",
+      "auto_eligible": false
     },
     {
       "provider": "groq",
@@ -118,7 +122,9 @@
       "slots": [
         4
       ],
-      "deep_priority": 6
+      "deep_priority": 6,
+      "cost_class": "free-tier",
+      "auto_eligible": true
     },
     {
       "provider": "sambanova",
@@ -144,7 +150,9 @@
       "slots": [
         5
       ],
-      "deep_priority": 5
+      "deep_priority": 5,
+      "cost_class": "credit-based",
+      "auto_eligible": false
     },
     {
       "provider": "openrouter",
@@ -175,7 +183,9 @@
         6
       ],
       "deep_priority": 4,
-      "coding_role": "code_fixer"
+      "coding_role": "code_fixer",
+      "cost_class": "free-router",
+      "auto_eligible": true
     },
     {
       "provider": "cloudflare",
@@ -202,7 +212,9 @@
       "slots": [
         7
       ],
-      "deep_priority": 7
+      "deep_priority": 7,
+      "cost_class": "free-daily-quota",
+      "auto_eligible": true
     },
     {
       "provider": "cohere",
@@ -228,7 +240,9 @@
       "slots": [
         8
       ],
-      "deep_priority": 8
+      "deep_priority": 8,
+      "cost_class": "trial-limited",
+      "auto_eligible": true
     },
     {
       "provider": "deepseek",
@@ -259,7 +273,9 @@
         9
       ],
       "deep_priority": 2,
-      "coding_role": "coding_model"
+      "coding_role": "coding_model",
+      "cost_class": "paid",
+      "auto_eligible": false
     },
     {
       "provider": "pollinations",
@@ -284,7 +300,9 @@
       "free_tier": "Per-key budget, permissions and expiry apply; verify key dashboard.",
       "slots": [
         10
-      ]
+      ],
+      "cost_class": "budget-limited",
+      "auto_eligible": false
     },
     {
       "provider": "agnes",
@@ -309,7 +327,9 @@
       "free_tier": "Limited-time free 720P offer; queue availability can vary and may return 503. Verify current console terms.",
       "slots": [
         11
-      ]
+      ],
+      "cost_class": "limited-free",
+      "auto_eligible": true
     },
     {
       "provider": "fish_audio",
@@ -337,7 +357,9 @@
       ],
       "required_config": [
         "FISH_AUDIO_REFERENCE_ID_12"
-      ]
+      ],
+      "cost_class": "free",
+      "auto_eligible": true
     }
   ],
   "slots": [
