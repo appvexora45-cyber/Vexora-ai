@@ -478,9 +478,6 @@ fun ChatScreen(
                                         }
                                     }
                                 }
-                    if (busy) item {
-                        Text("VEXORA soch raha hai…", Modifier.padding(8.dp), color = VexoraColors.Cyan, fontSize = 12.sp)
-                    }
                     if (error != null) item {
                         Text(error, Modifier.padding(8.dp), color = VexoraColors.Error, fontSize = 12.sp)
                     }
