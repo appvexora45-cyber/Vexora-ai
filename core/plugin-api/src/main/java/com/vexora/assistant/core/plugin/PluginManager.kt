@@ -123,7 +123,7 @@ class PluginManager(context: Context) {
     }
 
     fun enqueue(pluginId: String, params: Map<String, Any?>) {
-        val old = runCatching { JSONObject(prefs.getString("pending", "[]") ?: "[]") }.getOrElse { org.json.JSONArray() }
+        val old = runCatching { org.json.JSONArray(prefs.getString("pending", "[]") ?: "[]") }.getOrElse { org.json.JSONArray() }
         old.put(JSONObject().put("pluginId", pluginId).put("params", JSONObject(params)).put("createdAt", System.currentTimeMillis()))
         prefs.edit().putString("pending", old.toString()).apply()
     }
