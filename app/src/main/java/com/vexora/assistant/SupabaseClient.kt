@@ -102,7 +102,7 @@ class SupabaseClient(private val context: Context) {
         prefs.edit().clear().apply()
     }
 
-    fun askGemini(session: AuthSession, messages: List<Pair<String, String>>, relevantMemories: List<String> = emptyList()): String {
+    fun askGemini(session: AuthSession, messages: List<Pair<String, String>>, relevantMemories: List<String> = emptyList(), department: String = "chat", preferredProvider: String = "auto"): String {
         val array = org.json.JSONArray()
         messages.takeLast(30).forEach { (role, content) ->
             array.put(JSONObject().put("role", role).put("content", content))
@@ -110,7 +110,8 @@ class SupabaseClient(private val context: Context) {
         val response = requestAbsolute(
             URL(SupabaseConfig.CHAT_FUNCTION),
             JSONObject().put("messages", array).put("timezone", TimeZone.getDefault().id)
-                .put("relevant_memories", org.json.JSONArray().apply { relevantMemories.take(6).forEach { put(it) } }).toString(),
+                .put("relevant_memories", org.json.JSONArray().apply { relevantMemories.take(6).forEach { put(it) } })
+                .put("department", department).put("preferred_provider", preferredProvider).toString(),
             session.accessToken,
             "POST"
         )
@@ -119,6 +120,10 @@ class SupabaseClient(private val context: Context) {
         return response.optString("reply").takeIf { it.isNotBlank() }
             ?: throw IllegalStateException(response.optString("error").ifBlank { "VEXORA jawab nahi de saka. Dobara koshish karein." })
     }
+
+    fun saveAiSettings(session: AuthSession, department: String, preferredProvider: String): JSONObject = requestAbsolute(
+        URL(SupabaseConfig.CHAT_FUNCTION), JSONObject().put("action", "save_settings").put("department", department).put("preferred_provider", preferredProvider).toString(), session.accessToken, "POST"
+    )
 
     fun requestMedia(payload: JSONObject): JSONObject {
         val active = validSession()
