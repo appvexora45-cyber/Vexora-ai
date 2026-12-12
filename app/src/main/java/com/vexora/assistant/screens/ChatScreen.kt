@@ -341,7 +341,7 @@ fun ChatScreen(
                             if (attachmentPath != null && attachmentMime?.startsWith("image/") == true) {
                                 val bytes = runCatching { onLoadAttachment(attachmentPath) }.getOrNull()
                                 savedAttachmentBytes = bytes
-                                savedAttachmentImage = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+                                savedAttachmentImage = bytes?.let { imageBytes -> withContext(Dispatchers.IO) { BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)?.asImageBitmap() } }
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = if (user) Arrangement.End else Arrangement.Start) {
