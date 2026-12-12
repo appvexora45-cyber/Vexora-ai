@@ -11,6 +11,7 @@ import com.vexora.assistant.core.network.OfflineConnectivityMonitor
 import com.vexora.assistant.network.router.AutoNetworkRouter
 import com.vexora.assistant.core.plugin.AndroidPluginPermissionGate
 import com.vexora.assistant.core.plugin.AndroidRuntimeSignalsProvider
+import com.vexora.assistant.core.plugin.DailyDataBudgetTracker
 import com.vexora.assistant.core.plugin.MultiplexPluginHostBridge
 import com.vexora.assistant.core.plugin.PluginAutoProvisioner
 import com.vexora.assistant.core.plugin.PluginManager
@@ -36,6 +37,8 @@ class VexoraApplication : Application() {
         private set
     lateinit var runtimeSignalsProvider: AndroidRuntimeSignalsProvider
         private set
+    lateinit var dailyDataBudgetTracker: DailyDataBudgetTracker
+        private set
     lateinit var pluginHostBridge: MultiplexPluginHostBridge
         private set
     lateinit var pluginAutoProvisioner: PluginAutoProvisioner
@@ -50,7 +53,8 @@ class VexoraApplication : Application() {
             discover(listOf(DeviceControlPlugin(applicationContext), LocalNotesVaultPlugin(applicationContext), LowDataWebFetcherPlugin()))
         }
         smallFirstSelector = SmallFirstSelector()
-        runtimeSignalsProvider = AndroidRuntimeSignalsProvider(applicationContext)
+        dailyDataBudgetTracker = DailyDataBudgetTracker(applicationContext)
+        runtimeSignalsProvider = AndroidRuntimeSignalsProvider(applicationContext, dailyDataBudgetTracker)
         pluginHostBridge = MultiplexPluginHostBridge()
         pluginAutoProvisioner = PluginAutoProvisioner(
             applicationContext, hybridPluginManager, smallFirstSelector, pluginHostBridge,
