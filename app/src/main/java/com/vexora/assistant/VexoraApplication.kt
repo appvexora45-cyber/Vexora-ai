@@ -94,7 +94,12 @@ class VexoraApplication : Application() {
         applicationScope.launch {
             connectivityMonitor.mode.collect { mode ->
                 if (mode == com.vexora.assistant.core.network.AssistantConnectivityMode.ONLINE) {
-                    runCatching { pluginAutoProvisioner.flushPending(runtimeSignalsProvider.sample()) }
+                    val sampled = runtimeSignalsProvider.sample()
+                    val routed = if (autoNetworkRouter.evaluateForRequest().mode ==
+                        com.vexora.assistant.network.router.NetworkMode.OFFLINE) {
+                        sampled.copy(network = com.vexora.assistant.core.plugin.NetworkQuality.OFFLINE)
+                    } else sampled
+                    runCatching { pluginAutoProvisioner.flushPending(routed) }
                 }
             }
         }
