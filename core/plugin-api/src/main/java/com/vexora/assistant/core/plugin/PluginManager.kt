@@ -159,7 +159,7 @@ class PluginManager(context: Context) {
 
     private fun PluginInputSchema.asJsonSchema(): Map<String, Any> = mapOf(
         "type" to "object",
-        "properties" to properties.mapValues { (_, p) -> mapOf("type" to p.type, "description" to p.description) },
+        "properties" to properties.mapValues { (_, p) -> mapOf("type" to p.type, "description" to p.description) + if (p.enum.isNotEmpty()) mapOf("enum" to p.enum) else emptyMap() },
         "required" to required
     )
 }
