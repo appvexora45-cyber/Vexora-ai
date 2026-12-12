@@ -284,7 +284,7 @@ class MainActivity : FragmentActivity() {
                             recentChats = chats,
                             onOpenChat = { chatGenerationJob?.cancel(); chatBusy = false; openChat(it) },
                             onSettings = { screen = AppScreen.SETTINGS },
-                            onAttachmentSelected = ::sendChatAttachment,
+                            onAttachmentSelected = { uri, name, mime, prompt -> sendChatAttachment(uri, name, mime, prompt) },
                             onLoadAttachment = { objectPath -> withContext(Dispatchers.IO) { continuityRepository.downloadPrivateMedia(auth.validSession(), objectPath) } },
                             attachmentStatus = attachmentUploadStatus,
                             onNetworkModeToggle = {
@@ -1582,7 +1582,7 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun sendChatAttachment(uri: Uri, name: String, mimeType: String) {
+    private fun sendChatAttachment(uri: Uri, name: String, mimeType: String, userPrompt: String = "") {
         if (chatBusy || attachmentUploadStatus != null) {
             chatError = "Pehle current response stop ya complete hone dein."
             return
@@ -1630,7 +1630,7 @@ class MainActivity : FragmentActivity() {
                         }.getOrNull()
                         attachmentUploadStatus = "Image ready — starting AI response…"
                         sendMessage(
-                            "Please inspect this attached image and answer based on what is visible: $name",
+                            userPrompt.ifBlank { "Please inspect this attached image and answer based on what is visible: $name" },
                             attachmentBytes = imageBytes,
                             attachmentMimeType = safeMime,
                             attachmentLabel = name,
@@ -1641,12 +1641,12 @@ class MainActivity : FragmentActivity() {
                         attachmentUploadStatus = "Reading PDF pages…"
                         val extracted = extractPdfText(uri)
                         attachmentUploadStatus = "PDF ready — starting AI response…"
-                        sendMessage("Please read and help with the attached PDF $name:\n\n$extracted", attachmentLabel = name)
+                        sendMessage((userPrompt.ifBlank { "Please read and help with the attached PDF $name" }) + ":\n\n$extracted", attachmentLabel = name)
                     }
                     mimeType == "text/plain" || mimeType == "text/markdown" || mimeType == "application/json" || mimeType == "text/csv" -> {
                         val text = bytes.toString(Charsets.UTF_8).take(12000)
                         attachmentUploadStatus = "File ready — starting AI response…"
-                        sendMessage("Please read and help with the attached file $name:\n\n$text", attachmentLabel = name)
+                        sendMessage((userPrompt.ifBlank { "Please read and help with the attached file $name" }) + ":\n\n$text", attachmentLabel = name)
                     }
                     else -> throw IllegalArgumentException("Choose an image, PDF, or text/Markdown/JSON/CSV file. Word documents are not supported yet.")
                 }
