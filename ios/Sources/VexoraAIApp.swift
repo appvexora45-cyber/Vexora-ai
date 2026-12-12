@@ -91,6 +91,7 @@ final class VexoraAppModel: ObservableObject {
     @Published var generatedImageData: Data?
     @Published var videoInteractionId = ""
     @Published var generatedVideoURL: URL?
+    @Published var generatedVoiceURL: URL?
 
     private let baseURL: URL? = {
         guard let raw = Bundle.main.object(forInfoDictionaryKey: "VEXORA_SUPABASE_URL") as? String,
@@ -216,6 +217,40 @@ final class VexoraAppModel: ObservableObject {
             generatedImageData = image
             mediaStatus = "Image ready · Gemini"
         } catch { mediaStatus = error.localizedDescription }
+    }
+
+    func generateVoice() async {
+        let text = mediaPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.count <= 5000, !mediaBusy else {
+            mediaStatus = "Voice text 1 se 5000 characters ka hona chahiye."
+            return
+        }
+        guard let token = await accessToken() else { mediaStatus = "Pehle sign in karein."; return }
+        mediaBusy = true
+        mediaStatus = "Voice generate ho rahi hai…"
+        generatedVoiceURL = nil
+        defer { mediaBusy = false }
+        do {
+            let data = try await request(
+                path: "/functions/v1/media",
+                method: "POST",
+                token: token,
+                body: ["action": "generate_voice", "text": text]
+            )
+            guard let encoded = data["audio_base64"] as? String,
+                  let bytes = Data(base64Encoded: encoded), !bytes.isEmpty else {
+                throw VexoraError.message((data["error"] as? String) ?? "Voice response decode nahi ho saka.")
+            }
+            let mime = (data["mime_type"] as? String ?? "audio/mpeg").lowercased()
+            let ext = mime.contains("wav") ? "wav" : "mp3"
+            let file = FileManager.default.temporaryDirectory
+                .appendingPathComponent("VEXORA-voice-" + UUID().uuidString + "." + ext)
+            try bytes.write(to: file, options: .atomic)
+            generatedVoiceURL = file
+            mediaStatus = "Voice ready · Fish Audio"
+        } catch {
+            mediaStatus = error.localizedDescription
+        }
     }
 
     func startVideo() async {
@@ -479,7 +514,7 @@ private struct VexoraRootView: View {
                     Spacer()
                     if model.mediaBusy { ProgressView().controlSize(.small) }
                 }
-                TextField("Describe an image or short video…", text: $model.mediaPrompt, axis: .vertical)
+                TextField("Describe an image/video or enter text for voice…", text: $model.mediaPrompt, axis: .vertical)
                     .lineLimit(2...4).padding(11)
                     .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
                 HStack(spacing: 8) {
@@ -487,6 +522,9 @@ private struct VexoraRootView: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(model.mediaBusy || model.mediaPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     Button { Task { await model.startVideo() } } label: { Label("Video", systemImage: "video").frame(maxWidth: .infinity, minHeight: 40) }
+                        .buttonStyle(.bordered)
+                        .disabled(model.mediaBusy || model.mediaPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button { Task { await model.generateVoice() } } label: { Label("Voice", systemImage: "waveform").frame(maxWidth: .infinity, minHeight: 40) }
                         .buttonStyle(.bordered)
                         .disabled(model.mediaBusy || model.mediaPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
@@ -500,6 +538,9 @@ private struct VexoraRootView: View {
                 }
                 if let url = model.generatedVideoURL {
                     ShareLink(item: url) { Label("Share or save video", systemImage: "square.and.arrow.up") }
+                }
+                if let url = model.generatedVoiceURL {
+                    ShareLink(item: url) { Label("Share or save voice", systemImage: "square.and.arrow.up") }
                 }
                 if !model.mediaStatus.isEmpty { Text(model.mediaStatus).font(.caption).foregroundStyle(.secondary) }
             }
