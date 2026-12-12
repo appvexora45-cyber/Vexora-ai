@@ -1298,7 +1298,7 @@ class MainActivity : FragmentActivity() {
                         as? com.vexora.assistant.plugins.persona.PersonaPlugin
                     val reply = localCommand?.reply ?: when {
                         localMatches.isNotEmpty() && listOf("remember", "recall", "yaad", "memory", "pasand", "preference", "mood", "what did i say").any { text.contains(it, true) } ->
-                            "Phone ki local memory se yeh mila:\\n" + localMatches.joinToString("\\n")
+                            "Phone ki local memory se yeh mila:\n" + localMatches.joinToString("\n")
                         localPersona != null && listOf("sad", "upset", "pareshan", "udaas", "lonely", "calm", "relax", "sukoon", "tension", "joke", "funny", "music", "song", "اداس", "پریشان").any { text.contains(it, true) } ->
                             localPersona.offlineReply(text).also { commandMemoryBrain.recordMood(localPersona.currentMoodName()) }
                         else -> OfflineFeaturePolicy.unavailable("Cloud AI chat")
