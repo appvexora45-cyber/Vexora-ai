@@ -3,6 +3,10 @@ package com.vexora.assistant.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -74,7 +78,9 @@ fun ChatScreen(
     BoxWithConstraints(Modifier.fillMaxSize().background(VexoraColors.Background)) {
         Column(
             Modifier.widthIn(max = minOf(maxWidth, 920.dp)).fillMaxSize()
-                .align(Alignment.TopCenter).padding(horizontal = 16.dp)
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                .padding(horizontal = 16.dp)
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
