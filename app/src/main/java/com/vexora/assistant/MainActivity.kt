@@ -442,11 +442,15 @@ class MainActivity : FragmentActivity() {
     private fun appendBackgroundVoiceReply(command: String, reply: String) {
         if (command.isBlank() || reply.isBlank()) return
         val now = Instant.now().toString()
-        val chatId = selectedChatId ?: "background-voice"
+        val chatId = backgroundPrefs.getString("background_voice_chat_id", null)
+            ?: selectedChatId ?: "background-voice"
+        selectedChatId = chatId
         if (messages.none { it.content == command && it.role == "user" && it.chatId == chatId }) {
+            messages.clear()
             messages.add(StoredMessage("background-user-$now", chatId, "user", command, now))
             messages.add(StoredMessage("background-assistant-$now", chatId, "assistant", reply, now))
         }
+        loadChats()
         backgroundPrefs.edit()
             .remove("background_voice_command")
             .remove("background_voice_reply")
