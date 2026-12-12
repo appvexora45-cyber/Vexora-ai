@@ -70,7 +70,7 @@ class AndroidRuntimeSignalsProvider(context: Context) {
         val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val caps = cm.activeNetwork?.let(cm::getNetworkCapabilities)
         val quality = when {
-            caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) -> NetworkQuality.OFFLINE
+            caps == null || (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) -> NetworkQuality.OFFLINE
             caps.linkDownstreamBandwidthKbps < 256 -> NetworkQuality.SLOW
             caps.linkDownstreamBandwidthKbps < 5_000 -> NetworkQuality.NORMAL
             else -> NetworkQuality.FAST
@@ -81,7 +81,7 @@ class AndroidRuntimeSignalsProvider(context: Context) {
         val memory = ActivityManager.MemoryInfo().also(am::getMemoryInfo)
         val memoryPercent = if (memory.totalMem > 0) ((memory.availMem * 100) / memory.totalMem).toInt() else null
         return RuntimeSignals(quality,
-            cm.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED,
+            cm.restrictBackgroundStatus != ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED,
             dailyDataRemainingPercent, batteryPercent, memoryPercent)
     }
 }
