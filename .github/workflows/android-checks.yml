@@ -32,6 +32,10 @@ jobs:
           deno-version: v2.x
       - name: Type-check Supabase chat Edge Function
         run: deno check supabase/functions/chat/index.ts
+      - name: Type-check Supabase media Edge Function
+        run: deno check supabase/functions/media/index.ts
+      - name: Test Supabase media error mapping
+        run: deno test supabase/functions/media/error-mapping.test.ts
 
   android-checks:
     runs-on: ubuntu-latest
