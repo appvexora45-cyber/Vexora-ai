@@ -241,6 +241,7 @@ class WakeWordService : Service(), RecognitionListener {
 
     private fun stopListening() {
         listening = false
+        awaitingCommand = false
         abandonAudioFocus()
         handler.removeCallbacksAndMessages(null)
         runCatching { recognizer?.cancel() }
