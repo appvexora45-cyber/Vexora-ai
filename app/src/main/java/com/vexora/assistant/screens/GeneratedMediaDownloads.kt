@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import java.io.File
 import java.io.FileInputStream
 
+@android.annotation.TargetApi(Build.VERSION_CODES.Q)
 fun saveGeneratedMediaToDownloads(context: Context, path: String, name: String, mime: String): Uri {
     require(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         "Direct Downloads saving ke liye Android 10 ya newer chahiye."
