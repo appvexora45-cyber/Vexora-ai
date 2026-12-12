@@ -1,5 +1,6 @@
 import SwiftUI
 import Security
+import UIKit
 
 @main
 struct VexoraAIApp: App {
@@ -84,6 +85,12 @@ final class VexoraAppModel: ObservableObject {
     @Published var isBusy = false
     @Published var status = ""
     @Published var isSignUp = false
+    @Published var mediaPrompt = ""
+    @Published var mediaBusy = false
+    @Published var mediaStatus = ""
+    @Published var generatedImageData: Data?
+    @Published var videoInteractionId = ""
+    @Published var generatedVideoURL: URL?
 
     private let baseURL: URL? = {
         guard let raw = Bundle.main.object(forInfoDictionaryKey: "VEXORA_SUPABASE_URL") as? String,
@@ -195,6 +202,57 @@ final class VexoraAppModel: ObservableObject {
         }
     }
 
+    func generateImage() async {
+        let prompt = mediaPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !prompt.isEmpty, prompt.count <= 4000, !mediaBusy else { mediaStatus = "Image prompt 1 se 4000 characters ka hona chahiye."; return }
+        guard let token = await accessToken() else { mediaStatus = "Pehle sign in karein."; return }
+        mediaBusy = true
+        mediaStatus = "Image generate ho rahi hai…"
+        generatedImageData = nil
+        defer { mediaBusy = false }
+        do {
+            let data = try await request(path: "/functions/v1/media", method: "POST", token: token, body: ["action": "generate_image", "prompt": prompt])
+            guard let encoded = data["image_base64"] as? String, let image = Data(base64Encoded: encoded), !image.isEmpty else { throw VexoraError.message("Image response decode nahi ho saka.") }
+            generatedImageData = image
+            mediaStatus = "Image ready · Gemini"
+        } catch { mediaStatus = error.localizedDescription }
+    }
+
+    func startVideo() async {
+        let prompt = mediaPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !prompt.isEmpty, prompt.count <= 3000, !mediaBusy else { mediaStatus = "Video prompt 1 se 3000 characters ka hona chahiye."; return }
+        guard let token = await accessToken() else { mediaStatus = "Pehle sign in karein."; return }
+        mediaBusy = true
+        mediaStatus = "Video job start ho rahi hai…"
+        generatedVideoURL = nil
+        defer { mediaBusy = false }
+        do {
+            let data = try await request(path: "/functions/v1/media", method: "POST", token: token, body: ["action": "start_video", "prompt": prompt])
+            guard let id = data["interaction_id"] as? String, !id.isEmpty else { throw VexoraError.message("Video job ID nahi mili.") }
+            videoInteractionId = id
+            mediaStatus = "Video job submitted. Status check karein."
+        } catch { mediaStatus = error.localizedDescription }
+    }
+
+    func checkVideo() async {
+        guard !videoInteractionId.isEmpty, !mediaBusy else { return }
+        guard let token = await accessToken() else { mediaStatus = "Pehle sign in karein."; return }
+        mediaBusy = true
+        mediaStatus = "Video status check ho raha hai…"
+        defer { mediaBusy = false }
+        do {
+            let data = try await request(path: "/functions/v1/media", method: "POST", token: token, body: ["action": "video_status", "interaction_id": videoInteractionId])
+            if let encoded = data["video_base64"] as? String, let bytes = Data(base64Encoded: encoded), !bytes.isEmpty {
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent("VEXORA-" + UUID().uuidString + ".mp4")
+                try bytes.write(to: file, options: .atomic)
+                generatedVideoURL = file
+                mediaStatus = "Video ready. Share ya save karein."
+            } else if let uri = data["video_uri"] as? String, let url = URL(string: uri), url.scheme == "https" {
+                generatedVideoURL = url
+                mediaStatus = "Video ready."
+            } else { mediaStatus = "Video abhi process ho rahi hai. Kuch der baad dobara check karein." }
+        } catch { mediaStatus = error.localizedDescription }
+    }
     private func accessToken() async -> String? {
         guard let current = session else { return nil }
         let expiry = current.expires_at ?? Date().timeIntervalSince1970 + Double(current.expires_in ?? 3600)
@@ -244,7 +302,7 @@ final class VexoraAppModel: ObservableObject {
         guard let endpoint = URL(string: baseURL.absoluteString + path) else { throw VexoraError.message("Supabase endpoint invalid hai.") }
         var request = URLRequest(url: endpoint)
         request.httpMethod = method
-        request.timeoutInterval = 35
+        request.timeoutInterval = path.contains("/functions/v1/media") ? 70 : 35
         request.setValue(publishableKey, forHTTPHeaderField: "apikey")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
@@ -413,6 +471,39 @@ private struct VexoraRootView: View {
                     if let last = model.messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
                 }
             }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label("Create with VEXORA", systemImage: "sparkles").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    if model.mediaBusy { ProgressView().controlSize(.small) }
+                }
+                TextField("Describe an image or short video…", text: $model.mediaPrompt, axis: .vertical)
+                    .lineLimit(2...4).padding(11)
+                    .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                HStack(spacing: 8) {
+                    Button { Task { await model.generateImage() } } label: { Label("Image", systemImage: "photo").frame(maxWidth: .infinity, minHeight: 40) }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(model.mediaBusy || model.mediaPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button { Task { await model.startVideo() } } label: { Label("Video", systemImage: "video").frame(maxWidth: .infinity, minHeight: 40) }
+                        .buttonStyle(.bordered)
+                        .disabled(model.mediaBusy || model.mediaPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                if !model.videoInteractionId.isEmpty {
+                    Button { Task { await model.checkVideo() } } label: { Label("Check video status", systemImage: "arrow.clockwise") }
+                        .disabled(model.mediaBusy || model.generatedVideoURL != nil)
+                }
+                if let bytes = model.generatedImageData, let image = UIImage(data: bytes) {
+                    Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 260).clipShape(RoundedRectangle(cornerRadius: 14))
+                    ShareLink(item: Image(uiImage: image), preview: SharePreview("VEXORA generated image")) { Label("Share image", systemImage: "square.and.arrow.up") }
+                }
+                if let url = model.generatedVideoURL {
+                    ShareLink(item: url) { Label("Share or save video", systemImage: "square.and.arrow.up") }
+                }
+                if !model.mediaStatus.isEmpty { Text(model.mediaStatus).font(.caption).foregroundStyle(.secondary) }
+            }
+            .padding(12)
+            .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.08), lineWidth: 1))
             if !model.status.isEmpty {
                 Text(model.status).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 6)
             }
