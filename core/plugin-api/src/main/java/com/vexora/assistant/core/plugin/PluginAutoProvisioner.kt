@@ -32,10 +32,6 @@ interface PluginLifecycleAware {
     suspend fun onProvisionStart(tier: SizeTier)
     suspend fun onProvisionStop()
 }
-private data class PendingProvision(
-    val action: ProvisionAction, val pluginId: String, val targetType: HostTargetType?,
-    val targetValue: String?, val detailNeed: DetailNeed
-)
 
 /** Conversational start/attach/stop/status pipeline with offline queue and host-screen bridge. */
 class PluginAutoProvisioner(
@@ -80,12 +76,14 @@ class PluginAutoProvisioner(
             val msg = if (detached is BridgeResult.Rejected) "Plugin disable kar diya. " + detached.reason else "Plugin stop/disable ho gaya."
             return report(command, selection, true, false, "STOPPED", msg)
         }
-        if (!manager.isEnabled(id)) manager.setEnabled(id, true)
+
+        // Never mark a plugin enabled or run its lifecycle until its declared permissions pass.
         when (permissionGate.check(plugin, selection.tier)) {
             PermissionDecision.NEEDS_USER_ACTION -> return report(command, selection, false, false, "PERMISSION_REQUIRED", "Permission prompt host UI se approve karna hoga.")
             PermissionDecision.DENIED -> return report(command, selection, false, false, "PERMISSION_DENIED", "Required permission deny hui; plugin start nahi hua.")
             PermissionDecision.GRANTED -> Unit
         }
+        if (!manager.isEnabled(id)) manager.setEnabled(id, true)
         if (plugin is PluginLifecycleAware) plugin.onProvisionStart(selection.tier)
         if (command.action == ProvisionAction.ATTACH) {
             val target = command.target ?: HostTarget(HostTargetType.CURRENT_SCREEN)
