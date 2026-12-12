@@ -61,7 +61,10 @@ class PluginAutoProvisioner(
             val active = manager.all().filter { manager.isEnabled(it.id) }.joinToString { it.name }.ifBlank { "Koi plugin active nahi." }
             return report(command, selection, true, false, "STATUS", active)
         }
-        val id = command.pluginId ?: return report(command, selection, false, false, "PLUGIN_REQUIRED", "Plugin identify nahi hua.")
+        val id = command.pluginId ?: return report(
+            command, selection, false, false, "PLUGIN_REQUIRED",
+            "Kaunsa plugin start/attach karna hai? Available: " + manager.all().joinToString { it.name }
+        )
         val plugin = manager.find(id) ?: return report(command, selection, false, false, "PLUGIN_NOT_FOUND", "Plugin register nahi: $id")
         if (plugin.mode == PluginMode.ONLINE && selection.mode == RuntimeMode.OFFLINE) {
             enqueue(command)
