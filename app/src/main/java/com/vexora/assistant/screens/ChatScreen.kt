@@ -97,7 +97,7 @@ fun ChatScreen(
     recentChats: List<ChatSummary> = emptyList(),
     onOpenChat: (String) -> Unit = {},
     onSettings: () -> Unit = {},
-    onAttachmentSelected: (Uri, String, String) -> Unit = { _, _, _ -> },
+    onAttachmentSelected: (Uri, String, String, String) -> Unit = { _, _, _, _ -> },
     onLoadAttachment: suspend (String) -> ByteArray? = { null },
     attachmentStatus: String? = null
 ) {
@@ -549,7 +549,8 @@ fun ChatScreen(
                     keyboardActions = KeyboardActions(onSend = {
                         val attachment = selectedAttachment
                         if (attachment != null) {
-                            onAttachmentSelected(attachment.first, attachment.second, attachment.third)
+                            onAttachmentSelected(attachment.first, attachment.second, attachment.third, input.trim())
+                            input = ""
                             selectedAttachment = null
                         } else submitMessage()
                     })
@@ -560,7 +561,8 @@ fun ChatScreen(
                 IconButton(enabled = (input.isNotBlank() || selectedAttachment != null) && !composerBusy, onClick = {
                     val attachment = selectedAttachment
                     if (attachment != null) {
-                        onAttachmentSelected(attachment.first, attachment.second, attachment.third)
+                        onAttachmentSelected(attachment.first, attachment.second, attachment.third, input.trim())
+                        input = ""
                         selectedAttachment = null
                     } else submitMessage()
                 }) { Icon(Icons.Default.Send, "Send", tint = VexoraColors.Cyan) }
