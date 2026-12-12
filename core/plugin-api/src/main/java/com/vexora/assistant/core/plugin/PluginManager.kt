@@ -80,6 +80,13 @@ class PluginManager(context: Context) {
             "note_search" -> mapOf("query" to prompt.substringAfterLast("for ", prompt).trim())
             "note_read" -> mapOf("id" to prompt.substringAfterLast(" ", "").trim())
             "note_write" -> mapOf("content" to prompt.substringAfter("note", prompt).trim())
+            "file_search" -> mapOf("query" to prompt.substringAfterLast(" ", "").trim())
+            "file_read" -> mapOf("path" to prompt.substringAfterLast(" ", "").trim())
+            "file_write" -> {
+                val match = Regex("""(?:save file|write file|file save)\\s+(\\S+)\\s*[:=]\\s*(.+)""", RegexOption.IGNORE_CASE).find(prompt)
+                    ?: return PluginResult.Failure("FILE_CONTENT_REQUIRED", "File save ke liye: save file name.txt: content likhein.")
+                mapOf("path" to match.groupValues[1], "content" to match.groupValues[2])
+            }
             else -> emptyMap()
         }
         return execute(plugin.id, mapOf("tool" to tool, "arguments" to args), context)
