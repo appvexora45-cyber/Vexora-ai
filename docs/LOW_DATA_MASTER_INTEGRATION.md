@@ -3,13 +3,15 @@
 ## Runtime flow
 
 1. `MainActivity.sendMessage` intercepts conversational plugin commands first. Text and STT transcripts pass `InputChannel.TEXT` / `InputChannel.VOICE` to `PluginAutoProvisioner`.
-2. Other online chat requests sample connectivity, battery, available RAM and the optional daily data budget through `AndroidRuntimeSignalsProvider`.
-3. `SmallFirstSelector` chooses SMALL by default, MEDIUM for a normal-detail request on a healthy connection, and FULL only for an explicit detailed request with healthy resources.
-4. `LowDataAiClient` re-checks `AutoNetworkRouter` immediately before sending. It sends the existing authenticated Supabase `chat` Edge Function a compact JSON history body compressed with Gzip.
-5. The Edge Function decompresses the request, validates the signed-in Supabase user, keeps provider credentials in server secrets, and applies server-enforced output-token ceilings: SMALL 160, MEDIUM 480, FULL 1200.
-6. A bounded app-private response cache bypasses the network for eligible repeat prompts. Sensitive, memory-backed, multi-turn, and live/current-information prompts are not cached.
-7. Actual compressed request and response bytes are added to `DailyDataBudgetTracker`. The optional budget influences future selector decisions.
-8. The plugin host bridge registers built-in current-screen and current-app adapters. External host apps can register their own `HostSurfaceAdapter`; Android does not permit silent UI injection into arbitrary third-party apps.
+2. Offline commands are resolved locally by `OfflineCommandRegistry` (A–Z intent index), then the existing `OfflineCommandBrain` and `CommandRouter` execute supported Android actions. The registry never executes privileged actions itself; unsupported actions return an honest explanation or use a registered local plugin.
+3. `OfflineSpeechRecognizer`, `OfflineWakeWordListener`, `OfflineActionExecutor`, `OfflineKnowledgeVault`, and `OfflineMacroStore` are stable extension contracts for local STT, wake word, vault, and macro modules.
+4. Other online chat requests sample connectivity, battery, available RAM and the optional daily data budget through `AndroidRuntimeSignalsProvider`.
+5. `SmallFirstSelector` chooses SMALL by default, MEDIUM for a normal-detail request on a healthy connection, and FULL only for an explicit detailed request with healthy resources.
+6. `LowDataAiClient` re-checks `AutoNetworkRouter` immediately before sending. It sends the existing authenticated Supabase `chat` Edge Function a compact JSON history body compressed with Gzip.
+7. The Edge Function decompresses the request, validates the signed-in Supabase user, keeps provider credentials in server secrets, and applies server-enforced output-token ceilings: SMALL 160, MEDIUM 480, FULL 1200.
+8. A bounded app-private response cache bypasses the network for eligible repeat prompts. Sensitive, memory-backed, multi-turn, and live/current-information prompts are not cached.
+9. Actual compressed request and response bytes are added to `DailyDataBudgetTracker`. The optional budget influences future selector decisions.
+10. The plugin host bridge registers built-in current-screen and current-app adapters. External host apps can register their own `HostSurfaceAdapter`; Android does not permit silent UI injection into arbitrary third-party apps.
 
 ## Daily data budget
 
