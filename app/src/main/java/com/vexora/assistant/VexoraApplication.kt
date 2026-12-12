@@ -5,9 +5,9 @@ import com.vexora.assistant.core.network.OfflineConnectivityMonitor
 import com.vexora.assistant.core.plugin.PluginManager
 import com.vexora.assistant.core.plugin.PluginRegistry
 import com.vexora.assistant.core.plugin.VexoraPluginBootstrap
-import com.vexora.assistant.plugins.modular.DeviceControlPlugin
-import com.vexora.assistant.plugins.modular.LocalNotesVaultPlugin
-import com.vexora.assistant.plugins.modular.LowDataWebFetcherPlugin
+import com.vexora.assistant.plugins.modular.device_control.DeviceControlPlugin
+import com.vexora.assistant.plugins.modular.local_notes_vault.LocalNotesVaultPlugin
+import com.vexora.assistant.plugins.modular.low_data_web_fetcher.LowDataWebFetcherPlugin
 
 class VexoraApplication : Application() {
     lateinit var pluginRegistry: PluginRegistry
