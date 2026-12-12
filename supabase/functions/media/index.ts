@@ -223,11 +223,11 @@ Deno.serve(async (req: Request) => {
       const text = typeof payload.text === "string" ? payload.text.trim() : "";
       if (!text || text.length > 5000) return json({ error: "Voice text 1 se 5000 characters ka hona chahiye." }, 400);
       const key = Deno.env.get("FISH_AUDIO_API_KEY_12");
-      const referenceId = Deno.env.get("FISH_AUDIO_REFERENCE_ID_12");
+      const referenceId = Deno.env.get("FISH_AUDIO_REFERENCE_ID_12") || "933563129e564b19a115bedd57b7406a";
       if (!key) throw new MediaError("Fish Audio API key is not configured in Supabase Secrets.", 503);
       if (!referenceId) throw new MediaError("Fish Audio needs a voice reference ID. Add FISH_AUDIO_REFERENCE_ID_12 from your chosen Fish Audio voice.", 503);
       const response = await fetch("https://api.fish.audio/v1/tts", {
-        method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json", model: "s2.1-pro-free" },
+        method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json", model: "s3-pro-free" },
         body: JSON.stringify({ text, reference_id: referenceId, format: "mp3" }), signal: AbortSignal.timeout(55000)
       });
       if (!response.ok) {
@@ -236,7 +236,7 @@ Deno.serve(async (req: Request) => {
       }
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (!bytes.length || bytes.length > 16_000_000) throw new MediaError("Fish Audio returned empty or oversized audio.", 502);
-      return json({ audio_base64: toBase64(bytes), mime_type: "audio/mpeg", provider: "fish_audio", model: "s2.1-pro-free" });
+      return json({ audio_base64: toBase64(bytes), mime_type: "audio/mpeg", provider: "fish_audio", model: "s3-pro-free" });
     }
 
     return json({ error: "Unknown media action." }, 400);

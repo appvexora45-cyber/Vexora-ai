@@ -351,15 +351,15 @@
       "backup_order": {
         "voice": 1
       },
-      "free_tier": "S2.1 Pro Free is listed as free for developers; a voice reference ID is required and free-tier terms may change.",
+      "free_tier": "S3 Pro free developer-tier access; check current account quota and terms.",
       "slots": [
         12
       ],
-      "required_config": [
-        "FISH_AUDIO_REFERENCE_ID_12"
-      ],
       "cost_class": "free",
-      "auto_eligible": true
+      "auto_eligible": true,
+      "model_ids": {
+        "voice": "s3-pro-free"
+      }
     }
   ],
   "slots": [

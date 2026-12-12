@@ -102,14 +102,14 @@ function retryable(error:unknown) {
 const mediaProviders = [
   {id:"pollinations",label:"Pollinations",secretNames:["POLLINATIONS_API_KEY_10"],endpoint:"https://gen.pollinations.ai/image/{prompt}",models:{image:"black-forest-labs/flux.1-schnell"},departments:["image"],priority:{image:1},autoEligible:false,costClass:"budget-limited",freeTier:"Per-key budget, permissions and expiry apply."},
   {id:"agnes",label:"Agnes AI",secretNames:["AGNES_API_KEY_11"],endpoint:"https://apihub.agnes-ai.com/v1/videos",models:{video:"agnes-video-2.5-flash"},departments:["video"],priority:{video:1},autoEligible:true,costClass:"limited-free",freeTier:"Limited-time free 720P offer; queue availability can vary."},
-  {id:"fish_audio",label:"Fish Audio",secretNames:["FISH_AUDIO_API_KEY_12"],requiredConfig:["FISH_AUDIO_REFERENCE_ID_12"],endpoint:"https://api.fish.audio/v1/tts",models:{voice:"s2.1-pro-free"},departments:["voice"],priority:{voice:1},autoEligible:true,costClass:"free",freeTier:"Free API model; no latency or uptime guarantee."}
+  {id:"fish_audio",label:"Fish Audio",secretNames:["FISH_AUDIO_API_KEY_12"],endpoint:"https://api.fish.audio/v1/tts",models:{voice:"s3-pro-free"},departments:["voice"],priority:{voice:1},autoEligible:true,costClass:"free",freeTier:"S3 Pro free developer-tier access; check current account quota and terms."}
 ];
 export function getProviderRegistry() {
   const chat = providers.map(p=>({id:p.id,name:p.label,secret_names:p.secretNames,model_ids:p.models,departments:Object.keys(p.priority),
     endpoint:p.endpoint,active:hasSecrets(p),status:hasSecrets(p)?"active":"inactive",free_tier:p.freeTier,priority:p.priority,deep_priority:p.deepPriority??null,coding_role:p.codingRole??null,auto_eligible:p.autoEligible,cost_class:p.costClass,backup_order:p.priority}));
   const media = mediaProviders.map(p=>{
-    const active=p.secretNames.every(name=>!!secret(name)) && (p.requiredConfig??[]).every((name:string)=>!!secret(name));
-    return {id:p.id,name:p.label,secret_names:p.secretNames,configuration_names:p.requiredConfig??[],model_ids:p.models,departments:p.departments,endpoint:p.endpoint,
+    const active=p.secretNames.every(name=>!!secret(name));
+    return {id:p.id,name:p.label,secret_names:p.secretNames,model_ids:p.models,departments:p.departments,endpoint:p.endpoint,
       active,status:active?"active":"inactive",free_tier:p.freeTier,priority:p.priority,backup_order:p.priority,auto_eligible:p.autoEligible,cost_class:p.costClass};
   });
   return [...chat,...media];
