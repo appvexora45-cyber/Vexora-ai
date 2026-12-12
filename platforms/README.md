@@ -5,13 +5,13 @@ VEXORA uses one account and one Supabase backend, with a frontend optimized for 
 | Experience | Implementation | Target |
 | --- | --- | --- |
 | Android phone | Existing Kotlin + Jetpack Compose app in `app/` | Android 8.0+ |
-| Android tablet | Existing Android app with responsive Compose layouts | Android tablets |
+| Android tablet | Existing Android APK runs on tablets; dedicated tablet layout is not yet implemented/verified | Android tablets (layout follow-up) |
 | iPhone | Native SwiftUI client in `ios/` | iOS 17+ |
 | iPad | Same native SwiftUI target with a wide-screen split layout | iPadOS 17+ |
 | Desktop | Electron shell in `desktop/` loading the responsive web client | Windows, macOS, Linux |
 | Web | Existing responsive browser/PWA client in `web/` | Modern browsers |
 
-The Android and browser clients remain in place. The Apple client and desktop shell are additive; they do not replace or rewrite the existing clients.
+The Android and browser clients remain in place. The Apple client and desktop shell are additive; they do not replace or rewrite the existing clients. The existing Android phone UI has not yet been verified for a dedicated tablet layout; tablet-specific Android navigation and two-pane layouts remain a follow-up.
 
 ## Shared backend contract
 
@@ -61,7 +61,7 @@ The desktop shell uses context isolation, disables Node integration in the rende
 
 ## Feature parity and platform boundaries
 
-The iOS starter currently supports Supabase sign-in, account creation, session refresh, and chat. Android-only phone controls, Android Accessibility automation, and Android background services are intentionally not exposed as if they worked on iPhone or desktop. iPad shares the iPhone app target and switches to a wide-screen layout. Media-generation and plugin-management UI parity across all clients remains a follow-up implementation task.
+The iOS starter currently supports Supabase sign-in, account creation, session refresh, and chat. Its default public client configuration matches the existing Android and web clients in this repository. Android-only phone controls, Android Accessibility automation, and Android background services are intentionally not exposed as if they worked on iPhone or desktop. iPad shares the iPhone app target and switches to a wide-screen layout. Media-generation and plugin-management UI parity across all clients remains a follow-up implementation task.
 
 ## Backend migration note
 
