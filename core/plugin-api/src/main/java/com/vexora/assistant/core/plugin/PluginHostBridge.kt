@@ -60,7 +60,7 @@ class MultiplexPluginHostBridge : PluginHostBridge {
                 else -> Unit
             }
         }
-        return failure?.let(BridgeResult::Rejected) ?: BridgeResult.Detached()
+        return if (failure != null) BridgeResult.Rejected(failure!!) else BridgeResult.Detached()
     }
     override fun publish(event: ProvisionEvent) {
         synchronized(this) { listeners.toList() }.forEach { listener -> runCatching { listener(event) } }
