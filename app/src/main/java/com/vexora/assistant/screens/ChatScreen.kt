@@ -24,6 +24,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.viewinterop.AndroidView
 import android.widget.VideoView
 import android.widget.MediaController
@@ -106,7 +108,7 @@ fun ChatScreen(
     var input by remember { mutableStateOf("") }
     var providerMenuExpanded by remember { mutableStateOf(false) }
     var attachmentSheetOpen by remember { mutableStateOf(false) }
-    var selectedAttachment by remember { mutableStateOf<Triple<Uri, String, String>?>(null) }
+    var selectedAttachment by remember { mutableStateOf<Triple<Uri, String, String>?>(null) }\n    var attachmentBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var attachmentSearch by remember { mutableStateOf("") }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -134,6 +136,14 @@ fun ChatScreen(
             val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
             selectedAttachment = Triple(uri, file.name, "image/jpeg")
         }
+    }
+    LaunchedEffect(selectedAttachment) {
+        val attachment = selectedAttachment
+        attachmentBitmap = if (attachment?.third?.startsWith("image/") == true) {
+            withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openInputStream(attachment.first)?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull()
+            }
+        } else null
     }
     val providerOptions = if (aiDepartment == "coding") listOf("auto" to "Automatic", "google" to "Gemini", "openai" to "OpenAI", "deepseek" to "DeepSeek", "openrouter" to "OpenRouter") else listOf("auto" to "Automatic", "google" to "Gemini", "openai" to "OpenAI", "groq" to "Groq", "sambanova" to "SambaNova (credits)", "openrouter" to "OpenRouter", "cloudflare" to "Cloudflare (daily quota)", "cohere" to "Cohere", "deepseek" to "DeepSeek")
     val messageListState = rememberLazyListState()
@@ -217,7 +227,7 @@ fun ChatScreen(
                 Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onMenu) {
+                IconButton(onClick = { onMenu(); scope.launch { drawerState.open() } }) {
                     Icon(Icons.Default.Menu, "Open menu", tint = VexoraColors.TextPrimary)
                 }
                 Image(painter = painterResource(R.drawable.vexora_icon_foreground), contentDescription = "VEXORA AI", modifier = Modifier.size(34.dp))
@@ -412,19 +422,12 @@ fun ChatScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = if (user) Arrangement.End else Arrangement.Start) {
                             Column(
                                 Modifier.widthIn(max = 560.dp)
-                                    .background(
-                                        if (user) VexoraColors.UserBubble else VexoraColors.Surface,
-                                        RoundedCornerShape(
-                                            topStart = 18.dp, topEnd = 18.dp,
-                                            bottomStart = if (user) 18.dp else 5.dp,
-                                            bottomEnd = if (user) 5.dp else 18.dp
-                                        )
-                                    )
-                                    .padding(horizontal = 15.dp, vertical = 12.dp)
+                                    .then(if (user) Modifier.background(VexoraColors.UserBubble.copy(alpha = .55f), RoundedCornerShape(18.dp)) else Modifier)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
                             ) {
                                 Text(if (user) "YOU" else "VEXORA AI", color = VexoraColors.Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                                 Spacer(Modifier.height(5.dp))
-                                Text(message.content, color = VexoraColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                                SelectionContainer {\n                                    Text(\n                                        message.content.substringBefore("\\n\\n[Attachment:"),\n                                        color = VexoraColors.TextPrimary,\n                                        style = MaterialTheme.typography.bodyMedium,\n                                        fontFamily = if (message.content.contains("```")) FontFamily.Monospace else FontFamily.Default,\n                                        modifier = if (message.content.contains("```")) Modifier.background(VexoraColors.Surface, RoundedCornerShape(10.dp)).padding(10.dp) else Modifier\n                                    )\n                                }
                                 if (!user) {
                                     TextButton(
                                         onClick = { clipboard.setText(AnnotatedString(message.content)) },
@@ -457,13 +460,18 @@ fun ChatScreen(
                     color = VexoraColors.Surface,
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (attachmentBitmap != null) {
+                            Image(bitmap = attachmentBitmap!!, contentDescription = "Attachment preview", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp))
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (selectedAttachment!!.third.startsWith("image/")) Icons.Default.Image else Icons.Default.AttachFile, null, tint = VexoraColors.Cyan)
                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
                             Text(selectedAttachment!!.second, color = VexoraColors.TextPrimary, maxLines = 1)
                             Text(selectedAttachment!!.third, color = VexoraColors.TextSecondary, fontSize = 10.sp)
                         }
                         IconButton(onClick = { selectedAttachment = null }) { Icon(Icons.Default.Close, "Remove attachment") }
+                        }
                     }
                 }
             }
