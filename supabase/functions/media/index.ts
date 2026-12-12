@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { mapGeminiFailure } from "./error-mapping.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -12,7 +13,7 @@ const windows = new Map<string, number[]>();
 const GEMINI = "https://generativelanguage.googleapis.com";
 
 class MediaError extends Error {
-  constructor(message: string, readonly status: number = 502) {
+  constructor(message: string, readonly status: number = 502, readonly code = "MEDIA_PROVIDER_ERROR") {
     super(message);
     this.name = "MediaError";
   }
@@ -75,10 +76,14 @@ async function gemini(path: string, method: string, body?: unknown) {
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
-    console.error("Gemini media status", response.status, result?.error?.status ?? "unknown");
-    if (response.status === 429) throw new MediaError("Gemini request quota is exhausted. Try again later.", 429);
-    if (response.status === 401 || response.status === 403) throw new MediaError("Gemini credentials or model access are not configured correctly.", 503);
-    throw new MediaError("Gemini media provider request failed.", 502);
+    const failure = mapGeminiFailure(response.status);
+    // Log only upstream status and symbolic code; never log keys or provider payloads.
+    console.error("media.gemini_upstream_error", {
+      upstreamStatus: response.status,
+      upstreamCode: typeof result?.error?.status === "string" ? result.error.status : "unknown",
+      mappedCode: failure.code,
+    });
+    throw new MediaError(failure.message, failure.status, failure.code);
   }
   return result;
 }
@@ -200,7 +205,8 @@ Deno.serve(async (req: Request) => {
   } catch (error) {
     const status = error instanceof MediaError ? error.status : 502;
     const message = error instanceof MediaError ? error.message : "Media provider request failed.";
-    console.error("VEXORA media request failed", status, error instanceof Error ? error.name : "UnknownError");
-    return json({ error: message }, status);
+    const code = error instanceof MediaError ? error.code : "MEDIA_PROVIDER_ERROR";
+    console.error("media.request_failed", { action, status, code, errorName: error instanceof Error ? error.name : "UnknownError" });
+    return json({ error: message, code }, status);
   }
 });
