@@ -78,7 +78,8 @@ class MainActivity : FragmentActivity() {
             cache = com.vexora.assistant.ai.online_engine.SharedPreferencesResponseCache(applicationContext),
             tokenProvider = com.vexora.assistant.ai.online_engine.AiTokenProvider {
                 auth.currentSession()?.accessToken
-            }
+            },
+            onTrafficMeasured = app.dailyDataBudgetTracker::recordUsage
         )
     }
     private val continuityRepository by lazy { DeviceContinuityRepository(applicationContext) }
