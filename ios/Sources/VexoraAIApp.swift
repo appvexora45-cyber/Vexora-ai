@@ -15,7 +15,7 @@ struct VexoraAIApp: App {
     }
 }
 
-private struct SupabaseSession: Codable {
+struct SupabaseSession: Codable {
     let access_token: String
     let refresh_token: String
     let expires_in: Int?
@@ -23,7 +23,7 @@ private struct SupabaseSession: Codable {
     let user: SupabaseUser?
 }
 
-private struct SupabaseUser: Codable {
+struct SupabaseUser: Codable {
     let id: String
     let email: String?
 }
@@ -241,7 +241,8 @@ final class VexoraAppModel: ObservableObject {
 
     private func request(path: String, method: String, token: String? = nil, body: [String: Any]) async throws -> [String: Any] {
         guard let baseURL else { throw VexoraError.message("Supabase URL configured nahi hai.") }
-        var request = URLRequest(url: baseURL.appending(path: path))
+        guard let endpoint = URL(string: baseURL.absoluteString + path) else { throw VexoraError.message("Supabase endpoint invalid hai.") }
+        var request = URLRequest(url: endpoint)
         request.httpMethod = method
         request.timeoutInterval = 35
         request.setValue(publishableKey, forHTTPHeaderField: "apikey")
@@ -423,7 +424,7 @@ private struct VexoraRootView: View {
                     .onSubmit { Task { await model.sendMessage() } }
                 Button { Task { await model.sendMessage() } } label: {
                     Image(systemName: "arrow.up")
-                        .font(.bold(.title3)())
+                        .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(.black)
                         .frame(width: 46, height: 46)
                         .background(Color(red: 0.42, green: 0.88, blue: 0.82), in: RoundedRectangle(cornerRadius: 14))
