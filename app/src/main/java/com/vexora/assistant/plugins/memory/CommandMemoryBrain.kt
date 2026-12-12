@@ -76,9 +76,13 @@ object OfflineMemorySearch {
 }
 
 /** Short-term offline index; bounded storage and sensitive-action filtering are preserved. */
+internal object MemoryAccountScope {
+    fun storageKey(userId: String?): String = "recent_commands_${userId?.takeIf { it.isNotBlank() } ?: "guest"}"
+}
+
 class ShortTermMemory(context: Context, private val maxEntries: Int = 100) {
     private val prefs = context.applicationContext.getSharedPreferences("vexora_short_term_memory", Context.MODE_PRIVATE)
-    private fun storageKey(userId: String?) = "recent_commands_${userId?.takeIf { it.isNotBlank() } ?: "guest"}"
+    private fun storageKey(userId: String?) = MemoryAccountScope.storageKey(userId)
     @Synchronized fun record(text: String, timestamp: Long = System.currentTimeMillis(), category: String = "command", userId: String? = null) {
         val clean = text.trim()
         if (clean.isBlank() || clean.length > 2000 || MemorySafetyFilter.isSensitive(clean)) return
