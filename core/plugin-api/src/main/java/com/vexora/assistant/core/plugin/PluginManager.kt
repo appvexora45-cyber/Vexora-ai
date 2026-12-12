@@ -49,6 +49,13 @@ class PluginManager(context: Context) {
             enqueue(pluginId, params)
             return PluginResult.Success("Internet band hai. Request pending queue mein save kar di hai.")
         }
+        val tool = params["tool"] as? String
+            ?: return PluginResult.Failure("TOOL_REQUIRED", "Plugin tool name missing hai.")
+        val schema = plugin.inputSchema[tool]
+            ?: return PluginResult.Failure("TOOL_NOT_FOUND", "Plugin mein tool register nahi: $tool")
+        val arguments = params["arguments"] as? Map<*, *> ?: emptyMap<Any, Any>()
+        val missing = schema.required.filter { arguments[it] == null || arguments[it].toString().isBlank() }
+        if (missing.isNotEmpty()) return PluginResult.Failure("MISSING_ARGUMENTS", "Required parameters missing: " + missing.joinToString())
         return try { plugin.execute(params, context) }
         catch (error: Exception) { PluginResult.Failure("PLUGIN_EXECUTION_FAILED", error.message ?: "Plugin execute nahi ho saka.") }
     }
@@ -85,6 +92,34 @@ class PluginManager(context: Context) {
     }
 
     fun pendingCount(): Int = runCatching { org.json.JSONArray(prefs.getString("pending", "[]")).length() }.getOrDefault(0)
+
+    /** Retry queued online actions after connectivity returns; failed items remain queued. */
+    suspend fun flushPending(context: PluginContext): List<PluginResult> {
+        if (!context.isOnline) return emptyList()
+        val queue = runCatching { org.json.JSONArray(prefs.getString("pending", "[]") ?: "[]") }.getOrElse { org.json.JSONArray() }
+        val remaining = org.json.JSONArray()
+        val results = mutableListOf<PluginResult>()
+        for (index in 0 until queue.length()) {
+            val item = queue.optJSONObject(index) ?: continue
+            val pluginId = item.optString("pluginId")
+            val params = item.optJSONObject("params")?.toMapValues() ?: emptyMap()
+            val result = execute(pluginId, params, context)
+            results += result
+            if (result !is PluginResult.Success) remaining.put(item)
+        }
+        prefs.edit().putString("pending", remaining.toString()).apply()
+        return results
+    }
+
+    private fun JSONObject.toMapValues(): Map<String, Any?> =
+        keys().asSequence().associateWith { key ->
+            when (val value = opt(key)) {
+                is JSONObject -> value.toMapValues()
+                is org.json.JSONArray -> (0 until value.length()).map { value.opt(it) }
+                JSONObject.NULL -> null
+                else -> value
+            }
+        }
 
     private fun PluginInputSchema.asJsonSchema(): Map<String, Any> = mapOf(
         "type" to "object",
