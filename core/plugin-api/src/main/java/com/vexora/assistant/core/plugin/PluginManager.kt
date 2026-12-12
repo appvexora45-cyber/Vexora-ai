@@ -68,7 +68,20 @@ class PluginManager(context: Context) {
                 .flatMap { plugin -> plugin.offlineKeywords.entries.map { (tool, words) -> Triple(plugin, tool, words) } }
                 .map { (plugin, tool, words) -> Triple(plugin, tool, words.count { text.contains(it.lowercase(Locale.ROOT)) }) }
                 .filter { it.third > 0 }.maxByOrNull { it.third }
-        } ?: return null
+        }
+        if (candidate == null) {
+            val onlineCandidate = synchronized(this) {
+                plugins.values.asSequence().filter { it.id in enabled && it.mode == PluginMode.ONLINE }
+                    .flatMap { plugin -> plugin.offlineKeywords.entries.map { (tool, words) -> Triple(plugin, tool, words) } }
+                    .map { (plugin, tool, words) -> Triple(plugin, tool, words.count { text.contains(it.lowercase(Locale.ROOT)) }) }
+                    .filter { it.third > 0 }.maxByOrNull { it.third }
+            } ?: return null
+            val (onlinePlugin, onlineTool, _) = onlineCandidate
+            val url = Regex("""https?://[^\\s]+""", RegexOption.IGNORE_CASE).find(prompt)?.value
+                ?: return PluginResult.Failure("ONLINE_URL_REQUIRED", "Online lookup offline hai. URL dein; request queue karne ke liye URL zaroori hai.")
+            enqueue(onlinePlugin.id, mapOf("tool" to onlineTool, "arguments" to mapOf("url" to url)))
+            return PluginResult.Success("Internet band hai. Web lookup pending queue mein save kar diya hai; connection wapas aate hi retry hoga.")
+        }
         val (plugin, tool, _) = candidate
         val args: Map<String, Any?> = when (tool) {
             "flashlight_on", "flashlight_off", "wifi_settings", "bluetooth_settings" -> emptyMap()
