@@ -121,5 +121,5 @@ Deno.test("the 12 registered API-key slots are unique and slots 13-15 remain res
 
   const fish = registry.find((provider) => provider.id === "fish_audio");
   const fishCatalog = catalog.providers.find((provider: { provider: string }) => provider.provider === "fish_audio");
-  assertEquals(fish?.model_ids.voice, fishCatalog?.models?.voice);
+  assertEquals((fish?.model_ids as Record<string, string> | undefined)?.["voice"], fishCatalog?.models?.voice);
 });
