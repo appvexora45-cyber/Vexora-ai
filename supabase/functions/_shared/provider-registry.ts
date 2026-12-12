@@ -92,6 +92,13 @@ async function callProvider(p:Provider,department:Department,system:string,messa
   if(!reply) throw new Error(p.label+" returned an empty response.");
   return {reply,provider:p.id,model};
 }
+type CooldownReason = "rate_limited" | "auth_error" | "server_error" | "provider_error";
+type CooldownState = { until: number; reason: CooldownReason };
+const providerCooldowns = new Map<string, CooldownState>();
+const cooldownFor = (providerId: string, keyIndex: number) => providerCooldowns.get(providerId + ":" + keyIndex);
+const cooldownDuration = (status: number) => status === 429 ? 60_000 : status === 401 || status === 403 ? 300_000 : status === 404 ? 3_600_000 : status >= 500 ? 20_000 : 10_000;
+const cooldownReason = (status: number): CooldownReason => status === 429 ? "rate_limited" : status === 401 || status === 403 ? "auth_error" : status >= 500 ? "server_error" : "provider_error";
+
 export class ProviderHttpError extends Error {
   constructor(readonly status:number,message:string){super(message);this.name="ProviderHttpError";}
 }
@@ -127,11 +134,18 @@ export async function routeChat({department="chat",preferredProvider="auto",task
     const keys=p.secretNames.filter(n=>n!=="CLOUDFLARE_ACCOUNT_ID").map(secret).filter(Boolean);
     if(!hasSecrets(p)||keys.length===0) continue;
     for(let i=0;i<keys.length;i++) {
-      try { return {...await callProvider(p,department,system,messages,tools,keys[i]),fallbacks:attempts}; }
-      catch(error) {
+      const cooling=cooldownFor(p.id,i);
+      if(cooling && cooling.until>Date.now()) { attempts.push(p.id+": cooldown"); continue; }
+      try {
+        const result=await callProvider(p,department,system,messages,tools,keys[i]);
+        providerCooldowns.delete(p.id+":"+i);
+        return {...result,fallbacks:attempts};
+      } catch(error) {
         const status=error instanceof ProviderHttpError?error.status:0;
         attempts.push(p.id+": "+(status||"network_error"));
-        console.error("ai_provider_attempt_failed",{provider:p.id,department,status,attempt:i+1});
+        const duration=cooldownDuration(status);
+        providerCooldowns.set(p.id+":"+i,{until:Date.now()+duration,reason:cooldownReason(status)});
+        console.error("ai_provider_attempt_failed",{provider:p.id,department,status,attempt:i+1,cooldown_ms:duration});
         if(!retryable(error)) break;
       }
     }
