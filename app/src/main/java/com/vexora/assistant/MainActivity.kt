@@ -3,8 +3,15 @@ package com.vexora.assistant
 import android.Manifest
 import android.app.role.RoleManager
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +47,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.json.JSONObject
 import org.json.JSONArray
 import java.time.Instant
@@ -70,6 +81,8 @@ class MainActivity : FragmentActivity() {
     private var chatError by mutableStateOf<String?>(null)
     private var authBusy by mutableStateOf(false)
     private var chatBusy by mutableStateOf(false)
+    private var chatGenerationJob: kotlinx.coroutines.Job? = null
+    private var attachmentUploadStatus by mutableStateOf<String?>(null)
     private val chatRepository = ChatRepository()
     private val lowDataAiClient by lazy {
         val app = application as VexoraApplication
@@ -145,6 +158,17 @@ class MainActivity : FragmentActivity() {
     private var wakeWordCommandInProgress = false
     private var floatingOrbEnabled by mutableStateOf(false)
     private var recordingActive by mutableStateOf(false)
+    private var latestGeneratedMediaPath by mutableStateOf<String?>(null)
+    private var latestGeneratedMediaName by mutableStateOf<String?>(null)
+    private var latestGeneratedMediaMime by mutableStateOf<String?>(null)
+    private var backgroundReplyReceiverRegistered = false
+    private val backgroundReplyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val command = intent?.getStringExtra(WakeWordService.EXTRA_BACKGROUND_COMMAND).orEmpty()
+            val reply = intent?.getStringExtra(WakeWordService.EXTRA_BACKGROUND_REPLY).orEmpty()
+            appendBackgroundVoiceReply(command, reply)
+        }
+    }
     private var pendingOrbPermission = false
 
     private val assistantRoleLauncher = registerForActivityResult(
@@ -166,6 +190,10 @@ class MainActivity : FragmentActivity() {
         auth = SupabaseClient(applicationContext)
         scheduleMemorySync()
         voiceLanguageTag = backgroundPrefs.getString("voice_language_tag", "ur-PK") ?: "ur-PK"
+        voiceOutputEnabled = backgroundPrefs.getBoolean("voice_output_enabled", true)
+        voiceOutputMuted = backgroundPrefs.getBoolean("voice_output_muted", false)
+        dualTts.setEnabled(voiceOutputEnabled)
+        dualTts.setMuted(voiceOutputMuted)
         dualTts.setLanguageTag(voiceLanguageTag)
         femaleVoicePreferred = backgroundPrefs.getBoolean("female_voice_preferred", true)
         dualTts.setFemaleVoicePreferred(femaleVoicePreferred)
@@ -178,6 +206,9 @@ class MainActivity : FragmentActivity() {
         wakeWordEnabled = backgroundPrefs.getBoolean("wake_word_enabled", false)
         floatingOrbEnabled = backgroundPrefs.getBoolean("floating_orb_enabled", false)
         recordingActive = getSharedPreferences("vexora_recorder_state", MODE_PRIVATE).getBoolean("recording_active", false)
+        latestGeneratedMediaPath = backgroundPrefs.getString("latest_generated_media_path", null)
+        latestGeneratedMediaName = backgroundPrefs.getString("latest_generated_media_name", null)
+        latestGeneratedMediaMime = backgroundPrefs.getString("latest_generated_media_mime", null)
         if (wakeWordEnabled && !backgroundPrefs.getBoolean("wake_word_paused", false) && !recordingActive &&
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             startWakeWordService()
@@ -224,22 +255,61 @@ class MainActivity : FragmentActivity() {
                             messages = messages,
                             busy = chatBusy,
                             error = chatError,
-                            onMenu = { screen = AppScreen.SIDEBAR; loadChats() },
+                            onMenu = { loadChats() },
                             onVoice = { if (wakeWordEnabled) stopService(Intent(this, WakeWordService::class.java)); screen = AppScreen.VOICE },
                             onPlugins = { screen = AppScreen.PLUGINS },
                             onMemory = ::openMemory,
                             onLiveMedia = { if (session == null) screen = AppScreen.LOGIN else requestLiveMediaAccess() },
                             onSend = ::sendMessage,
-                            onStopAutomation = { chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi screen automation active nahi hai." },
-                            onNewChat = { selectedChatId = null; messages.clear(); chatError = null },
+                            onStopAutomation = {
+                                val generation = chatGenerationJob
+                                if (generation?.isActive == true) {
+                                    generation.cancel()
+                                    chatBusy = false
+                                    chatError = null
+                                } else {
+                                    chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi active generation ya screen automation nahi hai."
+                                }
+                            },
+                            onNewChat = { chatGenerationJob?.cancel(); chatBusy = false; selectedChatId = null; messages.clear(); chatError = null },
                             recordingActive = recordingActive,
                             connectivityMode = networkDecision?.mode?.name ?: connectivityMode.name,
                             aiDepartment = aiDepartment,
                             aiProvider = aiProvider,
                             onAISelection = ::updateAiSelection,
-                            onMedia = { screen = AppScreen.MEDIA }
+                            onMedia = { screen = AppScreen.MEDIA },
+                            generatedMediaPath = latestGeneratedMediaPath,
+                            generatedMediaName = latestGeneratedMediaName,
+                            generatedMediaMime = latestGeneratedMediaMime,
+                            recentChats = chats,
+                            onOpenChat = { chatGenerationJob?.cancel(); chatBusy = false; openChat(it) },
+                            onSettings = { screen = AppScreen.SETTINGS },
+                            onAttachmentSelected = { uri, name, mime, prompt -> sendChatAttachment(uri, name, mime, prompt) },
+                            onLoadAttachment = { objectPath -> withContext(Dispatchers.IO) { continuityRepository.downloadPrivateMedia(auth.validSession(), objectPath) } },
+                            attachmentStatus = attachmentUploadStatus,
+                            onNetworkModeToggle = {
+                                val next = if (networkModeOverride == com.vexora.assistant.network.router.NetworkModeOverride.OFFLINE)
+                                    com.vexora.assistant.network.router.NetworkModeOverride.LOW_DATA_ONLINE
+                                else com.vexora.assistant.network.router.NetworkModeOverride.OFFLINE
+                                updateNetworkModeOverride(next.name)
+                            }
                         )
-                        AppScreen.MEDIA -> MediaStudioScreen(onBack = { screen = AppScreen.CHAT })
+                        AppScreen.MEDIA -> MediaStudioScreen(
+                            onBack = { screen = AppScreen.CHAT },
+                            onGeneratedMedia = { path, name, mime ->
+                                latestGeneratedMediaPath = path
+                                latestGeneratedMediaName = name
+                                latestGeneratedMediaMime = mime
+                                val mediaTime = java.time.Instant.now().toString()
+                                messages.add(StoredMessage("generated-media-$mediaTime", selectedChatId ?: "media-local", "assistant", "Generated media: $name", mediaTime))
+                                backgroundPrefs.edit()
+                                    .putString("latest_generated_media_path", path)
+                                    .putString("latest_generated_media_name", name)
+                                    .putString("latest_generated_media_mime", mime)
+                                    .apply()
+                                screen = AppScreen.CHAT
+                            }
+                        )
                         AppScreen.SIDEBAR -> SidebarScreen(
                             chats = chats,
                             onBack = { screen = AppScreen.CHAT },
@@ -273,6 +343,7 @@ class MainActivity : FragmentActivity() {
                         )
                         AppScreen.PLUGINS -> PluginsHubScreen(
                             registry = (application as VexoraApplication).pluginRegistry,
+                            hybridManager = (application as VexoraApplication).hybridPluginManager,
                             appContext = applicationContext,
                             onBack = { screen = AppScreen.CHAT }
                         )
@@ -308,8 +379,16 @@ class MainActivity : FragmentActivity() {
                                 backgroundPrefs.edit().putString("voice_language_tag", tag).apply()
                                 dualTts.setLanguageTag(tag)
                             },
-                            onVoiceOutputEnabledChange = { voiceOutputEnabled = it; dualTts.setEnabled(it) },
-                            onVoiceOutputMutedChange = { voiceOutputMuted = it; dualTts.setMuted(it) },
+                            onVoiceOutputEnabledChange = { enabled ->
+                                voiceOutputEnabled = enabled
+                                backgroundPrefs.edit().putBoolean("voice_output_enabled", enabled).apply()
+                                dualTts.setEnabled(enabled)
+                            },
+                            onVoiceOutputMutedChange = { muted ->
+                                voiceOutputMuted = muted
+                                backgroundPrefs.edit().putBoolean("voice_output_muted", muted).apply()
+                                dualTts.setMuted(muted)
+                            },
                             onVoiceOutputStop = { dualTts.stop() },
                             onContinuity = { screen = AppScreen.CONTINUITY; refreshContinuityData() },
                             aiProviderSettings = aiProviderSettings,
@@ -359,13 +438,62 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (!backgroundReplyReceiverRegistered) {
+            val filter = IntentFilter(WakeWordService.ACTION_BACKGROUND_REPLY)
+            androidx.core.content.ContextCompat.registerReceiver(
+                this,
+                backgroundReplyReceiver,
+                filter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            backgroundReplyReceiverRegistered = true
+        }
+        consumePendingBackgroundVoiceReply()
+    }
+
     override fun onStop() {
+        if (backgroundReplyReceiverRegistered) {
+            runCatching { unregisterReceiver(backgroundReplyReceiver) }
+            backgroundReplyReceiverRegistered = false
+        }
         super.onStop()
         if (securityPlugin.isAppLockEnabled() && screen != AppScreen.LOGIN && !openingLiveMedia) {
             appUnlocked = false
             VisionFrameStore.setPaused(true)
             screen = AppScreen.SPLASH
         }
+    }
+
+    private fun consumePendingBackgroundVoiceReply() {
+        val command = backgroundPrefs.getString("background_voice_command", null)
+        val reply = backgroundPrefs.getString("background_voice_reply", null)
+        if (!command.isNullOrBlank() && !reply.isNullOrBlank()) {
+            appendBackgroundVoiceReply(command, reply)
+            backgroundPrefs.edit()
+                .remove("background_voice_command")
+                .remove("background_voice_reply")
+                .apply()
+        }
+    }
+
+    private fun appendBackgroundVoiceReply(command: String, reply: String) {
+        if (command.isBlank() || reply.isBlank()) return
+        val now = Instant.now().toString()
+        val chatId = backgroundPrefs.getString("background_voice_chat_id", null)
+            ?: selectedChatId ?: "background-voice"
+        selectedChatId = chatId
+        if (messages.none { it.content == command && it.role == "user" && it.chatId == chatId }) {
+            messages.clear()
+            messages.add(StoredMessage("background-user-$now", chatId, "user", command, now))
+            messages.add(StoredMessage("background-assistant-$now", chatId, "assistant", reply, now))
+        }
+        loadChats()
+        backgroundPrefs.edit()
+            .remove("background_voice_command")
+            .remove("background_voice_reply")
+            .apply()
     }
 
     private fun consumeWakeWordCommand(intent: Intent?): String? {
@@ -834,6 +962,7 @@ class MainActivity : FragmentActivity() {
     private fun downloadContinuityMedia(objectPath: String, mimeType: String) {
         if (continuityBusy) return
         continuityBusy = true
+        attachmentUploadStatus = "Preparing private media download…"
         lifecycleScope.launch {
             try {
                 val bytes = withContext(Dispatchers.IO) {
@@ -1415,7 +1544,121 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun sendMessage(text: String, skipPermissionCheck: Boolean = false, inputChannel: com.vexora.assistant.core.plugin.InputChannel = com.vexora.assistant.core.plugin.InputChannel.TEXT) {
+    private suspend fun extractPdfText(uri: Uri): String = withContext(Dispatchers.IO) {
+        val descriptor = contentResolver.openFileDescriptor(uri, "r")
+            ?: throw IllegalStateException("PDF file open nahi ho saki.")
+        val renderer = PdfRenderer(descriptor)
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        try {
+            if (renderer.pageCount == 0) throw IllegalArgumentException("PDF mein koi page nahi hai.")
+            val output = StringBuilder()
+            val pageCount = minOf(renderer.pageCount, 8)
+            for (index in 0 until pageCount) {
+                val page = renderer.openPage(index)
+                try {
+                    val scale = minOf(2.0, 1800.0 / maxOf(page.width, page.height))
+                    val bitmap = Bitmap.createBitmap(
+                        (page.width * scale).toInt().coerceAtLeast(1),
+                        (page.height * scale).toInt().coerceAtLeast(1),
+                        Bitmap.Config.ARGB_8888
+                    )
+                    try {
+                        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        val result = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0)))
+                        if (result.text.isNotBlank()) output.append(result.text).append("\n")
+                    } finally {
+                        bitmap.recycle()
+                    }
+                } finally {
+                    page.close()
+                }
+                if (output.length >= 12000) break
+            }
+            output.toString().take(12000).ifBlank { throw IllegalArgumentException("PDF se readable text extract nahi hua.") }
+        } finally {
+            recognizer.close()
+            renderer.close()
+            descriptor.close()
+        }
+    }
+
+    private fun sendChatAttachment(uri: Uri, name: String, mimeType: String, userPrompt: String = "") {
+        if (chatBusy || attachmentUploadStatus != null) {
+            chatError = "Pehle current response stop ya complete hone dein."
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > 8 * 1024 * 1024) throw IllegalArgumentException("Attachment 8 MB se chhoti honi chahiye.")
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    } ?: throw IllegalStateException("Selected attachment read nahi ho saki.")
+                }
+                when {
+                    mimeType.startsWith("image/") -> {
+                        attachmentUploadStatus = "Sending image to VEXORA…"
+                        if (aiProvider !in setOf("auto", "google")) {
+                            throw IllegalArgumentException("Image understanding ke liye AI Provider ko Automatic ya Gemini par set karein.")
+                        }
+                        var safeMime = mimeType.lowercase()
+                        var imageBytes = bytes
+                        if (safeMime !in setOf("image/jpeg", "image/png", "image/webp")) {
+                            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                ?: throw IllegalArgumentException("Is image format ko phone decode nahi kar saka.")
+                            val output = java.io.ByteArrayOutputStream()
+                            decoded.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, output)
+                            decoded.recycle()
+                            imageBytes = output.toByteArray()
+                            safeMime = "image/jpeg"
+                        }
+                        val objectPath = runCatching {
+                            val active = withContext(Dispatchers.IO) { auth.validSession() }
+                            val uploaded = withContext(Dispatchers.IO) {
+                                continuityRepository.uploadPrivateMedia(active, imageBytes, safeMime)
+                            }
+                            uploaded.optString("object_path").takeIf { it.isNotBlank() }
+                        }.getOrNull()
+                        attachmentUploadStatus = "Image ready — starting AI response…"
+                        sendMessage(
+                            userPrompt.ifBlank { "Please inspect this attached image and answer based on what is visible: $name" },
+                            attachmentBytes = imageBytes,
+                            attachmentMimeType = safeMime,
+                            attachmentLabel = name,
+                            attachmentObjectPath = objectPath
+                        )
+                    }
+                    mimeType == "application/pdf" -> {
+                        attachmentUploadStatus = "Reading PDF pages…"
+                        val extracted = extractPdfText(uri)
+                        attachmentUploadStatus = "PDF ready — starting AI response…"
+                        sendMessage((userPrompt.ifBlank { "Please read and help with the attached PDF $name" }) + ":\n\n$extracted", attachmentLabel = name)
+                    }
+                    mimeType == "text/plain" || mimeType == "text/markdown" || mimeType == "application/json" || mimeType == "text/csv" -> {
+                        val text = bytes.toString(Charsets.UTF_8).take(12000)
+                        attachmentUploadStatus = "File ready — starting AI response…"
+                        sendMessage((userPrompt.ifBlank { "Please read and help with the attached file $name" }) + ":\n\n$text", attachmentLabel = name)
+                    }
+                    else -> throw IllegalArgumentException("Choose an image, PDF, or text/Markdown/JSON/CSV file. Word documents are not supported yet.")
+                }
+            } catch (error: Exception) {
+                chatError = error.message ?: "Attachment send nahi ho saki."
+            } finally {
+                attachmentUploadStatus = null
+            }
+        }
+    }
+
+    private fun sendMessage(text: String, skipPermissionCheck: Boolean = false, inputChannel: com.vexora.assistant.core.plugin.InputChannel = com.vexora.assistant.core.plugin.InputChannel.TEXT, attachmentBytes: ByteArray? = null, attachmentMimeType: String? = null, attachmentLabel: String? = null, attachmentObjectPath: String? = null) {
         if (text.isBlank()) { finishWakeWordCommand(); return }
         if (text.trim().lowercase(java.util.Locale.ROOT) in setOf("repeat last workflow", "run last workflow", "repeat last task")) {
             val routine = commandMemoryBrain.latestWorkflow(session?.userId)
@@ -1454,7 +1697,7 @@ class MainActivity : FragmentActivity() {
                                 return@launch
                             }
                         }
-                        val reply = report.event.status + ": " + report.event.message + " [" + report.event.tier + "]"
+                        val reply = report.event.status + ": " + report.event.message
                         val now = java.time.Instant.now().toString()
                         val localChat = selectedChatId ?: "plugin-local"
                         messages.add(StoredMessage("plugin-user-$now", localChat, "user", text, now))
@@ -1496,7 +1739,7 @@ class MainActivity : FragmentActivity() {
             }
             return
         }
-        if (commandRouter.isVisionCommand(text)) {
+        if (attachmentBytes == null && commandRouter.isVisionCommand(text)) {
             executeVisionMessage(text)
             return
         }
@@ -1554,7 +1797,7 @@ class MainActivity : FragmentActivity() {
                     }
                     val reply = localCommand?.reply ?: hybridPluginReply ?: when {
                         localMatches.isNotEmpty() && listOf("remember", "recall", "yaad", "memory", "pasand", "preference", "mood", "what did i say").any { text.contains(it, true) } ->
-                            "Phone ki local memory se yeh mila:\\n" + localMatches.joinToString("\\n")
+                            "Phone ki local memory se yeh mila:\n" + localMatches.joinToString("\n")
                         localPersona != null && listOf("sad", "upset", "pareshan", "udaas", "lonely", "calm", "relax", "sukoon", "tension", "joke", "funny", "music", "song", "اداس", "پریشان").any { text.contains(it, true) } ->
                             localPersona.offlineReply(text).also { commandMemoryBrain.recordMood(localPersona.currentMoodName(), session?.userId) }
                         else -> OfflineFeaturePolicy.unavailable("Cloud AI chat")
@@ -1585,17 +1828,38 @@ class MainActivity : FragmentActivity() {
         chatError = null
         val existingChatId = selectedChatId
         val knownChats = chats.toList()
-        lifecycleScope.launch {
+        val requestId = java.util.UUID.randomUUID().toString()
+        val optimisticChatId = existingChatId ?: "pending-$requestId"
+        val optimisticUserId = "optimistic-user-$requestId"
+        val streamingAssistantId = "streaming-assistant-$requestId"
+        val optimisticTime = java.time.Instant.now().toString()
+        messages.add(StoredMessage(optimisticUserId, optimisticChatId, "user", text, optimisticTime))
+        messages.add(StoredMessage(streamingAssistantId, optimisticChatId, "assistant", "Thinking…", optimisticTime))
+        fun updateOptimisticMessage(id: String, chatId: String, content: String) {
+            runOnUiThread {
+                val index = messages.indexOfFirst { it.id == id }
+                if (index >= 0) {
+                    val current = messages[index]
+                    messages[index] = current.copy(chatId = chatId, content = content)
+                } else {
+                    messages.add(StoredMessage(id, chatId, "assistant", content, java.time.Instant.now().toString()))
+                }
+            }
+        }
+        chatGenerationJob = lifecycleScope.launch {
             try {
                 val chatId = withContext(Dispatchers.IO) {
                     val activeSession = auth.currentSession() ?: auth.validSession()
                     memoryPlugin.captureConversation(activeSession, text)
                     val chat = existingChatId?.let { id -> knownChats.firstOrNull { it.id == id } }
                         ?: chatRepository.createChat(activeSession, text.take(48))
-                    chatRepository.addMessage(activeSession, chat.id, "user", text)
+                    val persistedText = if (attachmentLabel != null) text + "\n\n[Attachment: " + attachmentLabel + attachmentObjectPath?.let { " | private object: $it" }.orEmpty() + attachmentMimeType?.let { " | mime: $it" }.orEmpty() + "]" else text
+                    chatRepository.addMessage(activeSession, chat.id, "user", persistedText)
                     chat.id
                 }
                 selectedChatId = chatId
+                updateOptimisticMessage(optimisticUserId, chatId, text)
+                updateOptimisticMessage(streamingAssistantId, chatId, "Thinking…")
                 val history = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), chatId)
                 }
@@ -1612,7 +1876,7 @@ class MainActivity : FragmentActivity() {
                 val selection = app.smallFirstSelector.select(app.runtimeSignalsProvider.sample(), detailNeed)
                 val routerOnline = app.autoNetworkRouter.evaluateForRequest().mode ==
                     com.vexora.assistant.network.router.NetworkMode.LOW_DATA_ONLINE
-                val hybridOnlineResult = withContext(Dispatchers.IO) {
+                val hybridOnlineResult = if (attachmentBytes == null) withContext(Dispatchers.IO) {
                     val active = auth.validSession()
                     val pluginContext = com.vexora.assistant.core.plugin.PluginContext(
                         applicationContext, routerOnline, active.userId
@@ -1628,13 +1892,14 @@ class MainActivity : FragmentActivity() {
                             lightweightOnly = selection.tier == com.vexora.assistant.core.plugin.SizeTier.SMALL
                         )
                     }
-                }
+                } else null
                 val hybridOnlineReply = when (hybridOnlineResult) {
                     is com.vexora.assistant.core.plugin.PluginResult.Success -> hybridOnlineResult.message
                     is com.vexora.assistant.core.plugin.PluginResult.Failure -> hybridOnlineResult.message
                     is com.vexora.assistant.core.plugin.PluginResult.PermissionRequired -> hybridOnlineResult.message
                     null -> null
                 }
+                val streamedReply = StringBuilder()
                 val geminiReply = hybridOnlineReply ?: withContext(Dispatchers.IO) {
                     val active = auth.validSession()
                     val relevant = memoryPlugin.relevantContext(active, text) + commandMemoryBrain.recentContext(text, 5, active.userId)
@@ -1653,7 +1918,13 @@ class MainActivity : FragmentActivity() {
                         relevantMemories = relevant,
                         timezone = java.util.TimeZone.getDefault().id,
                         department = aiDepartment,
-                        preferredProvider = aiProvider
+                        preferredProvider = aiProvider,
+                        onChunk = { chunk ->
+                            val current = streamedReply.append(chunk).toString()
+                            updateOptimisticMessage(streamingAssistantId, chatId, current)
+                        },
+                        imageBytes = attachmentBytes,
+                        imageMimeType = attachmentMimeType
                     )) {
                         is com.vexora.assistant.ai.online_engine.LowDataAiResult.Success -> {
                             val call = result.toolCalls.firstOrNull()
@@ -1683,6 +1954,7 @@ class MainActivity : FragmentActivity() {
                     }
                 }
                 if (geminiReply.startsWith("__VEXORA_FUNCTION__")) {
+                    updateOptimisticMessage(streamingAssistantId, chatId, "Running the requested action…")
                     if (!commandRouter.isVisionFunctionReply(geminiReply)) {
                         executeFunctionReply(geminiReply)
                         return@launch
@@ -1745,17 +2017,25 @@ class MainActivity : FragmentActivity() {
                 chatError = null
                 loadChats()
             } catch (e: Exception) {
-                chatError = e.message ?: "Message send nahi hua. Dobara koshish karein."
+                if (e is kotlinx.coroutines.CancellationException) {
+                    updateOptimisticMessage(streamingAssistantId, selectedChatId ?: optimisticChatId, "Generation stopped.")
+                    throw e
+                }
+                val message = e.message ?: "Message send nahi hua. Dobara koshish karein."
+                chatError = message
+                updateOptimisticMessage(streamingAssistantId, selectedChatId ?: optimisticChatId, "Could not generate a response: $message")
                 selectedChatId?.let { id ->
                     try {
                         val refreshed = withContext(Dispatchers.IO) {
                             chatRepository.listMessages(auth.validSession(), id)
                         }
                         replaceMessagesWithLocal(id, refreshed)
+                        updateOptimisticMessage(streamingAssistantId, id, "Could not generate a response: $message")
                     } catch (_: Exception) { /* Keep the original readable error. */ }
                 }
             } finally {
                 chatBusy = false
+                chatGenerationJob = null
                 finishWakeWordCommand()
             }
         }

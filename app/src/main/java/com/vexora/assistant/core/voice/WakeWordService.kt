@@ -21,6 +21,9 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.core.app.NotificationCompat
 import com.vexora.assistant.MainActivity
+import com.vexora.assistant.SupabaseClient
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import com.vexora.assistant.plugins.presence.WakeWordCommandMatcher
 import java.util.Locale
 
@@ -42,6 +45,8 @@ class WakeWordService : Service(), RecognitionListener {
     private var restartRunnable: Runnable? = null
     private var notificationWakeCommand: String? = null
     private var notificationOpenVoice = false
+    private var responseTts: TextToSpeech? = null
+    @Volatile private var processingCommand = false
     private val presencePrefs by lazy { getSharedPreferences("vexora_background_controls", MODE_PRIVATE) }
 
     override fun onCreate() {
@@ -58,6 +63,7 @@ class WakeWordService : Service(), RecognitionListener {
                 manuallyPaused = false
                 presencePrefs.edit().putBoolean("wake_word_enabled", false).putBoolean("wake_word_paused", false).putBoolean("wake_word_manually_paused", false).remove("wake_command_token").apply()
                 stopListening()
+                responseTts?.shutdown(); responseTts = null
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
@@ -138,7 +144,7 @@ class WakeWordService : Service(), RecognitionListener {
                 deliverCommand(command)
                 return
             }
-            scheduleRestart(350L)
+            scheduleRestart(2500L)
             return
         }
 
@@ -155,38 +161,144 @@ class WakeWordService : Service(), RecognitionListener {
                         updateNotification("No command heard. Still listening for VEXORA.")
                     }
                 }, COMMAND_CAPTURE_TIMEOUT_MS)
-                scheduleRestart(250L)
+                scheduleRestart(1200L)
             } else {
                 deliverCommand(match)
             }
             return
         }
-        scheduleRestart(350L)
+        scheduleRestart(2500L)
     }
 
     private fun deliverCommand(command: String) {
+        if (processingCommand) return
         awaitingCommand = false
         paused = true
+        processingCommand = true
         presencePrefs.edit().putBoolean("wake_word_paused", true).apply()
         stopListening()
-        notificationWakeCommand = command
+        notificationWakeCommand = null
         notificationOpenVoice = false
-        val commandToken = java.util.UUID.randomUUID().toString()
-        presencePrefs.edit().putString("wake_command_token", commandToken).apply()
-        updateNotification("Command captured — tap to run it in VEXORA")
-        // Android 10+ can block background activity launches. Keep the command
-        // in the foreground-service notification's content PendingIntent instead.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            val launch = Intent(this, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                putExtra(EXTRA_WAKE_COMMAND, command)
-                putExtra(EXTRA_WAKE_COMMAND_TOKEN, commandToken)
+        updateNotification("VEXORA is processing your voice command…")
+
+        // Plain chat requests are handled inside the already-running foreground
+        // service. Android does not allow a background service to silently open
+        // an Activity; device actions are therefore returned to the app for approval.
+        Thread({
+            val reply = runCatching {
+                val client = SupabaseClient(applicationContext)
+                val offline = presencePrefs.getString("network_mode_override", "AUTO") == "OFFLINE"
+                val activeSession = if (offline) client.currentSession() else client.validSession()
+                val answer = if (offline) {
+                    val normalized = command.lowercase(Locale.ROOT)
+                    when {
+                        normalized in setOf("hello", "hi", "hey", "salam", "assalamualaikum", "how are you", "kya haal hai") ->
+                            "Hello! VEXORA yahan hai. Offline mode active hai aur main local commands ke liye ready hoon."
+                        normalized.contains("time") || normalized.contains("waqt") ->
+                            "Abhi waqt ${java.text.SimpleDateFormat("hh:mm a", Locale.getDefault()).format(java.util.Date())} hai."
+                        normalized.contains("date") || normalized.contains("tareekh") ->
+                            "Aaj ${java.text.SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(java.util.Date())} hai."
+                        else ->
+                            "VEXORA Offline mode mein active hai. Is sawal ke liye cloud AI chahiye; Online mode on karein. Local device commands app ke andar available hain."
+                    }
+                } else {
+                    client.askGemini(activeSession ?: throw IllegalStateException("Please sign in to VEXORA first."), listOf("user" to command))
+                }
+                if (!answer.startsWith("__VEXORA_FUNCTION__") && activeSession != null) {
+                    runCatching {
+                        val repository = com.vexora.assistant.ChatRepository()
+                        val savedChatId = presencePrefs.getString("background_voice_chat_id", null)
+                        val chatId = if (savedChatId.isNullOrBlank()) {
+                            repository.createChat(activeSession, "VEXORA Background Voice").id.also {
+                                presencePrefs.edit().putString("background_voice_chat_id", it).apply()
+                            }
+                        } else savedChatId
+                        repository.addMessage(activeSession, chatId, "user", command)
+                        repository.addMessage(activeSession, chatId, "assistant", answer)
+                    }
+                }
+                answer
+            }.getOrElse { error ->
+                "VEXORA response available nahi: ${error.message ?: "request failed"}. App khol kar dobara try karein."
             }
-            runCatching { startActivity(launch) }
-                .onFailure { updateNotification("Command captured. VEXORA kholne ke liye notification tap karein.") }
-        } else {
-            updateNotification("Command captured. VEXORA kholne aur run karne ke liye notification tap karein.")
+
+            handler.post {
+                if (reply.startsWith("__VEXORA_FUNCTION__")) {
+                    processingCommand = false
+                    notificationWakeCommand = command
+                    val commandToken = java.util.UUID.randomUUID().toString()
+                    presencePrefs.edit()
+                        .putString("wake_command_token", commandToken)
+                        .putBoolean("wake_word_paused", true)
+                        .apply()
+                    updateNotification("Device action ready — VEXORA khol kar fingerprint/PIN se approve karein")
+                } else {
+                    presencePrefs.edit()
+                        .putString("background_voice_command", command)
+                        .putString("background_voice_reply", reply)
+                        .apply()
+                    sendBroadcast(
+                        Intent(ACTION_BACKGROUND_REPLY).setPackage(packageName)
+                            .putExtra(EXTRA_BACKGROUND_COMMAND, command)
+                            .putExtra(EXTRA_BACKGROUND_REPLY, reply)
+                    )
+                    speakBackgroundReply(reply)
+                }
+            }
+        }, "VEXORA-background-voice").also { commandThread ->
+            commandThread.isDaemon = true
+            commandThread.start()
         }
+    }
+
+    private fun speakBackgroundReply(reply: String) {
+        if (!presencePrefs.getBoolean("voice_output_enabled", true) ||
+            presencePrefs.getBoolean("voice_output_muted", false)) {
+            finishBackgroundResponse()
+            return
+        }
+        responseTts?.shutdown()
+        responseTts = TextToSpeech(applicationContext) { status ->
+            if (status != TextToSpeech.SUCCESS) {
+                finishBackgroundResponse()
+                return@TextToSpeech
+            }
+            val languageTag = presencePrefs.getString("voice_language_tag", "ur-PK") ?: "ur-PK"
+            val selectedLocale = Locale.forLanguageTag(languageTag)
+            val engine = responseTts ?: return@TextToSpeech
+            val languageResult = engine.setLanguage(selectedLocale)
+            if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                engine.language = Locale.getDefault()
+            }
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) = Unit
+                override fun onDone(utteranceId: String?) {
+                    handler.post { finishBackgroundResponse() }
+                }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    handler.post { finishBackgroundResponse() }
+                }
+            })
+            val speakResult = engine.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "vexora-background-reply")
+            if (speakResult == TextToSpeech.ERROR) {
+                finishBackgroundResponse()
+            } else {
+                updateNotification("VEXORA is speaking: " + reply.take(90))
+            }
+        }
+    }
+
+    private fun finishBackgroundResponse() {
+        responseTts?.stop()
+        responseTts?.shutdown()
+        responseTts = null
+        processingCommand = false
+        paused = false
+        presencePrefs.edit().putBoolean("wake_word_paused", false).apply()
+        updateNotification("Listening for Hey VEXORA")
+        startListening()
     }
 
     override fun onError(error: Int) {
@@ -194,10 +306,18 @@ class WakeWordService : Service(), RecognitionListener {
     }
 
     private fun scheduleRestart(delay: Long) {
+        // Android SpeechRecognizer is a one-shot API. Recreating a recognition
+        // request immediately after every result makes the microphone privacy
+        // indicator flicker and can starve other audio clients. Keep exactly one
+        // pending restart and enforce a cooldown between recognition sessions.
         restartRunnable?.let(handler::removeCallbacks)
         if (listening && !paused) {
-            restartRunnable = Runnable { listenAgain() }
-            handler.postDelayed(restartRunnable!!, delay)
+            val safeDelay = maxOf(delay, MIN_RECOGNITION_RESTART_MS)
+            restartRunnable = Runnable {
+                restartRunnable = null
+                if (listening && !paused) listenAgain()
+            }
+            handler.postDelayed(restartRunnable!!, safeDelay)
         }
     }
 
@@ -319,6 +439,8 @@ class WakeWordService : Service(), RecognitionListener {
 
     override fun onDestroy() {
         stopListening()
+        responseTts?.shutdown()
+        responseTts = null
         super.onDestroy()
     }
 
@@ -332,8 +454,12 @@ class WakeWordService : Service(), RecognitionListener {
         const val EXTRA_OPEN_VOICE = "vexora_widget_voice"
         const val EXTRA_WAKE_COMMAND = "vexora_wake_command"
         const val EXTRA_WAKE_COMMAND_TOKEN = "vexora_wake_command_token"
+        const val ACTION_BACKGROUND_REPLY = "com.vexora.assistant.action.BACKGROUND_VOICE_REPLY"
+        const val EXTRA_BACKGROUND_COMMAND = "vexora_background_command"
+        const val EXTRA_BACKGROUND_REPLY = "vexora_background_reply"
         private const val CHANNEL_ID = "vexora_wake_word"
         private const val NOTIFICATION_ID = 4101
         private const val COMMAND_CAPTURE_TIMEOUT_MS = 10_000L
+        private const val MIN_RECOGNITION_RESTART_MS = 2500L
     }
 }

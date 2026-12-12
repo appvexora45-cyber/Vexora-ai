@@ -1,6 +1,6 @@
 export type Department = "chat" | "coding";
 type ProviderId = "google" | "openai" | "groq" | "sambanova" | "openrouter" | "cloudflare" | "cohere" | "deepseek";
-type ChatMessage = { role: string; parts: { text: string }[] };
+type ChatMessage = { role: string; parts: { text?: string; inlineData?: { mimeType: string; data: string } }[] };
 type ToolDecl = { functionDeclarations: Array<{name:string;description:string;parameters:Record<string,unknown>}> };
 type Provider = { id:ProviderId; label:string; secretNames:string[]; endpoint:string; adapter:string; models:Partial<Record<Department,string>>; priority:Partial<Record<Department,number>>; freeTier:string; deepPriority?:number; codingFixPriority?:number; codingRole?:string; autoEligible:boolean; costClass:string };
 const providers: Provider[] = [
@@ -32,18 +32,55 @@ function parseOpenAiTools(message:any) {
   return null;
 }
 function safeJson(value:string) { try{return JSON.parse(value)}catch{return {}} }
-async function callProvider(p:Provider,department:Department,system:string,messages:ChatMessage[],tools:ToolDecl,key:string,maxOutputTokens:number) {
+async function callProvider(p:Provider,department:Department,system:string,messages:ChatMessage[],tools:ToolDecl,key:string,maxOutputTokens:number,onChunk?: (chunk:string)=>void) {
   const configuredModel=p.models[department];
   const model=p.id==="google" ? (secret("GEMINI_MODEL_LITE").trim() || configuredModel) : configuredModel;
   if(!model) throw new Error("Provider has no configured model for this department.");
   if(p.adapter==="gemini") {
-    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
+    const streaming = !!onChunk && tools.functionDeclarations.length === 0;
+    const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+
+      (streaming ? ":streamGenerateContent?alt=sse" : ":generateContent");
+    const response=await fetch(endpoint,{
       method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},
-      body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:messages,tools:[tools],toolConfig:{functionCallingConfig:{mode:"AUTO"}},generationConfig:{temperature:0.65,maxOutputTokens}}),
+      body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:messages,tools:tools.functionDeclarations.length?[tools]:undefined,
+        toolConfig:tools.functionDeclarations.length?{functionCallingConfig:{mode:"AUTO"}}:undefined,
+        generationConfig:{temperature:0.65,maxOutputTokens}}),
       signal:AbortSignal.timeout(35000)
     });
+    if(!response.ok) {
+      const data=await response.json().catch(()=>({}));
+      throw new ProviderHttpError(response.status,String(data?.error?.message??"Gemini request failed."));
+    }
+    if(streaming) {
+      if(!response.body) throw new Error("Gemini stream body unavailable.");
+      const reader=response.body.getReader();
+      const decoder=new TextDecoder();
+      let buffer="", reply="";
+      const consume=(raw:string) => {
+        const line=raw.trim();
+        if(!line.startsWith("data:")) return;
+        const payload=line.slice(5).trim();
+        if(!payload || payload==="[DONE]") return;
+        let data:any;
+        try { data=JSON.parse(payload); } catch { return; }
+        const parts=data?.candidates?.[0]?.content?.parts??[];
+        for(const part of parts) if(typeof part?.text==="string" && part.text) {
+          reply+=part.text;
+          onChunk(part.text);
+        }
+      };
+      while(true) {
+        const {value,done}=await reader.read();
+        if(done) break;
+        buffer+=decoder.decode(value,{stream:true});
+        const lines=buffer.split("\n"); buffer=lines.pop()??"";
+        for(const line of lines) consume(line);
+      }
+      if(buffer.trim()) consume(buffer);
+      if(!reply.trim()) throw new Error("Gemini returned an empty streamed response.");
+      return {reply:reply.trim(),provider:p.id,model};
+    }
     const data=await response.json().catch(()=>({}));
-    if(!response.ok) throw new ProviderHttpError(response.status,String(data?.error?.message??"Gemini request failed."));
     const parts=data?.candidates?.[0]?.content?.parts??[];
     const fc=parts.find((part:any)=>part?.functionCall)?.functionCall;
     if(fc?.name) return {function_call:{name:fc.name,args:fc.args??{}},provider:p.id,model};
@@ -52,12 +89,38 @@ async function callProvider(p:Provider,department:Department,system:string,messa
     return {reply,provider:p.id,model};
   }
   if(p.adapter==="responses") {
+    const streaming=!!onChunk && tools.functionDeclarations.length===0;
     const response=await fetch(p.endpoint,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
-      body:JSON.stringify({model,instructions:system,input:messages.map(m=>({role:m.role==="model"?"assistant":m.role,content:m.parts.map(x=>x.text).join("")})),
-        tools:tools.functionDeclarations.map(fn=>({type:"function",name:fn.name,description:fn.description,parameters:normalizeSchema(fn.parameters),strict:false})),max_output_tokens:maxOutputTokens}),
+      body:JSON.stringify({model,instructions:system,input:messages.map(m=>({role:m.role==="model"?"assistant":m.role,content:m.parts.map(x=>x.text??"").join("")})),
+        tools:tools.functionDeclarations.map(fn=>({type:"function",name:fn.name,description:fn.description,parameters:normalizeSchema(fn.parameters),strict:false})),max_output_tokens:maxOutputTokens,...(streaming?{stream:true}:{})}),
       signal:AbortSignal.timeout(35000)});
+    if(!response.ok) {
+      const data=await response.json().catch(()=>({}));
+      throw new ProviderHttpError(response.status,String(data?.error?.message??"OpenAI request failed."));
+    }
+    if(streaming) {
+      if(!response.body) throw new Error("OpenAI stream body unavailable.");
+      const reader=response.body.getReader(), decoder=new TextDecoder();
+      let buffer="", reply="";
+      const consume=(line:string) => {
+        if(!line.startsWith("data:")) return;
+        const payload=line.slice(5).trim();
+        if(!payload || payload==="[DONE]") return;
+        let event:any; try { event=JSON.parse(payload); } catch { return; }
+        const delta=event?.type==="response.output_text.delta" ? event.delta : "";
+        if(typeof delta==="string" && delta) { reply+=delta; onChunk(delta); }
+      };
+      while(true) {
+        const {value,done}=await reader.read(); if(done) break;
+        buffer+=decoder.decode(value,{stream:true});
+        const lines=buffer.split("\n"); buffer=lines.pop()??"";
+        for(const line of lines) consume(line);
+      }
+      if(buffer.trim()) consume(buffer);
+      if(!reply.trim()) throw new Error("OpenAI returned an empty streamed response.");
+      return {reply:reply.trim(),provider:p.id,model};
+    }
     const data=await response.json().catch(()=>({}));
-    if(!response.ok) throw new ProviderHttpError(response.status,String(data?.error?.message??"OpenAI request failed."));
     const call=data?.output?.find((x:any)=>x.type==="function_call");
     if(call?.name) return {function_call:{name:call.name,args:safeJson(call.arguments??"{}")},provider:p.id,model};
     const reply=(data?.output??[]).filter((x:any)=>x.type==="message").flatMap((x:any)=>x.content??[]).filter((x:any)=>x.type==="output_text").map((x:any)=>x.text).join("").trim() || String(data?.output_text??"").trim();
@@ -82,10 +145,37 @@ async function callProvider(p:Provider,department:Department,system:string,messa
     : p.endpoint;
   const headers:Record<string,string>={"Content-Type":"application/json",Authorization:"Bearer "+key};
   if(p.id==="openrouter"){headers["HTTP-Referer"]="https://vexora.ai";headers["X-Title"]="VEXORA AI";}
-  const response=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({model,messages:openAiMessages(system,messages),tools:toolList(tools),tool_choice:"auto",temperature:0.65,max_tokens:1600,
+  const streaming=!!onChunk && tools.functionDeclarations.length===0;
+  const response=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({model,messages:openAiMessages(system,messages),tools:toolList(tools),tool_choice:"auto",temperature:0.65,max_tokens:1600,stream:streaming,
     ...(p.id==="deepseek"?{thinking:{type:"disabled"}}:{})}),signal:AbortSignal.timeout(35000)});
+  if(!response.ok) {
+    const data=await response.json().catch(()=>({}));
+    throw new ProviderHttpError(response.status,String(data?.error?.message??data?.message??"Provider request failed."));
+  }
+  if(streaming) {
+    if(!response.body) throw new Error(p.label+" stream body unavailable.");
+    const reader=response.body.getReader(), decoder=new TextDecoder();
+    let buffer="", reply="";
+    const consume=(line:string) => {
+      if(!line.startsWith("data:")) return;
+      const payload=line.slice(5).trim();
+      if(!payload || payload==="[DONE]") return;
+      let event:any; try { event=JSON.parse(payload); } catch { return; }
+      const raw=event?.choices?.[0]?.delta?.content ?? event?.delta ?? "";
+      const delta=typeof raw==="string" ? raw : Array.isArray(raw) ? raw.map((part:any)=>part?.text??"").join("") : "";
+      if(delta) { reply+=delta; onChunk(delta); }
+    };
+    while(true) {
+      const {value,done}=await reader.read(); if(done) break;
+      buffer+=decoder.decode(value,{stream:true});
+      const lines=buffer.split("\n"); buffer=lines.pop()??"";
+      for(const line of lines) consume(line);
+    }
+    if(buffer.trim()) consume(buffer);
+    if(!reply.trim()) throw new Error(p.label+" returned an empty streamed response.");
+    return {reply:reply.trim(),provider:p.id,model};
+  }
   const data=await response.json().catch(()=>({}));
-  if(!response.ok) throw new ProviderHttpError(response.status,String(data?.error?.message??data?.message??"Provider request failed."));
   const message=data?.choices?.[0]?.message??data?.result??{};
   const toolResult=parseOpenAiTools(message);
   if(toolResult) return {...toolResult,provider:p.id,model};
@@ -93,6 +183,7 @@ async function callProvider(p:Provider,department:Department,system:string,messa
   if(!reply) throw new Error(p.label+" returned an empty response.");
   return {reply,provider:p.id,model};
 }
+
 type CooldownReason = "rate_limited" | "auth_error" | "server_error" | "provider_error";
 type CooldownState = { until: number; reason: CooldownReason };
 const providerCooldowns = new Map<string, CooldownState>();
@@ -132,15 +223,18 @@ export function getProviderRegistry() {
   return [...chat,...media];
 }
 export type ProviderControl = { enabled?: boolean; auto_enabled?: boolean; priority?: number; daily_request_limit?: number | null };
-export async function routeChat({department="chat",preferredProvider="auto",taskMode="quick",system,messages,tools,providerControls={},usageToday={},maxOutputTokens=1600}:{department:Department;preferredProvider?:string;taskMode?:"quick"|"deep"|"code_fix";system:string;messages:ChatMessage[];tools:ToolDecl;providerControls?:Record<string,ProviderControl>;usageToday?:Record<string,number>;maxOutputTokens?:number}) {
+const argumentsVisionGuard = (providerId:string, requireVision:boolean) => requireVision && providerId !== "google";
+export async function routeChat({department="chat",preferredProvider="auto",taskMode="quick",system,messages,tools,providerControls={},usageToday={},maxOutputTokens=1600,requireVision=false,onChunk}:{department:Department;preferredProvider?:string;taskMode?:"quick"|"deep"|"code_fix";system:string;messages:ChatMessage[];tools:ToolDecl;providerControls?:Record<string,ProviderControl>;usageToday?:Record<string,number>;maxOutputTokens?:number;onChunk?:(chunk:string)=>void;requireVision?:boolean}) {
   const priorityFor=(p:Provider)=>department==="coding"&&taskMode==="code_fix"?(p.codingFixPriority??p.priority[department]??999):department==="chat"&&taskMode==="deep"?(p.deepPriority??p.priority[department]??999):(p.priority[department]??999);
-  const allowed=providers.filter(p=>p.priority[department]!==undefined && providerControls[p.id]?.enabled!==false && (p.autoEligible && providerControls[p.id]?.auto_enabled!==false || p.id===preferredProvider) && (providerControls[p.id]?.daily_request_limit==null || (usageToday[p.id]??0)<providerControls[p.id]!.daily_request_limit!)).sort((a,b)=>(providerControls[a.id]?.priority??priorityFor(a))-(providerControls[b.id]?.priority??priorityFor(b)));
+  const allowed=providers.filter(p=>(!argumentsVisionGuard(p.id, requireVision)) && p.priority[department]!==undefined && providerControls[p.id]?.enabled!==false && (p.autoEligible && providerControls[p.id]?.auto_enabled!==false || p.id===preferredProvider) && (providerControls[p.id]?.daily_request_limit==null || (usageToday[p.id]??0)<providerControls[p.id]!.daily_request_limit!)).sort((a,b)=>(providerControls[a.id]?.priority??priorityFor(a))-(providerControls[b.id]?.priority??priorityFor(b)));
   if(preferredProvider!=="auto") {
     const selected=allowed.find(p=>p.id===preferredProvider);
     if(!selected) throw new Error("Selected provider is not compatible with the "+department+" department.");
     allowed.splice(allowed.indexOf(selected),1);allowed.unshift(selected);
   }
   const attempts:string[]=[];
+  let streamedAny = false;
+  const emitChunk = onChunk ? (chunk:string) => { streamedAny = true; onChunk(chunk); } : undefined;
   for(const p of allowed) {
     const keys=p.secretNames.filter(name=>name!=="CLOUDFLARE_ACCOUNT_ID").map(name=>({name,key:secret(name)})).filter(entry=>!!entry.key);
     if(!hasSecrets(p)||keys.length===0) continue;
@@ -150,10 +244,11 @@ export async function routeChat({department="chat",preferredProvider="auto",task
       const cooling=cooldownFor(p.id,entry.name);
       if(cooling && cooling.until>Date.now()) { attempts.push(p.id+": cooldown"); continue; }
       try {
-        const result=await callProvider(p,department,system,messages,tools,entry.key,maxOutputTokens);
+        const result=await callProvider(p,department,system,messages,tools,entry.key,maxOutputTokens,emitChunk);
         providerCooldowns.delete(p.id+":"+entry.name);
         return {...result,fallbacks:attempts};
       } catch(error) {
+        if (streamedAny) throw error;
         const status=error instanceof ProviderHttpError?error.status:0;
         attempts.push(p.id+": "+(status||"network_error"));
         const duration=cooldownDuration(status);

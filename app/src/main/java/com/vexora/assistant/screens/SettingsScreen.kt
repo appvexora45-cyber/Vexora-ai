@@ -122,16 +122,7 @@ fun SettingsScreen(
                 Spacer(Modifier.height(6.dp))
                 val selectedProviderInfo = availableProviders.firstOrNull { it.id == selectedAiProvider }
                 if (selectedProviderInfo != null) {
-                    Text(
-                        selectedProviderInfo.freeTier,
-                        color = VexoraColors.TextSecondary,
-                        fontSize = 10.sp
-                    )
-                    Text(
-                        "Cost class: " + selectedProviderInfo.costClass,
-                        color = VexoraColors.TextSecondary,
-                        fontSize = 10.sp
-                    )
+                    Text("Provider availability depends on your connected account.", color = VexoraColors.TextSecondary, fontSize = 10.sp)
                 }
                 Text(
                     aiProviderStatus + if (aiProviderSettings?.storageAvailable == false) " Server-side preference table/migration configure karna hoga." else "",
@@ -245,7 +236,7 @@ fun SettingsScreen(
                     Text("Hello VEXORA wake word", color = VexoraColors.TextPrimary, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Foreground microphone service. “Hello VEXORA” sunne par VEXORA notification dikhayega.",
+                        "Foreground microphone service. “Hello VEXORA” ke baad normal chat request background mein process hokar jawab bol sakti hai. Phone/secure actions ke liye VEXORA khol kar approval zaroori hai.",
                         color = VexoraColors.TextSecondary,
                         fontSize = 11.sp
                     )
