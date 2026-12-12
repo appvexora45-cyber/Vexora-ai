@@ -138,7 +138,7 @@ class WakeWordService : Service(), RecognitionListener {
                 deliverCommand(command)
                 return
             }
-            scheduleRestart(350L)
+            scheduleRestart(2500L)
             return
         }
 
@@ -155,13 +155,13 @@ class WakeWordService : Service(), RecognitionListener {
                         updateNotification("No command heard. Still listening for VEXORA.")
                     }
                 }, COMMAND_CAPTURE_TIMEOUT_MS)
-                scheduleRestart(250L)
+                scheduleRestart(1200L)
             } else {
                 deliverCommand(match)
             }
             return
         }
-        scheduleRestart(350L)
+        scheduleRestart(2500L)
     }
 
     private fun deliverCommand(command: String) {
@@ -194,10 +194,18 @@ class WakeWordService : Service(), RecognitionListener {
     }
 
     private fun scheduleRestart(delay: Long) {
+        // Android SpeechRecognizer is a one-shot API. Recreating a recognition
+        // request immediately after every result makes the microphone privacy
+        // indicator flicker and can starve other audio clients. Keep exactly one
+        // pending restart and enforce a cooldown between recognition sessions.
         restartRunnable?.let(handler::removeCallbacks)
         if (listening && !paused) {
-            restartRunnable = Runnable { listenAgain() }
-            handler.postDelayed(restartRunnable!!, delay)
+            val safeDelay = maxOf(delay, MIN_RECOGNITION_RESTART_MS)
+            restartRunnable = Runnable {
+                restartRunnable = null
+                if (listening && !paused) listenAgain()
+            }
+            handler.postDelayed(restartRunnable!!, safeDelay)
         }
     }
 
@@ -335,5 +343,6 @@ class WakeWordService : Service(), RecognitionListener {
         private const val CHANNEL_ID = "vexora_wake_word"
         private const val NOTIFICATION_ID = 4101
         private const val COMMAND_CAPTURE_TIMEOUT_MS = 10_000L
+        private const val MIN_RECOGNITION_RESTART_MS = 2500L
     }
 }
