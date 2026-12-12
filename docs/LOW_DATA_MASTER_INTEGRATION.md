@@ -1,0 +1,38 @@
+# VEXORA Hybrid Master: Low-Data Integration
+
+## Runtime flow
+
+1. `MainActivity.sendMessage` intercepts conversational plugin commands first. Text and STT transcripts pass `InputChannel.TEXT` / `InputChannel.VOICE` to `PluginAutoProvisioner`.
+2. Other online chat requests sample connectivity, battery, available RAM and the optional daily data budget through `AndroidRuntimeSignalsProvider`.
+3. `SmallFirstSelector` chooses SMALL by default, MEDIUM for a normal-detail request on a healthy connection, and FULL only for an explicit detailed request with healthy resources.
+4. `LowDataAiClient` re-checks `AutoNetworkRouter` immediately before sending. It sends the existing authenticated Supabase `chat` Edge Function a compact JSON history body compressed with Gzip.
+5. The Edge Function decompresses the request, validates the signed-in Supabase user, keeps provider credentials in server secrets, and applies server-enforced output-token ceilings: SMALL 160, MEDIUM 480, FULL 1200.
+6. A bounded app-private response cache bypasses the network for eligible repeat prompts. Sensitive, memory-backed, multi-turn, and live/current-information prompts are not cached.
+7. Actual compressed request and response bytes are added to `DailyDataBudgetTracker`. The optional budget influences future selector decisions.
+8. The plugin host bridge registers built-in current-screen and current-app adapters. External host apps can register their own `HostSurfaceAdapter`; Android does not permit silent UI injection into arbitrary third-party apps.
+
+## Daily data budget
+
+The default daily limit is unset, so the selector does not assume a quota. A settings UI or host integration can configure one:
+
+```kotlin
+val app = application as VexoraApplication
+app.dailyDataBudgetTracker.setDailyLimitBytes(100L * 1024L * 1024L) // 100 MiB/day
+val remainingPercent = app.dailyDataBudgetTracker.remainingPercent()
+```
+
+The tracker resets its usage counter on the device's local calendar day. At 15% or less remaining, `SmallFirstSelector` forces SMALL. The tracker currently measures low-data AI request/response traffic, not every unrelated database, media, or background request in the app.
+
+## Backend deployment
+
+The client targets the repository's configured `SupabaseConfig.CHAT_FUNCTION`. The `supabase/functions/chat/index.ts` change in this branch adds Gzip decoding and tier-based output limits. Deploy this function to the same Supabase project configured by the app after reviewing the target project:
+
+```bash
+supabase functions deploy chat
+```
+
+Ensure `GEMINI_API_KEY` and the normal Supabase Edge Function environment are configured as server-side secrets. Never put Gemini/provider keys in Android source, build config, or APK. The client sends only the user's short-lived Supabase access token and the public Supabase publishable key.
+
+## Verification scope
+
+Android CI runs all app, plugin API, and modular-plugin unit tests, Android lint, debug APK assembly, and unsigned release assembly for PRs targeting `integration/hybrid-master`. A green workflow is required before calling the integration verified. Supabase Edge Function deployment and a real authenticated end-to-end request still require the intended Supabase project and its server-side secrets.
