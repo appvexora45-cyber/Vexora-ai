@@ -373,6 +373,11 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
  ): LocalCommandResult? {
   val request = when (match.definition.actionId) {
    "device.flashlight.toggle" -> ActionRequest(if (Regex("\\b(off|band|bujha)\\b").containsMatchIn(norm(raw))) "torch_off" else "torch_on")
+   "app.open" -> {
+    val target = Regex("^(?:open|launch|start)\\s+(?:app\\s+)?(.+)$").find(norm(raw))?.groupValues?.getOrNull(1)
+    if (target.isNullOrBlank() || target in setOf("app", "application")) null
+    else ActionRequest("open_app", mapOf("app" to target))
+   }
    "app.camera.open" -> ActionRequest("open_app", mapOf("app" to "Camera"))
    "app.contacts.open" -> ActionRequest("open_app", mapOf("app" to "Contacts"))
    "app.email.open" -> ActionRequest("open_app", mapOf("app" to "Email"))
