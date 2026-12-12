@@ -1,0 +1,85 @@
+package com.vexora.assistant.core.plugin
+
+import android.content.Context
+import org.json.JSONObject
+import java.util.Locale
+
+/** Registry, offline intent matcher, enabled state and a durable low-data pending queue. */
+class PluginManager(context: Context) {
+    private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences("vexora_plugin_runtime", Context.MODE_PRIVATE)
+    private val plugins = LinkedHashMap<String, BasePlugin>()
+    private val enabled = LinkedHashSet<String>()
+
+    @Synchronized fun register(plugin: BasePlugin) {
+        require(plugin.id.isNotBlank() && plugin.name.isNotBlank())
+        require(plugin.inputSchema.isNotEmpty()) { "A plugin must expose at least one tool schema." }
+        check(plugin.id !in plugins) { "Plugin already registered: ${plugin.id}" }
+        plugins[plugin.id] = plugin
+        if (prefs.getBoolean("enabled:${plugin.id}", true)) enabled += plugin.id
+    }
+
+    @Synchronized fun unregister(id: String): Boolean {
+        enabled.remove(id)
+        return plugins.remove(id) != null
+    }
+
+    @Synchronized fun setEnabled(id: String, value: Boolean): Boolean {
+        if (id !in plugins) return false
+        if (value) enabled += id else enabled -= id
+        prefs.edit().putBoolean("enabled:$id", value).apply()
+        return true
+    }
+
+    @Synchronized fun all(): List<BasePlugin> = plugins.values.toList()
+    @Synchronized fun find(id: String): BasePlugin? = plugins[id]
+    @Synchronized fun isEnabled(id: String): Boolean = id in enabled
+    @Synchronized fun schemas(onlineOnly: Boolean = false): Map<String, Any> =
+        plugins.values.filter { it.id in enabled && (!onlineOnly || it.mode != PluginMode.OFFLINE) }
+            .flatMap { p -> p.inputSchema.map { (tool, schema) -> tool to schema.asJsonSchema() } }.toMap()
+
+    suspend fun execute(pluginId: String, params: Map<String, Any?>, context: PluginContext): PluginResult {
+        val plugin = synchronized(this) {
+            plugins[pluginId]?.takeIf { pluginId in enabled }
+        } ?: return PluginResult.Failure("PLUGIN_UNAVAILABLE", "Plugin missing ya disabled hai: $pluginId")
+        if (plugin.mode == PluginMode.ONLINE && !context.isOnline) {
+            enqueue(pluginId, params)
+            return PluginResult.Success("Internet band hai. Request pending queue mein save kar di hai.")
+        }
+        return try { plugin.execute(params, context) }
+        catch (error: Exception) { PluginResult.Failure("PLUGIN_EXECUTION_FAILED", error.message ?: "Plugin execute nahi ho saka.") }
+    }
+
+    /** Deterministic local matcher; plugins declare their own multilingual keywords. */
+    suspend fun routeOffline(prompt: String, context: PluginContext): PluginResult? {
+        val text = prompt.lowercase(Locale.ROOT)
+        val candidate = synchronized(this) {
+            plugins.values.asSequence().filter { it.id in enabled && it.mode != PluginMode.ONLINE }
+                .flatMap { plugin -> plugin.offlineKeywords.entries.map { (tool, words) -> Triple(plugin, tool, words) } }
+                .map { (plugin, tool, words) -> Triple(plugin, tool, words.count { text.contains(it.lowercase(Locale.ROOT)) }) }
+                .filter { it.third > 0 }.maxByOrNull { it.third }
+        } ?: return null
+        val (plugin, tool, _) = candidate
+        val args = when (tool) {
+            "flashlight_on", "flashlight_off", "wifi_settings", "bluetooth_settings", "create_alarm" -> emptyMap()
+            "note_search", "note_read" -> mapOf("query" to prompt.substringAfterLast("for ", prompt).trim())
+            "note_write" -> mapOf("content" to prompt.substringAfter("note", prompt).trim())
+            else -> emptyMap()
+        }
+        return execute(plugin.id, mapOf("tool" to tool, "arguments" to args), context)
+    }
+
+    fun enqueue(pluginId: String, params: Map<String, Any?>) {
+        val old = runCatching { JSONObject(prefs.getString("pending", "[]") ?: "[]") }.getOrElse { org.json.JSONArray() }
+        old.put(JSONObject().put("pluginId", pluginId).put("params", JSONObject(params)).put("createdAt", System.currentTimeMillis()))
+        prefs.edit().putString("pending", old.toString()).apply()
+    }
+
+    fun pendingCount(): Int = runCatching { org.json.JSONArray(prefs.getString("pending", "[]")).length() }.getOrDefault(0)
+
+    private fun PluginInputSchema.asJsonSchema(): Map<String, Any> = mapOf(
+        "type" to "object",
+        "properties" to properties.mapValues { (_, p) -> mapOf("type" to p.type, "description" to p.description) },
+        "required" to required
+    )
+}
