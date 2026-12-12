@@ -1,6 +1,6 @@
 export type Department = "chat" | "coding";
 type ProviderId = "google" | "openai" | "groq" | "sambanova" | "openrouter" | "cloudflare" | "cohere" | "deepseek";
-type ChatMessage = { role: string; parts: { text: string }[] };
+type ChatMessage = { role: string; parts: { text?: string; inlineData?: { mimeType: string; data: string } }[] };
 type ToolDecl = { functionDeclarations: Array<{name:string;description:string;parameters:Record<string,unknown>}> };
 type Provider = { id:ProviderId; label:string; secretNames:string[]; endpoint:string; adapter:string; models:Partial<Record<Department,string>>; priority:Partial<Record<Department,number>>; freeTier:string; deepPriority?:number; codingFixPriority?:number; codingRole?:string; autoEligible:boolean; costClass:string };
 const providers: Provider[] = [
@@ -169,9 +169,9 @@ export function getProviderRegistry() {
   return [...chat,...media];
 }
 export type ProviderControl = { enabled?: boolean; auto_enabled?: boolean; priority?: number; daily_request_limit?: number | null };
-export async function routeChat({department="chat",preferredProvider="auto",taskMode="quick",system,messages,tools,providerControls={},usageToday={},maxOutputTokens=1600}:{department:Department;preferredProvider?:string;taskMode?:"quick"|"deep"|"code_fix";system:string;messages:ChatMessage[];tools:ToolDecl;providerControls?:Record<string,ProviderControl>;usageToday?:Record<string,number>;maxOutputTokens?:number;onChunk?:(chunk:string)=>void}) {
+const argumentsVisionGuard = (providerId:string, requireVision:boolean) => requireVision && providerId !== "google";\nexport async function routeChat({department="chat",preferredProvider="auto",taskMode="quick",system,messages,tools,providerControls={},usageToday={},maxOutputTokens=1600}:{department:Department;preferredProvider?:string;taskMode?:"quick"|"deep"|"code_fix";system:string;messages:ChatMessage[];tools:ToolDecl;providerControls?:Record<string,ProviderControl>;usageToday?:Record<string,number>;maxOutputTokens?:number;onChunk?:(chunk:string)=>void;requireVision?:boolean}) {
   const priorityFor=(p:Provider)=>department==="coding"&&taskMode==="code_fix"?(p.codingFixPriority??p.priority[department]??999):department==="chat"&&taskMode==="deep"?(p.deepPriority??p.priority[department]??999):(p.priority[department]??999);
-  const allowed=providers.filter(p=>p.priority[department]!==undefined && providerControls[p.id]?.enabled!==false && (p.autoEligible && providerControls[p.id]?.auto_enabled!==false || p.id===preferredProvider) && (providerControls[p.id]?.daily_request_limit==null || (usageToday[p.id]??0)<providerControls[p.id]!.daily_request_limit!)).sort((a,b)=>(providerControls[a.id]?.priority??priorityFor(a))-(providerControls[b.id]?.priority??priorityFor(b)));
+  const allowed=providers.filter(p=>(!argumentsVisionGuard(p.id, requireVision)) && p.priority[department]!==undefined && providerControls[p.id]?.enabled!==false && (p.autoEligible && providerControls[p.id]?.auto_enabled!==false || p.id===preferredProvider) && (providerControls[p.id]?.daily_request_limit==null || (usageToday[p.id]??0)<providerControls[p.id]!.daily_request_limit!)).sort((a,b)=>(providerControls[a.id]?.priority??priorityFor(a))-(providerControls[b.id]?.priority??priorityFor(b)));
   if(preferredProvider!=="auto") {
     const selected=allowed.find(p=>p.id===preferredProvider);
     if(!selected) throw new Error("Selected provider is not compatible with the "+department+" department.");
