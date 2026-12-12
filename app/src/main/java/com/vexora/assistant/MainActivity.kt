@@ -1324,6 +1324,10 @@ class MainActivity : FragmentActivity() {
             val localChat = selectedChatId ?: "local-device"
             messages.add(StoredMessage("local-user-$localNow", localChat, "user", text, localNow))
             messages.add(StoredMessage("local-assistant-$localNow", localChat, "assistant", localCommand.reply, localNow))
+            dualTts.speak(localCommand.reply)
+            chatError = null
+            finishWakeWordCommand()
+            return
         }
         chatBusy = true
         chatError = null
