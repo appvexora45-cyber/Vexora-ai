@@ -61,7 +61,7 @@ The desktop shell uses context isolation, disables Node integration in the rende
 
 ## Feature parity and platform boundaries
 
-The iOS starter currently supports Supabase sign-in, account creation, session refresh, and chat. Its default public client configuration matches the existing Android and web clients in this repository. Android-only phone controls, Android Accessibility automation, and Android background services are intentionally not exposed as if they worked on iPhone or desktop. iPad shares the iPhone app target and switches to a wide-screen layout. Media-generation and plugin-management UI parity across all clients remains a follow-up implementation task.
+The iOS starter supports Supabase sign-in, account creation, session refresh, chat, and image/video/voice generation through the shared media Edge Function. Android-only phone controls, Android Accessibility automation, wake-word background services, and the full Android plugin-management hub are intentionally not exposed as if they worked on iPhone or desktop. iPad shares the iPhone app target and switches to a wide-screen layout. The desktop shell uses the web/PWA client: it supports the web client's chat, authentication, voice input/output and upload analysis, but does not yet provide the native Android plugin hub or the full Media Studio generation workflow.
 
 ## Backend migration note
 
