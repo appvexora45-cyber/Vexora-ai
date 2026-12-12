@@ -61,7 +61,9 @@ fun ChatScreen(
     var providerMenuExpanded by remember { mutableStateOf(false) }
     val providerOptions = if (aiDepartment == "coding") listOf("auto" to "Automatic (free-tier only)", "google" to "Gemini", "openai" to "OpenAI (paid)", "deepseek" to "DeepSeek (paid)", "openrouter" to "OpenRouter") else listOf("auto" to "Automatic", "google" to "Gemini", "openai" to "OpenAI", "groq" to "Groq", "sambanova" to "SambaNova (credits)", "openrouter" to "OpenRouter", "cloudflare" to "Cloudflare (daily quota)", "cohere" to "Cohere", "deepseek" to "DeepSeek")
     val messageListState = rememberLazyListState()
-    val online = connectivityMode == "ONLINE"
+    val offline = connectivityMode == "OFFLINE" || connectivityMode == "OFFLINE_FALLBACK"
+    val online = !offline
+    val connectionLabel = if (offline) "OFFLINE" else if (connectivityMode == "LOW_DATA_ONLINE") "LOW DATA" else "ONLINE"
     val suggestions = listOf("Aaj ka plan banao", "Mujhe kuch samjhao", "Message likh do", "Ideas explore karo")
     fun submitMessage() {
         val clean = input.trim()
@@ -99,7 +101,7 @@ fun ChatScreen(
                     shape = CircleShape
                 ) {
                     Text(
-                        if (online) "ONLINE" else "OFFLINE",
+                        connectionLabel,
                         Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         color = if (online) VexoraColors.Cyan else VexoraColors.Blue,
                         fontSize = 9.sp,
