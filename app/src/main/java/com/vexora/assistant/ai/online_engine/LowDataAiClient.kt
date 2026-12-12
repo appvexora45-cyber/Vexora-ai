@@ -170,6 +170,7 @@ class LowDataAiClient(
         val safeProvider = preferredProvider.takeIf { it.matches(Regex("[a-z_]{2,32}")) } ?: "auto"
         val key = ResponseOptimizer.cacheKey(prompt, tier, model, history, relevantMemories) + "|$safeDepartment|$safeProvider"
         if (cacheAllowed) cache.get(key)?.let {
+            if (onChunk != null) onChunk(it.reply)
             return LowDataAiResult.Success(it.reply, tier, fromCache = true)
         }
         val tools = toolRegistry?.definitionsFor(prompt, tier).orEmpty()
