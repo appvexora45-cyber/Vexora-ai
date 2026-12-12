@@ -1167,7 +1167,7 @@ class MainActivity : FragmentActivity() {
             subtitle = "Voice command: ${command.take(140)}. Isay chalane ke liye fingerprint ya phone PIN se approve karein."
         ) {
             secureCommandApproved = true
-            sendMessage(command)
+            sendMessage(command, inputChannel = com.vexora.assistant.core.plugin.InputChannel.VOICE)
             secureCommandApproved = false
         }
     }
