@@ -32,13 +32,13 @@ function parseOpenAiTools(message:any) {
   return null;
 }
 function safeJson(value:string) { try{return JSON.parse(value)}catch{return {}} }
-async function callProvider(p:Provider,department:Department,system:string,messages:ChatMessage[],tools:ToolDecl,key:string) {
+async function callProvider(p:Provider,department:Department,system:string,messages:ChatMessage[],tools:ToolDecl,key:string,maxOutputTokens:number) {
   const model=p.models[department];
   if(!model) throw new Error("Provider has no configured model for this department.");
   if(p.adapter==="gemini") {
     const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
       method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},
-      body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:messages,tools:[tools],toolConfig:{functionCallingConfig:{mode:"AUTO"}},generationConfig:{temperature:0.65,maxOutputTokens:1600}}),
+      body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:messages,tools:[tools],toolConfig:{functionCallingConfig:{mode:"AUTO"}},generationConfig:{temperature:0.65,maxOutputTokens}}),
       signal:AbortSignal.timeout(35000)
     });
     const data=await response.json().catch(()=>({}));
@@ -53,7 +53,7 @@ async function callProvider(p:Provider,department:Department,system:string,messa
   if(p.adapter==="responses") {
     const response=await fetch(p.endpoint,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
       body:JSON.stringify({model,instructions:system,input:messages.map(m=>({role:m.role==="model"?"assistant":m.role,content:m.parts.map(x=>x.text).join("")})),
-        tools:tools.functionDeclarations.map(fn=>({type:"function",name:fn.name,description:fn.description,parameters:normalizeSchema(fn.parameters),strict:false})),max_output_tokens:1600}),
+        tools:tools.functionDeclarations.map(fn=>({type:"function",name:fn.name,description:fn.description,parameters:normalizeSchema(fn.parameters),strict:false})),max_output_tokens:maxOutputTokens}),
       signal:AbortSignal.timeout(35000)});
     const data=await response.json().catch(()=>({}));
     if(!response.ok) throw new ProviderHttpError(response.status,String(data?.error?.message??"OpenAI request failed."));
@@ -66,7 +66,7 @@ async function callProvider(p:Provider,department:Department,system:string,messa
   if(p.adapter==="cohere") {
     const response=await fetch(p.endpoint,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
       body:JSON.stringify({model,messages:[{role:"system",content:system},...messages.map(m=>({role:m.role==="model"?"assistant":m.role,content:m.parts.map(x=>x.text).join("")}))],
-        tools:tools.functionDeclarations.map(fn=>({type:"function",function:{name:fn.name,description:fn.description,parameters:normalizeSchema(fn.parameters)}})),max_tokens:1600}),
+        tools:tools.functionDeclarations.map(fn=>({type:"function",function:{name:fn.name,description:fn.description,parameters:normalizeSchema(fn.parameters)}})),max_tokens:maxOutputTokens}),
       signal:AbortSignal.timeout(35000)});
     const data=await response.json().catch(()=>({}));
     if(!response.ok) throw new ProviderHttpError(response.status,String(data?.message??"Cohere request failed."));
@@ -131,7 +131,7 @@ export function getProviderRegistry() {
   return [...chat,...media];
 }
 export type ProviderControl = { enabled?: boolean; auto_enabled?: boolean; priority?: number; daily_request_limit?: number | null };
-export async function routeChat({department="chat",preferredProvider="auto",taskMode="quick",system,messages,tools,providerControls={},usageToday={}}:{department:Department;preferredProvider?:string;taskMode?:"quick"|"deep"|"code_fix";system:string;messages:ChatMessage[];tools:ToolDecl;providerControls?:Record<string,ProviderControl>;usageToday?:Record<string,number>}) {
+export async function routeChat({department="chat",preferredProvider="auto",taskMode="quick",system,messages,tools,providerControls={},usageToday={},maxOutputTokens=1600}:{department:Department;preferredProvider?:string;taskMode?:"quick"|"deep"|"code_fix";system:string;messages:ChatMessage[];tools:ToolDecl;providerControls?:Record<string,ProviderControl>;usageToday?:Record<string,number>;maxOutputTokens?:number}) {
   const priorityFor=(p:Provider)=>department==="coding"&&taskMode==="code_fix"?(p.codingFixPriority??p.priority[department]??999):department==="chat"&&taskMode==="deep"?(p.deepPriority??p.priority[department]??999):(p.priority[department]??999);
   const allowed=providers.filter(p=>p.priority[department]!==undefined && providerControls[p.id]?.enabled!==false && (p.autoEligible && providerControls[p.id]?.auto_enabled!==false || p.id===preferredProvider) && (providerControls[p.id]?.daily_request_limit==null || (usageToday[p.id]??0)<providerControls[p.id]!.daily_request_limit!)).sort((a,b)=>(providerControls[a.id]?.priority??priorityFor(a))-(providerControls[b.id]?.priority??priorityFor(b)));
   if(preferredProvider!=="auto") {
@@ -149,7 +149,7 @@ export async function routeChat({department="chat",preferredProvider="auto",task
       const cooling=cooldownFor(p.id,entry.name);
       if(cooling && cooling.until>Date.now()) { attempts.push(p.id+": cooldown"); continue; }
       try {
-        const result=await callProvider(p,department,system,messages,tools,entry.key);
+        const result=await callProvider(p,department,system,messages,tools,entry.key,maxOutputTokens);
         providerCooldowns.delete(p.id+":"+entry.name);
         return {...result,fallbacks:attempts};
       } catch(error) {
