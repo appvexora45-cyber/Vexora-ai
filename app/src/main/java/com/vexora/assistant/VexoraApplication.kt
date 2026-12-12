@@ -2,11 +2,17 @@ package com.vexora.assistant
 
 import android.app.Application
 import com.vexora.assistant.core.network.OfflineConnectivityMonitor
+import com.vexora.assistant.core.plugin.PluginManager
 import com.vexora.assistant.core.plugin.PluginRegistry
 import com.vexora.assistant.core.plugin.VexoraPluginBootstrap
+import com.vexora.assistant.plugins.modular.DeviceControlPlugin
+import com.vexora.assistant.plugins.modular.LocalNotesVaultPlugin
+import com.vexora.assistant.plugins.modular.LowDataWebFetcherPlugin
 
 class VexoraApplication : Application() {
     lateinit var pluginRegistry: PluginRegistry
+        private set
+    lateinit var hybridPluginManager: PluginManager
         private set
     lateinit var connectivityMonitor: OfflineConnectivityMonitor
         private set
@@ -14,6 +20,11 @@ class VexoraApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         pluginRegistry = VexoraPluginBootstrap.create(applicationContext)
+        hybridPluginManager = PluginManager(applicationContext).apply {
+            register(DeviceControlPlugin(applicationContext))
+            register(LocalNotesVaultPlugin(applicationContext))
+            register(LowDataWebFetcherPlugin())
+        }
         connectivityMonitor = OfflineConnectivityMonitor(applicationContext).also { it.start() }
     }
 
