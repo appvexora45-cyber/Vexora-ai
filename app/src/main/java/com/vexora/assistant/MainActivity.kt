@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.graphics.BitmapFactory
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
@@ -1602,18 +1603,25 @@ class MainActivity : FragmentActivity() {
                 }
                 when {
                     mimeType.startsWith("image/") -> {
-                        val safeMime = mimeType.lowercase()
+                        var safeMime = mimeType.lowercase()
+                        var imageBytes = bytes
                         if (safeMime !in setOf("image/jpeg", "image/png", "image/webp")) {
-                            throw IllegalArgumentException("Image ko JPEG, PNG ya WebP format mein select karein.")
+                            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                ?: throw IllegalArgumentException("Is image format ko phone decode nahi kar saka.")
+                            val output = java.io.ByteArrayOutputStream()
+                            decoded.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, output)
+                            decoded.recycle()
+                            imageBytes = output.toByteArray()
+                            safeMime = "image/jpeg"
                         }
                         val active = withContext(Dispatchers.IO) { auth.validSession() }
                         val uploaded = withContext(Dispatchers.IO) {
-                            continuityRepository.uploadPrivateMedia(active, bytes, safeMime)
+                            continuityRepository.uploadPrivateMedia(active, imageBytes, safeMime)
                         }
                         val objectPath = uploaded.optString("object_path").takeIf { it.isNotBlank() }
                         sendMessage(
                             "Please inspect this attached image and answer based on what is visible: $name",
-                            attachmentBytes = bytes,
+                            attachmentBytes = imageBytes,
                             attachmentMimeType = safeMime,
                             attachmentLabel = name,
                             attachmentObjectPath = objectPath
