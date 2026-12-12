@@ -73,7 +73,7 @@ class PluginManager(context: Context) {
         val args: Map<String, Any?> = when (tool) {
             "flashlight_on", "flashlight_off", "wifi_settings", "bluetooth_settings" -> emptyMap()
             "create_alarm" -> {
-                val time = Regex("""\\b([01]?\\d|2[0-3]):([0-5]\\d)\\b""").find(prompt)
+                val time = Regex("""\b([01]?\d|2[0-3]):([0-5]\d)\b""").find(prompt)
                 if (time == null) return PluginResult.Failure("ALARM_TIME_REQUIRED", "Alarm ka time HH:mm format mein batayein.")
                 mapOf("hour" to time.groupValues[1].toInt(), "minutes" to time.groupValues[2].toInt(), "message" to "VEXORA Alarm")
             }
