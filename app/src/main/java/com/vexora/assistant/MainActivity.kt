@@ -95,6 +95,7 @@ class MainActivity : FragmentActivity() {
     private val dualTts by lazy { DualTtsEngine(applicationContext) }
     private var voiceOutputEnabled by mutableStateOf(true)
     private var voiceOutputMuted by mutableStateOf(false)
+    private var femaleVoicePreferred by mutableStateOf(true)
     private var voiceLanguageTag by mutableStateOf("ur-PK")
     private val aiPrefs by lazy { getSharedPreferences("vexora_ai_settings", MODE_PRIVATE) }
     private var aiDepartment by mutableStateOf("chat")
@@ -165,6 +166,8 @@ class MainActivity : FragmentActivity() {
         scheduleMemorySync()
         voiceLanguageTag = backgroundPrefs.getString("voice_language_tag", "ur-PK") ?: "ur-PK"
         dualTts.setLanguageTag(voiceLanguageTag)
+        femaleVoicePreferred = backgroundPrefs.getBoolean("female_voice_preferred", true)
+        dualTts.setFemaleVoicePreferred(femaleVoicePreferred)
         aiDepartment = aiPrefs.getString("department", "chat") ?: "chat"
         aiProvider = aiPrefs.getString("provider", "auto") ?: "auto"
         wakeWordEnabled = backgroundPrefs.getBoolean("wake_word_enabled", false)
@@ -287,8 +290,18 @@ class MainActivity : FragmentActivity() {
                             onFloatingOrbChange = ::updateFloatingOrbEnabled,
                             voiceOutputEnabled = voiceOutputEnabled,
                             voiceOutputMuted = voiceOutputMuted,
+                            femaleVoicePreferred = femaleVoicePreferred,
+                            onFemaleVoicePreferenceChange = { preferred ->
+                                femaleVoicePreferred = preferred
+                                backgroundPrefs.edit().putBoolean("female_voice_preferred", preferred).apply()
+                                dualTts.setFemaleVoicePreferred(preferred)
+                            },
                             voiceLanguageTag = voiceLanguageTag,
-                            onVoiceLanguageChange = { tag -> voiceLanguageTag = tag; backgroundPrefs.edit().putString("voice_language_tag", tag).apply() },
+                            onVoiceLanguageChange = { tag ->
+                                voiceLanguageTag = tag
+                                backgroundPrefs.edit().putString("voice_language_tag", tag).apply()
+                                dualTts.setLanguageTag(tag)
+                            },
                             onVoiceOutputEnabledChange = { voiceOutputEnabled = it; dualTts.setEnabled(it) },
                             onVoiceOutputMutedChange = { voiceOutputMuted = it; dualTts.setMuted(it) },
                             onVoiceOutputStop = { dualTts.stop() },
