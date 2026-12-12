@@ -2,7 +2,7 @@ name: VEXORA Cross-Platform Web checks # step 3 final attempt-count check
 
 on:
   push:
-    branches: [main, step-12-screen-operator, step-13-universal-client, step-14-device-continuity, step-15-release-hardening, step-2-provider-registry-hardening, step-3-quota-aware-provider-failover, step-4-secure-media-generation, step-5-admin-usage-quota-controls, step-6-foundational-memory-engine, step-7-security-hardening, step-8-release-readiness, speed-optimization, ui-speed-optimization]
+    branches: [main, step-12-screen-operator, step-13-universal-client, step-14-device-continuity, step-15-release-hardening, step-2-provider-registry-hardening, step-3-quota-aware-provider-failover, step-4-secure-media-generation, step-5-admin-usage-quota-controls, step-6-foundational-memory-engine, step-7-security-hardening, step-8-release-readiness, speed-optimization, ui-speed-optimization, voice-wake-command-upgrade]
   pull_request:
     branches: [main]
   workflow_dispatch:
