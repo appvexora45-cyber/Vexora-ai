@@ -81,7 +81,8 @@ class LowDataAiClient(
     private val cache: ResponseCache,
     private val tokenProvider: AiTokenProvider,
     private val transport: AiTransport = UrlConnectionAiTransport(),
-    private val toolRegistry: AiToolRegistry? = null
+    private val toolRegistry: AiToolRegistry? = null,
+    private val onTrafficMeasured: (Long) -> Unit = {}
 ) {
     suspend fun ask(
         prompt: String,
@@ -99,7 +100,8 @@ class LowDataAiClient(
             snapshot.lastRequestLatencyMs, snapshot.dataSaverEnabled
         )
         val key = ResponseOptimizer.cacheKey(prompt, tier, model, history, relevantMemories)
-        cache.get(key)?.let {
+        val cacheAllowed = canCache(prompt, history, relevantMemories)
+        if (cacheAllowed) cache.get(key)?.let {
             return LowDataAiResult.Success(it.reply, tier, fromCache = true)
         }
         val tools = toolRegistry?.definitionsFor(prompt, tier).orEmpty()
@@ -110,6 +112,7 @@ class LowDataAiClient(
         val started = System.nanoTime()
         return try {
             val response = transport.post(endpoint, compressed, tokenProvider.token())
+            runCatching { onTrafficMeasured(compressed.compressedBytes.toLong() + response.body.size) }
             router.recordRequestLatency((System.nanoTime() - started) / 1_000_000L)
             if (response.statusCode !in 200..299) {
                 val json = runCatching { JSONObject(response.body.toString(Charsets.UTF_8)) }.getOrNull()
@@ -124,16 +127,28 @@ class LowDataAiClient(
                 if (reply.isBlank() && calls.isEmpty()) {
                     LowDataAiResult.Failure("AI service returned an empty response.", true)
                 } else {
-                    if (reply.isNotBlank()) cache.put(key, CachedAiResponse(reply, System.currentTimeMillis(), model))
+                    if (reply.isNotBlank() && cacheAllowed) cache.put(key, CachedAiResponse(reply, System.currentTimeMillis(), model))
                     LowDataAiResult.Success(
                         reply, tier, false, compressed.compressedBytes, response.body.size, calls
                     )
                 }
             }
         } catch (error: Exception) {
+            runCatching { onTrafficMeasured(compressed.compressedBytes.toLong()) }
             router.recordRequestLatency((System.nanoTime() - started) / 1_000_000L)
             LowDataAiResult.Failure(error.message?.take(180) ?: "Network request failed.", true)
         }
+    }
+
+    private fun canCache(prompt: String, history: List<Pair<String, String>>, memories: List<String>): Boolean {
+        if (memories.isNotEmpty() || history.size > 1) return false
+        val value = prompt.lowercase()
+        val dynamicOrSensitive = listOf(
+            "today", "now", "current", "latest", "weather", "time", "price", "news",
+            "otp", "password", "passcode", "pin", "bank", "account number", "credit card",
+            "medical", "medicine", "diagnosis", "private", "secret", "login"
+        )
+        return dynamicOrSensitive.none { value.contains(it) }
     }
 
     private fun parseToolCalls(json: JSONObject): List<AiToolCall> {
