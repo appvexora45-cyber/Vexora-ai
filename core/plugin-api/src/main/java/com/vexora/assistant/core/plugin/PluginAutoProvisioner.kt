@@ -129,6 +129,11 @@ class PluginAutoProvisioner(
         prefs.edit().putString("queue", queue.toString()).apply()
     }
     private fun readQueue(): JSONArray = runCatching { JSONArray(prefs.getString("queue", "[]")) }.getOrElse { JSONArray() }
-    private fun report(command: PluginCommand, selection: Selection, success: Boolean, pending: Boolean, status: String, message: String, target: HostTarget? = command.target) =
-        ProvisionReport(success, pending, ProvisionEvent(command.action, command.pluginId, status, selection.tier, selection.mode, message, target))
+    private fun report(command: PluginCommand, selection: Selection, success: Boolean, pending: Boolean, status: String, message: String, target: HostTarget? = command.target): ProvisionReport {
+        val required = (command.pluginId?.let(manager::find) as? AndroidPermissionAwarePlugin)?.requiredAndroidPermissions.orEmpty()
+        return ProvisionReport(success, pending, ProvisionEvent(
+            command.action, command.pluginId, status, selection.tier, selection.mode,
+            message.take(selection.maxResponseChars), target, required
+        ))
+    }
 }
