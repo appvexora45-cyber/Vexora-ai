@@ -84,16 +84,15 @@ class AutoNetworkRouter(
         val wifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         val cellular = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
         val metered = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != true
-        val dataSaver = connectivity.restrictBackgroundStatus ==
-            ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
-        val backgroundRestricted = dataSaver &&
-            connectivity.restrictBackgroundStatus != ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED
+        val restrictStatus = connectivity.restrictBackgroundStatus
+        val dataSaver = restrictStatus != ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED
+        val backgroundRestricted = restrictStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
         val downstream = caps?.linkDownstreamBandwidthKbps?.takeIf { it > 0 }
         val signal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             caps?.signalStrength?.takeIf { it != Int.MIN_VALUE && it != 0 }
                 ?: (caps?.transportInfo as? WifiInfo)?.rssi?.takeIf { it in -127..0 }
         } else {
-            (caps?.transportInfo as? WifiInfo)?.rssi?.takeIf { it in -127..0 }
+            null
         }
         return NetworkSnapshot(
             internetValidated = validated,
