@@ -83,17 +83,38 @@ class PluginAutoProvisioner(
             PermissionDecision.DENIED -> return report(command, selection, false, false, "PERMISSION_DENIED", "Required permission deny hui; plugin start nahi hua.")
             PermissionDecision.GRANTED -> Unit
         }
-        if (!manager.isEnabled(id)) manager.setEnabled(id, true)
-        if (plugin is PluginLifecycleAware) plugin.onProvisionStart(selection.tier)
+        val wasEnabled = manager.isEnabled(id)
         if (command.action == ProvisionAction.ATTACH) {
             val target = command.target ?: HostTarget(HostTargetType.CURRENT_SCREEN)
-            return when (val result = bridge.attach(id, target, selection.tier)) {
-                is BridgeResult.Attached -> report(command, selection, true, false, "ATTACHED", result.message, target)
-                is BridgeResult.Rejected -> report(command, selection, false, false, "HOST_NOT_READY", result.reason, target)
-                is BridgeResult.Detached -> report(command, selection, false, false, "ATTACH_FAILED", result.message, target)
+            return when (val attached = bridge.attach(id, target, selection.tier)) {
+                is BridgeResult.Attached -> try {
+                    if (!wasEnabled) {
+                        manager.setEnabled(id, true)
+                        if (plugin is PluginLifecycleAware) plugin.onProvisionStart(selection.tier)
+                    }
+                    report(command, selection, true, false, "ATTACHED", attached.message, target)
+                } catch (error: Exception) {
+                    runCatching { bridge.detach(id, target) }
+                    if (!wasEnabled) manager.setEnabled(id, false)
+                    report(command, selection, false, false, "START_FAILED",
+                        error.message ?: "Plugin attach lifecycle start nahi ho saka.", target)
+                }
+                is BridgeResult.Rejected -> report(command, selection, false, false, "HOST_NOT_READY", attached.reason, target)
+                is BridgeResult.Detached -> report(command, selection, false, false, "ATTACH_FAILED", attached.message, target)
             }
         }
-        return report(command, selection, true, false, "STARTED", plugin.name + " start/enable ho gaya (" + selection.tier + ").")
+        return try {
+            if (!wasEnabled) {
+                manager.setEnabled(id, true)
+                if (plugin is PluginLifecycleAware) plugin.onProvisionStart(selection.tier)
+            }
+            report(command, selection, true, false, "STARTED",
+                plugin.name + " start/enable ho gaya (" + selection.tier + ").")
+        } catch (error: Exception) {
+            if (!wasEnabled) manager.setEnabled(id, false)
+            report(command, selection, false, false, "START_FAILED",
+                error.message ?: "Plugin lifecycle start nahi ho saka.")
+        }
     }
 
     suspend fun flushPending(signals: RuntimeSignals): List<ProvisionReport> {
