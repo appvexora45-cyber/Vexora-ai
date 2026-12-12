@@ -343,7 +343,7 @@
         "voice"
       ],
       "models": {
-        "voice": "s2.1-pro-free"
+        "voice": "s3-pro-free"
       },
       "priority": {
         "voice": 1
