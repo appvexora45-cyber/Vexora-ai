@@ -92,7 +92,8 @@ const selectDeviceTools = (prompt: string, tier: string) => {
   }
   if (/\b(record|recording)\b/.test(text)) {
     if (/\b(stop|end)\b/.test(text)) selected.add("stop_recording");
-    else if (/\b(list|show|play|rename|delete|share)\b/.test(text)) selected.add("list_recordings");
+    else if (/\b(play|rename|delete|share)\b/.test(text)) selected.add("recording_action");
+    else if (/\b(list|show)\b/.test(text)) selected.add("list_recordings");
     else selected.add("start_recording");
     if (tier !== "small") addAll(["start_recording", "stop_recording", "list_recordings", "recording_action"]);
   }
@@ -100,6 +101,9 @@ const selectDeviceTools = (prompt: string, tier: string) => {
       /\b(vision|camera|photo|picture|image|video|voice|screen)\b/.test(text)) {
     if (/\bvideo\b/.test(text)) selected.add("vision_to_video");
     else if (/\b(voice|narration|speak)\b/.test(text)) selected.add("vision_to_voice");
+    else if (/\b(picture|photo|image)\b/.test(text) && /\b(create|generate|make)\b/.test(text)) selected.add("vision_to_picture");
+    else if (/\b(capture|save snapshot)\b/.test(text)) selected.add("capture_vision_snapshot");
+    else if (/\b(remember|save note)\b/.test(text)) selected.add("remember_vision_observation");
     else if (/\b(find|locate)\b/.test(text)) selected.add("find_on_screen");
     else if (/\b(read|ocr|text)\b/.test(text)) selected.add("read_screen_text");
     else selected.add("analyze_vision");
