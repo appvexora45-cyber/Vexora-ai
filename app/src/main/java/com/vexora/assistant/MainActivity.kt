@@ -962,7 +962,7 @@ class MainActivity : FragmentActivity() {
     private fun downloadContinuityMedia(objectPath: String, mimeType: String) {
         if (continuityBusy) return
         continuityBusy = true
-        attachmentUploadStatus = "Preparing $name…"
+        attachmentUploadStatus = "Preparing private media download…"
         lifecycleScope.launch {
             try {
                 val bytes = withContext(Dispatchers.IO) {
