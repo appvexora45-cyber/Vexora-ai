@@ -51,7 +51,7 @@ object OfflineCommandRegistry {
         cmd('O', "Optimize battery", "device.battery.settings", "Open battery optimization settings.", "battery optimize", "battery bachao", "power settings"),
         cmd('P', "Power saver", "device.power_saver.settings", "Open battery saver controls.", "power saver", "battery saver", "power saving mode"),
         cmd('P', "Phone information", "device.info", "Show phone information.", "phone info", "mere phone ki details", "about phone"),
-        cmd('Q', "Quick settings", "device.quick_settings", "Open Android quick settings panel.", "quick settings", "control panel kholo", "quick panel"),
+        cmd('Q', "System settings", "device.settings", "Open Android system settings when the quick settings panel is unavailable.", "quick settings", "control panel kholo", "quick panel"),
         cmd('Q', "QR scanner", "app.qr_scanner.open", "Open a QR scanning feature if installed.", "qr scan", "qr code scan karo", "scanner kholo"),
         cmd('R', "Voice recorder", "app.recorder.open", "Launch the recorder.", "recording kholo", "voice recorder", "record audio"),
         cmd('R', "Create reminder", "device.reminder.create", "Create a local reminder.", "reminder", "mujhe yaad dilao", "remind me"),
