@@ -44,6 +44,7 @@ class VexoraApplication : Application() {
         private set
     lateinit var pluginHostBridge: MultiplexPluginHostBridge
         private set
+    val networkDecision = MutableStateFlow<com.vexora.assistant.network.router.NetworkModeDecision?>(null)
     val attachedScreenPlugins = MutableStateFlow<Set<String>>(emptySet())
     val attachedAppPlugins = MutableStateFlow<Set<String>>(emptySet())
     lateinit var pluginAutoProvisioner: PluginAutoProvisioner
@@ -92,6 +93,7 @@ class VexoraApplication : Application() {
         autoNetworkRouter = AutoNetworkRouter(applicationContext).also { it.start() }
         connectivityMonitor = OfflineConnectivityMonitor(applicationContext).also { it.start() }
         autoNetworkRouter.addListener { decision ->
+            networkDecision.value = decision
             if (decision.mode == com.vexora.assistant.network.router.NetworkMode.LOW_DATA_ONLINE) {
                 applicationScope.launch {
                     val sampled = runtimeSignalsProvider.sample()
