@@ -391,7 +391,7 @@ class LiveMediaActivity : FragmentActivity() {
         cameraProvider?.unbindAll()
         cameraProvider = null
         VisionFrameStore.clearSource("camera")
-        startService(Intent(this, ScreenShareService::class.java).setAction(ScreenShareService.ACTION_STOP))
+        stopService(Intent(this, ScreenShareService::class.java))
         if (!isFinishing && !lifecycleAuthInProgress && securityPlugin.isAppLockEnabled()) {
             VisionFrameStore.setPaused(true)
             pausedByLifecycle = true
