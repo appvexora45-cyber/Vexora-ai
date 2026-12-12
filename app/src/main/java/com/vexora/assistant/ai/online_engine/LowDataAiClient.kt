@@ -18,6 +18,13 @@ fun interface AiTokenProvider {
 data class AiHttpResponse(val statusCode: Int, val body: ByteArray, val contentEncoding: String? = null)
 fun interface AiTransport {
     suspend fun post(url: String, request: CompressedRequest, bearerToken: String?, apiKey: String?): AiHttpResponse
+    suspend fun postStreaming(
+        url: String,
+        request: CompressedRequest,
+        bearerToken: String?,
+        apiKey: String?,
+        onChunk: (String) -> Unit
+    ): AiHttpResponse = post(url, request, bearerToken, apiKey)
 }
 
 class UrlConnectionAiTransport(
@@ -50,6 +57,57 @@ class UrlConnectionAiTransport(
                 connection.disconnect()
             }
         }
+
+    override suspend fun postStreaming(
+        url: String,
+        request: CompressedRequest,
+        bearerToken: String?,
+        apiKey: String?,
+        onChunk: (String) -> Unit
+    ): AiHttpResponse = withContext(Dispatchers.IO) {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
+            doOutput = true
+            setRequestProperty("Content-Type", request.contentType)
+            setRequestProperty("Content-Encoding", request.contentEncoding)
+            setRequestProperty("Accept", "text/event-stream, application/json")
+            setRequestProperty("Accept-Encoding", "identity")
+            apiKey?.takeIf(String::isNotBlank)?.let { setRequestProperty("apikey", it) }
+            bearerToken?.takeIf(String::isNotBlank)?.let { setRequestProperty("Authorization", "Bearer " + it) }
+        }
+        try {
+            connection.outputStream.use { it.write(request.body) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            if (stream == null) return@withContext AiHttpResponse(status, ByteArray(0))
+            val contentType = connection.contentType.orEmpty()
+            if (!contentType.contains("text/event-stream", ignoreCase = true)) {
+                return@withContext AiHttpResponse(status, stream.readBytes(), connection.getHeaderField("Content-Encoding"))
+            }
+            var finalEvent = JSONObject()
+            stream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                lines.forEach { line ->
+                    if (line.startsWith("data:")) {
+                        val payload = line.substringAfter("data:").trim()
+                        if (payload.isNotEmpty() && payload != "[DONE]") {
+                            val event = runCatching { JSONObject(payload) }.getOrNull()
+                            if (event != null) {
+                                val delta = event.optString("delta")
+                                if (delta.isNotEmpty()) onChunk(delta)
+                                if (event.optBoolean("done") || event.has("error")) finalEvent = event
+                            }
+                        }
+                    }
+                }
+            }
+            val error = finalEvent.optString("error")
+            AiHttpResponse(if (error.isNotBlank()) 502 else status, finalEvent.toString().toByteArray(Charsets.UTF_8))
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     private fun InputStream.readFully(encoding: String?): ByteArray {
         val source = if (encoding.equals("gzip", ignoreCase = true)) GZIPInputStream(this) else this
@@ -93,7 +151,8 @@ class LowDataAiClient(
         relevantMemories: List<String> = emptyList(),
         timezone: String = "device local timezone",
         department: String = "chat",
-        preferredProvider: String = "auto"
+        preferredProvider: String = "auto",
+        onChunk: ((String) -> Unit)? = null
     ): LowDataAiResult {
         if (prompt.isBlank()) return LowDataAiResult.Failure("Prompt is empty.", false)
         val decision = router.evaluateForRequest()
@@ -113,11 +172,19 @@ class LowDataAiClient(
         val tools = toolRegistry?.definitionsFor(prompt, tier).orEmpty()
         val payload = ResponseOptimizer.buildPayload(
             prompt, tier, model, tools, history, relevantMemories, timezone
-        ).put("department", safeDepartment).put("preferred_provider", safeProvider)
+        ).put("department", safeDepartment).put("preferred_provider", safeProvider).put("stream", onChunk != null)
         val compressed = CompressedRequest.from(payload)
         val started = System.nanoTime()
+        var streamedCharacters = 0
         return try {
-            val response = transport.post(endpoint, compressed, tokenProvider.token(), apiKey)
+            val response = if (onChunk == null) {
+                transport.post(endpoint, compressed, tokenProvider.token(), apiKey)
+            } else {
+                transport.postStreaming(endpoint, compressed, tokenProvider.token(), apiKey) { chunk ->
+                    streamedCharacters += chunk.length
+                    onChunk(chunk)
+                }
+            }
             runCatching { onTrafficMeasured(compressed.compressedBytes.toLong() + response.body.size) }
             router.recordRequestLatency((System.nanoTime() - started) / 1_000_000L)
             if (response.statusCode !in 200..299) {
@@ -130,6 +197,7 @@ class LowDataAiClient(
                 val json = JSONObject(response.body.toString(Charsets.UTF_8))
                 val reply = ResponseOptimizer.parseReply(json)
                     .take(ResponseOptimizer.maxResponseCharacters(tier))
+                if (onChunk != null && streamedCharacters == 0 && reply.isNotBlank()) onChunk(reply)
                 val calls = parseToolCalls(json)
                 if (reply.isBlank() && calls.isEmpty()) {
                     LowDataAiResult.Failure("AI service returned an empty response.", true)
