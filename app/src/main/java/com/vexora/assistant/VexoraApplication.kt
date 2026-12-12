@@ -7,9 +7,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.vexora.assistant.core.network.OfflineConnectivityMonitor
 import com.vexora.assistant.network.router.AutoNetworkRouter
 import com.vexora.assistant.core.plugin.AndroidPluginPermissionGate
+import com.vexora.assistant.core.plugin.BridgeResult
+import com.vexora.assistant.core.plugin.CallbackHostSurfaceAdapter
 import com.vexora.assistant.core.plugin.AndroidRuntimeSignalsProvider
 import com.vexora.assistant.core.plugin.DailyDataBudgetTracker
 import com.vexora.assistant.core.plugin.MultiplexPluginHostBridge
@@ -41,6 +44,8 @@ class VexoraApplication : Application() {
         private set
     lateinit var pluginHostBridge: MultiplexPluginHostBridge
         private set
+    val attachedScreenPlugins = MutableStateFlow<Set<String>>(emptySet())
+    val attachedAppPlugins = MutableStateFlow<Set<String>>(emptySet())
     lateinit var pluginAutoProvisioner: PluginAutoProvisioner
         private set
     lateinit var pluginSdk: VexoraPluginSdk
@@ -55,7 +60,30 @@ class VexoraApplication : Application() {
         smallFirstSelector = SmallFirstSelector()
         dailyDataBudgetTracker = DailyDataBudgetTracker(applicationContext)
         runtimeSignalsProvider = AndroidRuntimeSignalsProvider(applicationContext, dailyDataBudgetTracker)
-        pluginHostBridge = MultiplexPluginHostBridge()
+        pluginHostBridge = MultiplexPluginHostBridge().apply {
+            register(CallbackHostSurfaceAdapter(
+                hostId = "screen",
+                onBind = { pluginId, target, tier ->
+                    attachedScreenPlugins.value = attachedScreenPlugins.value + pluginId
+                    BridgeResult.Attached("$pluginId current screen host se bind ho gaya ($tier).")
+                },
+                onUnbind = { pluginId, target ->
+                    attachedScreenPlugins.value = attachedScreenPlugins.value - pluginId
+                    BridgeResult.Detached("$pluginId current screen se detach ho gaya.")
+                }
+            ))
+            register(CallbackHostSurfaceAdapter(
+                hostId = "app",
+                onBind = { pluginId, target, tier ->
+                    attachedAppPlugins.value = attachedAppPlugins.value + pluginId
+                    BridgeResult.Attached("$pluginId current app host se bind ho gaya ($tier).")
+                },
+                onUnbind = { pluginId, target ->
+                    attachedAppPlugins.value = attachedAppPlugins.value - pluginId
+                    BridgeResult.Detached("$pluginId current app se detach ho gaya.")
+                }
+            ))
+        }
         pluginAutoProvisioner = PluginAutoProvisioner(
             applicationContext, hybridPluginManager, smallFirstSelector, pluginHostBridge,
             AndroidPluginPermissionGate(applicationContext)
