@@ -2,9 +2,9 @@ name: VEXORA platform client checks
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, integration/hybrid-master]
   push:
-    branches: [feat/platform-specific-clients]
+    branches: [feat/platform-specific-clients, integration/unified-features]
   workflow_dispatch:
 
 permissions:
