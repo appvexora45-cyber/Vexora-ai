@@ -148,8 +148,9 @@ class MainActivity : FragmentActivity() {
     private var wakeWordCommandInProgress = false
     private var floatingOrbEnabled by mutableStateOf(false)
     private var recordingActive by mutableStateOf(false)
-    private var latestGeneratedVideoPath by mutableStateOf<String?>(null)
-    private var latestGeneratedVideoName by mutableStateOf<String?>(null)
+    private var latestGeneratedMediaPath by mutableStateOf<String?>(null)
+    private var latestGeneratedMediaName by mutableStateOf<String?>(null)
+    private var latestGeneratedMediaMime by mutableStateOf<String?>(null)
     private var backgroundReplyReceiverRegistered = false
     private val backgroundReplyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -191,6 +192,9 @@ class MainActivity : FragmentActivity() {
         wakeWordEnabled = backgroundPrefs.getBoolean("wake_word_enabled", false)
         floatingOrbEnabled = backgroundPrefs.getBoolean("floating_orb_enabled", false)
         recordingActive = getSharedPreferences("vexora_recorder_state", MODE_PRIVATE).getBoolean("recording_active", false)
+        latestGeneratedMediaPath = backgroundPrefs.getString("latest_generated_media_path", null)
+        latestGeneratedMediaName = backgroundPrefs.getString("latest_generated_media_name", null)
+        latestGeneratedMediaMime = backgroundPrefs.getString("latest_generated_media_mime", null)
         if (wakeWordEnabled && !backgroundPrefs.getBoolean("wake_word_paused", false) && !recordingActive &&
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             startWakeWordService()
@@ -251,8 +255,9 @@ class MainActivity : FragmentActivity() {
                             aiProvider = aiProvider,
                             onAISelection = ::updateAiSelection,
                             onMedia = { screen = AppScreen.MEDIA },
-                            generatedVideoPath = latestGeneratedVideoPath,
-                            generatedVideoName = latestGeneratedVideoName,
+                            generatedMediaPath = latestGeneratedMediaPath,
+                            generatedMediaName = latestGeneratedMediaName,
+                            generatedMediaMime = latestGeneratedMediaMime,
                             onNetworkModeToggle = {
                                 val next = if (networkModeOverride == com.vexora.assistant.network.router.NetworkModeOverride.OFFLINE)
                                     com.vexora.assistant.network.router.NetworkModeOverride.LOW_DATA_ONLINE
@@ -262,9 +267,15 @@ class MainActivity : FragmentActivity() {
                         )
                         AppScreen.MEDIA -> MediaStudioScreen(
                             onBack = { screen = AppScreen.CHAT },
-                            onGeneratedVideo = { path, name ->
-                                latestGeneratedVideoPath = path
-                                latestGeneratedVideoName = name
+                            onGeneratedMedia = { path, name, mime ->
+                                latestGeneratedMediaPath = path
+                                latestGeneratedMediaName = name
+                                latestGeneratedMediaMime = mime
+                                backgroundPrefs.edit()
+                                    .putString("latest_generated_media_path", path)
+                                    .putString("latest_generated_media_name", name)
+                                    .putString("latest_generated_media_mime", mime)
+                                    .apply()
                                 screen = AppScreen.CHAT
                             }
                         )
