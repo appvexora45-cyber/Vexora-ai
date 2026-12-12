@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { getProviderRegistry, routeChat } from "./_shared/provider-registry.ts";
+import { getProviderRegistry, routeChat } from "../_shared/provider-registry.ts";
 import { gunzipSync } from "node:zlib";
 
 const cors = {
@@ -170,6 +170,31 @@ const handleRequest = async (req: Request): Promise<Response> => {
   const action = typeof payload.action === "string" ? payload.action : "chat";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   const preferencesUrl = supabaseUrl.replace(/\/$/, "") + "/rest/v1/user_ai_preferences";
+  const restUrl = (table: string) => supabaseUrl.replace(/\/$/, "") + "/rest/v1/" + table;
+  const restHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json" };
+  const isAdmin = user?.app_metadata?.role === "admin" || (Array.isArray(user?.app_metadata?.roles) && user.app_metadata.roles.includes("admin"));
+  const readProviderControls = async () => {
+    if (!serviceKey) return {} as Record<string, any>;
+    const response = await fetch(restUrl("ai_provider_controls") + "?select=provider_id,enabled,auto_enabled,priority,daily_request_limit", { headers: restHeaders, signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw new Error("Provider controls could not be loaded.");
+    const rows = await response.json();
+    return Object.fromEntries(rows.map((row: any) => [row.provider_id, row]));
+  };
+  const readUsageToday = async () => {
+    if (!serviceKey) return {} as Record<string, number>;
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const response = await fetch(restUrl("rpc/ai_provider_usage_counts_since"), { method: "POST", headers: restHeaders, body: JSON.stringify({ p_since: since }), signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw new Error("Provider usage could not be loaded.");
+    const rows = await response.json();
+    return Object.fromEntries(rows.map((row: any) => [row.provider_id, Number(row.request_count)]));
+  };
+  const logUsage = async (entry: Record<string, unknown>) => {
+    if (!serviceKey) return;
+    try {
+      const response = await fetch(restUrl("ai_provider_usage"), { method: "POST", headers: { ...restHeaders, Prefer: "return=minimal" }, body: JSON.stringify(entry), signal: AbortSignal.timeout(8000) });
+      if (!response.ok) console.error("chat.usage_log_failed", { status: response.status });
+    } catch (error) { console.error("chat.usage_log_failed", errorDetail(error)); }
+  };
   const readPreferences = async () => {
     if (!serviceKey) return { department: "chat", preferred_provider: "auto" };
     const response = await fetch(preferencesUrl + "?select=department,preferred_provider&user_id=eq." + encodeURIComponent(userId) + "&limit=1", {
@@ -179,6 +204,38 @@ const handleRequest = async (req: Request): Promise<Response> => {
     const rows = await response.json();
     return rows?.[0] ?? { department: "chat", preferred_provider: "auto" };
   };
+  if (action === "get_admin_dashboard") {
+    if (!isAdmin) return failure("ADMIN_REQUIRED", "Admin access is required.", 403);
+    if (!serviceKey) return failure("ADMIN_STORAGE_UNAVAILABLE", "Admin storage is not configured.", 503);
+    try {
+      const [controlsResponse, usageResponse] = await Promise.all([
+        fetch(restUrl("ai_provider_controls") + "?select=provider_id,enabled,auto_enabled,priority,daily_request_limit,updated_at", { headers: restHeaders, signal: AbortSignal.timeout(8000) }),
+        fetch(restUrl("ai_provider_usage") + "?select=provider_id,department,model,outcome,latency_ms,created_at&created_at=gte." + encodeURIComponent(new Date(Date.now()-7*86400000).toISOString()) + "&order=created_at.desc&limit=2000", { headers: restHeaders, signal: AbortSignal.timeout(8000) })
+      ]);
+      if (!controlsResponse.ok || !usageResponse.ok) throw new Error("Admin data could not be loaded.");
+      const [controls, usage] = await Promise.all([controlsResponse.json(), usageResponse.json()]);
+      const summary = usage.reduce((result: any, row: any) => { result.total++; result[row.outcome] = (result[row.outcome] ?? 0)+1; result.by_provider[row.provider_id] = (result.by_provider[row.provider_id] ?? 0)+1; return result; }, { total: 0, success: 0, failed: 0, by_provider: {} });
+      return json({ admin: true, providers: getProviderRegistry().map((provider: any) => ({ id: provider.id, name: provider.name, active: provider.active, status: provider.status, cost_class: provider.cost_class, auto_eligible: provider.auto_eligible, free_tier: provider.free_tier })), controls, usage, usage_summary: summary });
+    } catch (error) { console.error("chat.admin_dashboard_failed", errorDetail(error)); return failure("ADMIN_DATA_UNAVAILABLE", "Admin dashboard data is temporarily unavailable.", 503, true); }
+  }
+  if (action === "update_provider_control") {
+    if (!isAdmin) return failure("ADMIN_REQUIRED", "Admin access is required.", 403);
+    if (!serviceKey) return failure("ADMIN_STORAGE_UNAVAILABLE", "Admin storage is not configured.", 503);
+    const providerId = typeof payload.provider_id === "string" ? payload.provider_id : "";
+    const provider = getProviderRegistry().find((item: any) => item.id === providerId);
+    if (!provider) return failure("INVALID_PROVIDER", "Unknown provider.", 400);
+    const enabled = typeof payload.enabled === "boolean" ? payload.enabled : true;
+    const autoEnabled = typeof payload.auto_enabled === "boolean" ? payload.auto_enabled : Boolean(provider.auto_eligible);
+    const priority = Number.isInteger(payload.priority) && Number(payload.priority) >= 1 && Number(payload.priority) <= 100 ? Number(payload.priority) : 50;
+    const dailyLimit = payload.daily_request_limit === null || payload.daily_request_limit === undefined ? null : Number(payload.daily_request_limit);
+    if (dailyLimit !== null && (!Number.isInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > 100000)) return failure("INVALID_QUOTA", "Daily request limit must be between 1 and 100000, or null.", 400);
+    try {
+      const response = await fetch(restUrl("ai_provider_controls") + "?on_conflict=provider_id", { method: "POST", headers: { ...restHeaders, Prefer: "resolution=merge-duplicates,return=representation" }, body: JSON.stringify({ provider_id: providerId, enabled, auto_enabled: autoEnabled && Boolean(provider.auto_eligible), priority, daily_request_limit: dailyLimit, updated_by: userId, updated_at: new Date().toISOString() }), signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw new Error("Provider control update failed.");
+      const rows = await response.json();
+      return json({ saved: true, control: rows?.[0] ?? null });
+    } catch { return failure("PROVIDER_CONTROL_SAVE_FAILED", "Provider settings could not be saved.", 503, true); }
+  }
   if (action === "get_settings") {
     let settings: any = { department: "chat", preferred_provider: "auto" };
     let settingsStorageAvailable = !!serviceKey;
@@ -227,7 +284,19 @@ const handleRequest = async (req: Request): Promise<Response> => {
   if (lastText.toLowerCase() === "hello") return json({ reply: "Kya hukm hai mere aaka" });
 
   let preferences: any = { department: "chat", preferred_provider: "auto" };
-  try { preferences = await readPreferences(); } catch { /* Keep the request working if preference storage is temporarily unavailable. */ }
+  let providerControls: Record<string, any> = {};
+  let usageToday: Record<string, number> = {};
+  const startedAt = Date.now();
+  const [preferencesResult, controlsResult, usageResult] = await Promise.allSettled([
+    readPreferences(),
+    readProviderControls(),
+    readUsageToday(),
+  ]);
+  if (preferencesResult.status === "fulfilled") preferences = preferencesResult.value;
+  if (controlsResult.status === "fulfilled") providerControls = controlsResult.value;
+  else console.error("chat.provider_controls_unavailable", errorDetail(controlsResult.reason));
+  if (usageResult.status === "fulfilled") usageToday = usageResult.value;
+  else console.error("chat.provider_usage_unavailable", errorDetail(usageResult.reason));
   const department = payload.department === "coding" || payload.department === "chat"
     ? payload.department
     : (preferences.department === "coding" ? "coding" : "chat");
@@ -264,12 +333,15 @@ const handleRequest = async (req: Request): Promise<Response> => {
     ...activeDeviceInstructions,
   ].join("\n");
   try {
-    const result = await routeChat({ department, preferredProvider, taskMode, system, messages, tools: selectedDeviceTools, maxOutputTokens: tierOutputTokens });
+    const result = await routeChat({ department, preferredProvider, taskMode, system, messages, tools: selectedDeviceTools, providerControls, usageToday, maxOutputTokens: tierOutputTokens });
+    EdgeRuntime.waitUntil(logUsage({ user_id: userId, provider_id: result.provider, department, model: result.model, outcome: "success", latency_ms: Date.now()-startedAt, request_id: crypto.randomUUID() }));
     if (result.function_call) return json({ function_call: result.function_call, provider: result.provider, model: result.model, task_mode: taskMode, fallbacks: result.fallbacks });
     return json({ reply: result.reply, provider: result.provider, model: result.model, task_mode: taskMode, fallbacks: result.fallbacks });
   } catch (error) {
     const attempts = (error as any)?.attempts ?? [];
     console.error("chat.no_compatible_provider", { department, preferredProvider, taskMode, attempts });
+    const failedProvider = attempts.length ? String(attempts[attempts.length-1]).split(":")[0] : "unknown";
+    EdgeRuntime.waitUntil(logUsage({ user_id: userId, provider_id: failedProvider, department, model: null, outcome: "failed", latency_ms: Date.now()-startedAt, request_id: crypto.randomUUID() }));
     return failure("NO_COMPATIBLE_PROVIDER", "Is department ke liye koi compatible AI provider abhi available nahi. Supabase Secrets, model access aur provider quota check karein.", 503, true);
   }
 };
