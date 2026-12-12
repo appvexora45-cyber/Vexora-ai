@@ -18,6 +18,12 @@ class LowDataAiModuleTest {
         assertEquals(AiSizeTier.SMALL, ResponseOptimizer.selectTier(null, false, 50_000, 20, false))
     }
 
+    @Test fun responseCharacterLimitsMatchSelectedTier() {
+        assertEquals(700, ResponseOptimizer.maxResponseCharacters(AiSizeTier.SMALL))
+        assertEquals(2_200, ResponseOptimizer.maxResponseCharacters(AiSizeTier.MEDIUM))
+        assertEquals(8_000, ResponseOptimizer.maxResponseCharacters(AiSizeTier.FULL))
+    }
+
     @Test fun compactPayloadRespectsAggregateHistoryBudget() {
         val history = listOf(
             "user" to "a".repeat(1_500),
