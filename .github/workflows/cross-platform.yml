@@ -1,10 +1,10 @@
-name: VEXORA Cross-Platform Web checks
+name: VEXORA Cross-Platform and Supabase checks
 
 on:
   push:
-    branches: [main, step-12-screen-operator, step-13-universal-client, step-14-device-continuity, step-15-release-hardening]
+    branches: [main, integration/hybrid-master, integration/unified-features]
   pull_request:
-    branches: [main]
+    branches: [main, integration/hybrid-master]
   workflow_dispatch:
 
 permissions:
@@ -26,6 +26,28 @@ jobs:
           deno-version: v2.x
       - name: Type-check Supabase Edge Functions
         run: deno check supabase/functions/chat/index.ts supabase/functions/media/index.ts
+      - name: Test AI provider routing and compatible failover
+        run: deno test --allow-env --allow-net --allow-read=supabase/model-catalog.json supabase/functions/_shared/provider-registry.test.ts
+      - name: Test secure image, video and voice media handling
+        run: deno test --allow-env --allow-net supabase/functions/_shared/media-security.test.ts
+      - name: Type-check admin and usage controls
+        run: deno check supabase/functions/chat/index.ts
+      - name: Validate release security script and required migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n scripts/verify-release-security.sh
+          test -s supabase/migrations/202612120001_step15_private_media_storage.sql
+          test -s supabase/migrations/202612120002_step15_active_device_rls.sql
+          test -s supabase/migrations/20261212000700_ai_usage_admin_controls.sql
+          MIGRATION="supabase/migrations/20261212120000_step15_session_snapshot_retention.sql"
+          test -s "$MIGRATION"
+          grep -Fq 'continuity_session_snapshots_messages_check' "$MIGRATION"
+          grep -Fq 'continuity_session_snapshots_media_history_check' "$MIGRATION"
+          grep -Fq 'octet_length(p_messages::text) > 1048576' "$MIGRATION"
+          grep -Fq 'octet_length(p_media_history::text) > 1048576' "$MIGRATION"
+          grep -Fq 'create or replace function public.sync_continuity_session_state' "$MIGRATION"
+          git diff --check
   web-checks:
     runs-on: ubuntu-latest
     steps:
