@@ -480,7 +480,7 @@ fun ChatScreen(
                                                 },
                                                 modifier = Modifier.fillMaxWidth()
                                             ) { Text("Download to phone") }
-                                            mediaStatus?.let { Text(it, color = VexoraColors.TextSecondary, fontSize = 10.sp) }
+
                                         }
                                     }
                                 }
@@ -519,6 +519,7 @@ fun ChatScreen(
                     }
                 }
             }
+            mediaStatus?.let { Text(it, Modifier.fillMaxWidth().padding(top = 4.dp), color = VexoraColors.TextSecondary, fontSize = 10.sp) }
             Row(
                 Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(top = 8.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
