@@ -97,7 +97,7 @@ const selectDeviceTools = (prompt: string, tier: string) => {
     else selected.add("start_recording");
     if (tier !== "small") addAll(["start_recording", "stop_recording", "list_recordings", "recording_action"]);
   }
-  if (/\b(analy[sz]e|read|find|capture|remember|generate|create)\b/.test(text) &&
+  if (/\b(analy[sz]e|read|find|capture|remember|generate|create|describe)\b/.test(text) &&
       /\b(vision|camera|photo|picture|image|video|voice|screen)\b/.test(text)) {
     if (/\bvideo\b/.test(text)) selected.add("vision_to_video");
     else if (/\b(voice|narration|speak)\b/.test(text)) selected.add("vision_to_voice");
@@ -149,11 +149,12 @@ const handleRequest = async (req: Request): Promise<Response> => {
   let payload: Record<string, unknown>;
   try {
     const requestBytes = new Uint8Array(await req.arrayBuffer());
+    if (requestBytes.byteLength > 180_000) return failure("REQUEST_TOO_LARGE", "Chat request bohat bari hai.", 413);
     const contentEncoding = (req.headers.get("content-encoding") ?? "").toLowerCase();
     let raw: string;
     if (contentEncoding === "gzip") {
       try {
-        raw = new TextDecoder().decode(gunzipSync(requestBytes));
+        raw = new TextDecoder().decode(gunzipSync(requestBytes, { maxOutputLength: 180_000 }));
       } catch {
         // Some gateways transparently decompress request bodies; accept already-decoded JSON too.
         raw = new TextDecoder().decode(requestBytes);
