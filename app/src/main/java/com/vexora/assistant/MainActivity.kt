@@ -275,7 +275,8 @@ class MainActivity : FragmentActivity() {
                             recentChats = chats,
                             onOpenChat = ::openChat,
                             onSettings = { screen = AppScreen.SETTINGS },
-                            onAttachmentSelected = ::sendChatAttachment,\n                            onLoadAttachment = { objectPath -> withContext(Dispatchers.IO) { continuityRepository.downloadPrivateMedia(auth.validSession(), objectPath) } },
+                            onAttachmentSelected = ::sendChatAttachment,
+                            onLoadAttachment = { objectPath -> withContext(Dispatchers.IO) { continuityRepository.downloadPrivateMedia(auth.validSession(), objectPath) } },
                             onNetworkModeToggle = {
                                 val next = if (networkModeOverride == com.vexora.assistant.network.router.NetworkModeOverride.OFFLINE)
                                     com.vexora.assistant.network.router.NetworkModeOverride.LOW_DATA_ONLINE
