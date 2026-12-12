@@ -71,7 +71,7 @@ async function loadAiSettings() {
     aiSettings = result.settings || aiSettings;
     localStorage.setItem(AI_PREF_KEY, JSON.stringify(aiSettings));
     renderAiProviderOptions();
-    if ($("ai-provider-status")) $("ai-provider-status").textContent = aiProviders.filter(item => item.active).length + " providers configured on the server. Secrets are never sent to this browser.";
+    if ($("ai-provider-status")) $("ai-provider-status").textContent = aiProviders.filter(item => item.active).length + " providers configured on the server. " + (result.settings_storage_available ? "Cloud settings sync is enabled." : "Apply the Supabase preferences migration to enable cloud sync.") + " Secrets are never sent to this browser.";
   } catch (error) {
     if ($("ai-provider-status")) $("ai-provider-status").textContent = "Using saved device settings; server registry unavailable: " + error.message;
   }
