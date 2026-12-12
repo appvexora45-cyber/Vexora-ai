@@ -146,7 +146,8 @@ fun ChatScreen(
         pendingCameraCapture = null
     }
     fun launchCameraCapture() {
-        val file = File(context.cacheDir, "vexora-chat-camera-${System.currentTimeMillis()}.jpg")
+        val cameraDir = File(context.cacheDir, "chat-camera").apply { mkdirs() }
+        val file = File(cameraDir, "vexora-chat-camera-${System.currentTimeMillis()}.jpg")
         val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
         pendingCameraCapture = uri to file
         cameraPicker.launch(uri)
