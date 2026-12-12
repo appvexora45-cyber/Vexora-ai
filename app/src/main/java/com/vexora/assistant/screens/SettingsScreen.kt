@@ -46,6 +46,8 @@ fun SettingsScreen(
     aiProviderStatus: String,
     onLoadAiProviderSettings: () -> Unit,
     onSaveAiProviderSettings: (String, String) -> Unit,
+    networkModeOverride: String,
+    onNetworkModeChange: (String) -> Unit,
     dailyDataBudgetMb: String,
     dailyDataBudgetStatus: String,
     dailyDataUsageSummary: String,
@@ -142,6 +144,36 @@ fun SettingsScreen(
                     onClick = { onSaveAiProviderSettings(selectedAiDepartment, selectedAiProvider) },
                     enabled = !aiProviderBusy && aiProviderSettings?.storageAvailable == true
                 )
+            }
+        }
+
+        SectionCard(Modifier.padding(bottom = 10.dp)) {
+            Column {
+                Text("NETWORK MODE", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "AUTO network quality, signal aur latency dekh kar route karta hai. LOW DATA ONLINE internet available hone par compressed requests use karta hai. OFFLINE cloud requests rok kar local commands/memory use karta hai.",
+                    color = VexoraColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = networkModeOverride == "AUTO",
+                        onClick = { onNetworkModeChange("AUTO") },
+                        label = { Text("AUTO") }
+                    )
+                    FilterChip(
+                        selected = networkModeOverride == "LOW_DATA_ONLINE",
+                        onClick = { onNetworkModeChange("LOW_DATA_ONLINE") },
+                        label = { Text("LOW DATA") }
+                    )
+                    FilterChip(
+                        selected = networkModeOverride == "OFFLINE",
+                        onClick = { onNetworkModeChange("OFFLINE") },
+                        label = { Text("OFFLINE") }
+                    )
+                }
             }
         }
 
