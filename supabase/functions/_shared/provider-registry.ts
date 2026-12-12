@@ -130,9 +130,10 @@ export function getProviderRegistry() {
   });
   return [...chat,...media];
 }
-export async function routeChat({department="chat",preferredProvider="auto",taskMode="quick",system,messages,tools}:{department:Department;preferredProvider?:string;taskMode?:"quick"|"deep"|"code_fix";system:string;messages:ChatMessage[];tools:ToolDecl}) {
+export type ProviderControl = { enabled?: boolean; auto_enabled?: boolean; priority?: number; daily_request_limit?: number | null };
+export async function routeChat({department="chat",preferredProvider="auto",taskMode="quick",system,messages,tools,providerControls={},usageToday={}}:{department:Department;preferredProvider?:string;taskMode?:"quick"|"deep"|"code_fix";system:string;messages:ChatMessage[];tools:ToolDecl;providerControls?:Record<string,ProviderControl>;usageToday?:Record<string,number>}) {
   const priorityFor=(p:Provider)=>department==="coding"&&taskMode==="code_fix"?(p.codingFixPriority??p.priority[department]??999):department==="chat"&&taskMode==="deep"?(p.deepPriority??p.priority[department]??999):(p.priority[department]??999);
-  const allowed=providers.filter(p=>p.priority[department]!==undefined && (p.autoEligible || p.id===preferredProvider)).sort((a,b)=>priorityFor(a)-priorityFor(b));
+  const allowed=providers.filter(p=>p.priority[department]!==undefined && providerControls[p.id]?.enabled!==false && (p.autoEligible && providerControls[p.id]?.auto_enabled!==false || p.id===preferredProvider) && (providerControls[p.id]?.daily_request_limit==null || (usageToday[p.id]??0)<providerControls[p.id]!.daily_request_limit!)).sort((a,b)=>(providerControls[a.id]?.priority??priorityFor(a))-(providerControls[b.id]?.priority??priorityFor(b)));
   if(preferredProvider!=="auto") {
     const selected=allowed.find(p=>p.id===preferredProvider);
     if(!selected) throw new Error("Selected provider is not compatible with the "+department+" department.");
