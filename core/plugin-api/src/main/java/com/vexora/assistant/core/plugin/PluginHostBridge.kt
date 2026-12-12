@@ -44,7 +44,7 @@ class MultiplexPluginHostBridge : PluginHostBridge {
     }
     override suspend fun detach(pluginId: String, target: HostTarget?): BridgeResult {
         val selected = synchronized(this) {
-            val all = bindings[pluginId].orEmpty()
+            val all = bindings[pluginId] ?: return@synchronized emptyList()
             val matches = if (target == null) all.toList() else all.filter { it.second == target }
             matches.forEach { all.remove(it) }
             if (all.isEmpty()) bindings.remove(pluginId)
