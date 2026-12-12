@@ -61,7 +61,7 @@ class PluginManager(context: Context) {
     }
 
     /** Explicit online intent route for lightweight tools that do not need a full model round-trip. */
-    suspend fun routeOnline(prompt: String, context: PluginContext): PluginResult? {
+    suspend fun routeOnline(prompt: String, context: PluginContext, lightweightOnly: Boolean = false): PluginResult? {
         if (!context.isOnline) return null
         flushPending(context)
         val text = prompt.lowercase(Locale.ROOT)
@@ -88,7 +88,7 @@ class PluginManager(context: Context) {
         }
         if (candidate == null) {
             val onlineCandidate = synchronized(this) {
-                plugins.values.asSequence().filter { it.id in enabled && it.mode == PluginMode.ONLINE }
+                plugins.values.asSequence().filter { it.id in enabled && it.mode == PluginMode.ONLINE && (!lightweightOnly || it.isLightweight) }
                     .flatMap { plugin -> plugin.offlineKeywords.entries.map { (tool, words) -> Triple(plugin, tool, words) } }
                     .map { (plugin, tool, words) -> Triple(plugin, tool, words.count { text.contains(it.lowercase(Locale.ROOT)) }) }
                     .filter { it.third > 0 }.maxByOrNull { it.third }
