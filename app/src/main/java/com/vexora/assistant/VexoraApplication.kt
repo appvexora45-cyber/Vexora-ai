@@ -91,14 +91,12 @@ class VexoraApplication : Application() {
         pluginSdk = VexoraPluginSdk(hybridPluginManager, pluginAutoProvisioner, pluginHostBridge)
         autoNetworkRouter = AutoNetworkRouter(applicationContext).also { it.start() }
         connectivityMonitor = OfflineConnectivityMonitor(applicationContext).also { it.start() }
-        applicationScope.launch {
-            connectivityMonitor.mode.collect { mode ->
-                if (mode == com.vexora.assistant.core.network.AssistantConnectivityMode.ONLINE) {
+        autoNetworkRouter.addListener { decision ->
+            if (decision.mode == com.vexora.assistant.network.router.NetworkMode.LOW_DATA_ONLINE) {
+                applicationScope.launch {
                     val sampled = runtimeSignalsProvider.sample()
-                    val routed = if (autoNetworkRouter.evaluateForRequest().mode ==
-                        com.vexora.assistant.network.router.NetworkMode.OFFLINE) {
+                    val routed = if (decision.snapshot.internetValidated) sampled else
                         sampled.copy(network = com.vexora.assistant.core.plugin.NetworkQuality.OFFLINE)
-                    } else sampled
                     runCatching { pluginAutoProvisioner.flushPending(routed) }
                 }
             }
