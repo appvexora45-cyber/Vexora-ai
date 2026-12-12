@@ -12,6 +12,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 
+class MemorySyncHttpException(val statusCode: Int) : IllegalStateException("Memory sync fail hua. ($statusCode)")
+
 data class MemoryItem(
     val id: String,
     val content: String,
@@ -206,7 +208,7 @@ class MemoryRepository(private val dao: MemoryDao) {
             if (code !in 200..299) {
                 if (code == 401) throw IllegalStateException("Memory sync ke liye dobara login karein.")
                 if (code == 403) throw IllegalStateException("Memory cloud access deny hua.")
-                throw IllegalStateException("Memory sync fail hua. ($code)")
+                throw MemorySyncHttpException(code)
             }
             return if (response.isBlank()) JSONArray() else JSONArray(response)
         } catch (e: java.net.UnknownHostException) {
