@@ -3,9 +3,19 @@ package com.vexora.assistant.core.plugin
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 
 enum class PermissionDecision { GRANTED, NEEDS_USER_ACTION, DENIED }
 fun interface PluginPermissionGate { suspend fun check(plugin: BasePlugin, tier: SizeTier): PermissionDecision }
+interface AndroidPermissionAwarePlugin { val requiredAndroidPermissions: List<String> }
+class AndroidPluginPermissionGate(private val context: Context) : PluginPermissionGate {
+    override suspend fun check(plugin: BasePlugin, tier: SizeTier): PermissionDecision {
+        val required = (plugin as? AndroidPermissionAwarePlugin)?.requiredAndroidPermissions.orEmpty()
+        return if (required.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED })
+            PermissionDecision.GRANTED else PermissionDecision.NEEDS_USER_ACTION
+    }
+}
 
 data class ProvisionEvent(
     val action: ProvisionAction,
