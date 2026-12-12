@@ -153,7 +153,7 @@ fun MediaStudioScreen(onBack: () -> Unit, onGeneratedMedia: (String, String, Str
                         }
                     }
                 }
-                Text("Files are stored in app-private VEXORA media storage. Provider quota, account access and free-tier limits may apply.", color = VexoraColors.TextSecondary, fontSize = 10.sp)
+                Text("Files are stored in app-private VEXORA media storage. Provider availability and account quotas may apply.", color = VexoraColors.TextSecondary, fontSize = 10.sp)
             }
         }
     }
