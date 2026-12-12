@@ -44,13 +44,22 @@ object ResponseOptimizer {
     ): JSONObject {
         val limits = settings(tier)
         val boundedHistory = (history.ifEmpty { listOf("user" to prompt) }).takeLast(30)
-        val messages = JSONArray()
-        boundedHistory.forEach { (role, content) ->
+        var remainingCharacters = limits.maxInputCharacters
+        val compactHistory = boundedHistory.asReversed().mapNotNull { (role, content) ->
+            if (remainingCharacters <= 0) return@mapNotNull null
+            val safeContent = content.trim().replace(Regex("\\s+"), " ").take(remainingCharacters)
+            if (safeContent.isBlank()) return@mapNotNull null
+            remainingCharacters -= safeContent.length
             val safeRole = if (role.equals("assistant", true) || role.equals("model", true)) "assistant" else "user"
-            val safeContent = optimizePrompt(content, tier)
-            if (safeContent.isNotBlank()) messages.put(JSONObject().put("role", safeRole).put("content", safeContent))
+            safeRole to safeContent
+        }.asReversed()
+        val messages = JSONArray()
+        compactHistory.forEach { (role, content) ->
+            messages.put(JSONObject().put("role", role).put("content", content))
         }
-        if (messages.length() == 0) messages.put(JSONObject().put("role", "user").put("content", optimizePrompt(prompt, tier)))
+        if (messages.length() == 0) {
+            messages.put(JSONObject().put("role", "user").put("content", optimizePrompt(prompt, tier)))
+        }
         val payload = JSONObject().apply {
             put("messages", messages)
             put("tier", tier.name.lowercase(Locale.ROOT))
