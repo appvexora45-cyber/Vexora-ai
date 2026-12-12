@@ -2,7 +2,7 @@ name: VEXORA Android source checks
 
 on:
   push:
-    branches: [main, step-11-offline-brain, step-12-screen-operator, step-13-universal-client, step-14-device-continuity, step-15-release-hardening, step-6-foundational-memory-engine, step-7-security-hardening, step-8-release-readiness, speed-optimization, ui-speed-optimization, voice-wake-command-upgrade, hybrid-screen-operator]
+    branches: [main, step-11-offline-brain, step-12-screen-operator, step-13-universal-client, step-14-device-continuity, step-15-release-hardening, step-6-foundational-memory-engine, step-7-security-hardening, step-8-release-readiness, speed-optimization, ui-speed-optimization, voice-wake-command-upgrade, hybrid-screen-operator, whatsapp-voice-female]
   pull_request:
     branches: [main]
   workflow_dispatch:
