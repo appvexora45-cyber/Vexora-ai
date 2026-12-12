@@ -1329,7 +1329,8 @@ class MainActivity : FragmentActivity() {
             parsedCommands.any { it is com.vexora.assistant.plugins.ParsedDeviceCommand.Dial || it is com.vexora.assistant.plugins.ParsedDeviceCommand.CallContact }
         val sendIntent = value.startsWith("send sms ") || value.startsWith("send message ") || value.startsWith("send text ") ||
             parsedCommands.any { it is com.vexora.assistant.plugins.ParsedDeviceCommand.SendSms }
-        return deleteIntent || securityIntent || phoneIntent || sendIntent || commandRouter.requiresScreenAuthentication(text)
+        val whatsappSendIntent = com.vexora.assistant.plugins.WhatsAppMessageCommandParser.parse(text) != null
+        return deleteIntent || securityIntent || phoneIntent || sendIntent || whatsappSendIntent || commandRouter.requiresScreenAuthentication(text)
     }
 
     private fun requestLiveMediaAccess() {
@@ -1466,6 +1467,11 @@ class MainActivity : FragmentActivity() {
         }
         if (commandRouter.isVisionCommand(text)) {
             executeVisionMessage(text)
+            return
+        }
+        val whatsappRequest = com.vexora.assistant.plugins.WhatsAppMessageCommandParser.parse(text)
+        if (whatsappRequest != null) {
+            executeWhatsAppMessage(text, whatsappRequest, secureCommandApproved)
             return
         }
         if (handleExplicitRemember(text)) return
@@ -1723,6 +1729,41 @@ class MainActivity : FragmentActivity() {
             }
         }
     }
+    private fun executeWhatsAppMessage(
+        originalCommand: String,
+        request: com.vexora.assistant.plugins.WhatsAppMessageRequest,
+        authenticated: Boolean
+    ) {
+        chatBusy = true
+        chatError = null
+        lifecycleScope.launch {
+            try {
+                val reply = withContext(Dispatchers.IO) {
+                    commandRouter.executeWhatsAppMessage(request, authenticated)
+                }
+                val active = withContext(Dispatchers.IO) { auth.currentSession() ?: auth.validSession() }
+                val chatId = selectedChatId ?: withContext(Dispatchers.IO) {
+                    chatRepository.createChat(active, "WhatsApp: " + request.recipient.take(32)).id
+                }
+                selectedChatId = chatId
+                withContext(Dispatchers.IO) {
+                    chatRepository.addMessage(active, chatId, "user", originalCommand)
+                    chatRepository.addMessage(active, chatId, "assistant", reply)
+                }
+                val refreshed = withContext(Dispatchers.IO) { chatRepository.listMessages(auth.validSession(), chatId) }
+                replaceMessagesWithLocal(chatId, refreshed)
+                dualTts.speak(reply)
+                loadChats()
+                chatError = if (reply.startsWith("Automation complete.")) null else reply
+            } catch (error: Exception) {
+                chatError = error.message ?: "WhatsApp message workflow complete nahi ho saka."
+            } finally {
+                chatBusy = false
+                finishWakeWordCommand()
+            }
+        }
+    }
+
     private fun executeVisionMessage(text: String) {
         val authenticatedForWorkflow = secureCommandApproved
         chatBusy = true
