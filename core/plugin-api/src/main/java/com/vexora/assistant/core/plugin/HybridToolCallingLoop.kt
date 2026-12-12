@@ -20,6 +20,7 @@ class HybridToolCallingLoop(
             return local?.let(::resultText)
                 ?: "Offline mode: is command ke liye local plugin match nahi mila. Online request ke liye internet reconnect karein."
         }
+        manager.flushPending(context)
         val history = mutableListOf<PluginExecution>()
         repeat(maxToolRounds) {
             val turn = model.respond(prompt, manager.schemas(onlineOnly = true), history)
