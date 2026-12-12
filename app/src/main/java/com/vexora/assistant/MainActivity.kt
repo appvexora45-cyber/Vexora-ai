@@ -1296,7 +1296,19 @@ class MainActivity : FragmentActivity() {
                     } else emptyList()
                     val localPersona = (application as VexoraApplication).pluginRegistry.find("assistant.persona")
                         as? com.vexora.assistant.plugins.persona.PersonaPlugin
-                    val reply = localCommand?.reply ?: when {
+                    val hybridPluginResult = if (localCommand == null) withContext(Dispatchers.IO) {
+                        (application as VexoraApplication).hybridPluginManager.routeOffline(
+                            text,
+                            com.vexora.assistant.core.plugin.PluginContext(applicationContext, false, session?.userId)
+                        )
+                    } else null
+                    val hybridPluginReply = when (hybridPluginResult) {
+                        is com.vexora.assistant.core.plugin.PluginResult.Success -> hybridPluginResult.message
+                        is com.vexora.assistant.core.plugin.PluginResult.Failure -> hybridPluginResult.message
+                        is com.vexora.assistant.core.plugin.PluginResult.PermissionRequired -> hybridPluginResult.message
+                        null -> null
+                    }
+                    val reply = localCommand?.reply ?: hybridPluginReply ?: when {
                         localMatches.isNotEmpty() && listOf("remember", "recall", "yaad", "memory", "pasand", "preference", "mood", "what did i say").any { text.contains(it, true) } ->
                             "Phone ki local memory se yeh mila:\\n" + localMatches.joinToString("\\n")
                         localPersona != null && listOf("sad", "upset", "pareshan", "udaas", "lonely", "calm", "relax", "sukoon", "tension", "joke", "funny", "music", "song", "اداس", "پریشان").any { text.contains(it, true) } ->
@@ -1343,7 +1355,20 @@ class MainActivity : FragmentActivity() {
                 val history = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), chatId)
                 }
-                val geminiReply = withContext(Dispatchers.IO) {
+                val hybridOnlineResult = withContext(Dispatchers.IO) {
+                    val active = auth.validSession()
+                    (application as VexoraApplication).hybridPluginManager.routeOnline(
+                        text,
+                        com.vexora.assistant.core.plugin.PluginContext(applicationContext, true, active.userId)
+                    )
+                }
+                val hybridOnlineReply = when (hybridOnlineResult) {
+                    is com.vexora.assistant.core.plugin.PluginResult.Success -> hybridOnlineResult.message
+                    is com.vexora.assistant.core.plugin.PluginResult.Failure -> hybridOnlineResult.message
+                    is com.vexora.assistant.core.plugin.PluginResult.PermissionRequired -> hybridOnlineResult.message
+                    null -> null
+                }
+                val geminiReply = hybridOnlineReply ?: withContext(Dispatchers.IO) {
                     val active = auth.validSession()
                     val relevant = memoryPlugin.relevantContext(active, text) + commandMemoryBrain.recentContext(text, 5)
                     auth.askGemini(active, history.map { it.role to it.content }, relevant)
