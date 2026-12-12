@@ -428,8 +428,8 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
     LocalCommandResult("$usage. $mode.")
    }
    "device.quick_settings" -> runCatching {
-    app.startActivity(Intent(android.provider.Settings.ACTION_QUICK_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    LocalCommandResult("Quick Settings panel khol diya.")
+    app.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    LocalCommandResult("Android Settings khol di.")
    }.getOrElse { LocalCommandResult("Quick Settings panel open nahi ho saka.") }
    "device.home" -> runCatching {
     app.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
