@@ -138,13 +138,18 @@ fun ChatScreen(
             selectedAttachment = Triple(uri, name, context.contentResolver.getType(uri) ?: "image/*")
         }
     }
-    val cameraPicker = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
-        if (bitmap != null) {
-            val file = File(context.cacheDir, "vexora-chat-camera-${System.currentTimeMillis()}.jpg")
-            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
-            val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-            selectedAttachment = Triple(uri, file.name, "image/jpeg")
-        }
+    var pendingCameraCapture by remember { mutableStateOf<Pair<Uri, File>?>(null) }
+    val cameraPicker = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val capture = pendingCameraCapture
+        if (success && capture != null) selectedAttachment = Triple(capture.first, capture.second.name, "image/jpeg")
+        else capture?.second?.delete()
+        pendingCameraCapture = null
+    }
+    fun launchCameraCapture() {
+        val file = File(context.cacheDir, "vexora-chat-camera-${System.currentTimeMillis()}.jpg")
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+        pendingCameraCapture = uri to file
+        cameraPicker.launch(uri)
     }
     LaunchedEffect(selectedAttachment) {
         val attachment = selectedAttachment
@@ -568,7 +573,7 @@ fun ChatScreen(
                         Text("Add to chat", color = VexoraColors.TextPrimary, style = MaterialTheme.typography.titleMedium)
                         NavigationDrawerItem(
                             label = { Text("Camera") }, selected = false,
-                            onClick = { attachmentSheetOpen = false; cameraPicker.launch(null) },
+                            onClick = { attachmentSheetOpen = false; launchCameraCapture() },
                             icon = { Icon(Icons.Default.CameraAlt, null) }
                         )
                         NavigationDrawerItem(
