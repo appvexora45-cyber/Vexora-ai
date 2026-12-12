@@ -111,8 +111,10 @@ const handleRequest = async (req: Request): Promise<Response> => {
     return rows?.[0] ?? { department: "chat", preferred_provider: "auto" };
   };
   if (action === "get_settings") {
-    try { return json({ settings: await readPreferences(), providers: getProviderRegistry(), reserved_slots: [13,14,15] }); }
-    catch { return failure("AI_SETTINGS_UNAVAILABLE", "AI settings filhaal load nahi ho sakin.", 503, true); }
+    let settings: any = { department: "chat", preferred_provider: "auto" };
+    let settingsStorageAvailable = !!serviceKey;
+    try { settings = await readPreferences(); } catch { settingsStorageAvailable = false; }
+    return json({ settings, settings_storage_available: settingsStorageAvailable, providers: getProviderRegistry(), reserved_slots: [13,14,15] });
   }
   if (action === "save_settings") {
     const department = payload.department === "coding" ? "coding" : payload.department === "chat" ? "chat" : "";
