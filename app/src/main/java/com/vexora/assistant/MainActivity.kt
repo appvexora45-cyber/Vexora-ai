@@ -1174,8 +1174,14 @@ class MainActivity : FragmentActivity() {
 
     private fun isSensitiveCommand(text: String): Boolean {
         val value = text.lowercase(java.util.Locale.ROOT)
-        val deleteIntent = listOf("delete", "remove", "erase", "hatao", "mita do", "ختم", "حذف").any { value.contains(it) }
-        val securityIntent = listOf("password", "passcode", "pin", "security setting", "security settings", "open settings", "settings kholo", "settings khol do", "open system settings", "open wifi settings", "payment", "pay ", "transfer money", "paise bhejo", "پیسے", "پاس ورڈ", "screen read", "read screen", "screen tap", "tap screen", "screen type", "type screen", "screen back", "go back", "screen scroll", "scroll screen", "click this", "tap this", "tap it", "ab is par click karo", "is par click karo", "ab isay click karo", "camera kholo", "open live media", "screen sharing", "generate picture", "generate video").any { value.contains(it) }
+        fun containsWholePhrase(phrase: String): Boolean =
+            Regex("(?<![\\\\p{L}\\\\p{N}_])" + Regex.escape(phrase) + "(?![\\\\p{L}\\\\p{N}_])")
+                .containsMatchIn(value)
+
+        val deleteIntent = listOf("delete", "remove", "erase", "hatao", "mita do", "ختم", "حذف")
+            .any(::containsWholePhrase)
+        val securityIntent = listOf("password", "passcode", "pin", "security setting", "security settings", "open settings", "settings kholo", "settings khol do", "open system settings", "open wifi settings", "payment", "pay", "transfer money", "paise bhejo", "پیسے", "پاس ورڈ", "screen read", "read screen", "screen tap", "tap screen", "screen type", "type screen", "screen back", "go back", "screen scroll", "scroll screen", "click this", "tap this", "tap it", "ab is par click karo", "is par click karo", "ab isay click karo", "camera kholo", "open live media", "screen sharing", "generate picture", "generate video")
+            .any(::containsWholePhrase)
         val parsedCommands = com.vexora.assistant.plugins.CommandIntentParser.parseSequence(text).orEmpty()
         val phoneIntent = value.startsWith("call ") || value.startsWith("phone ") || value.startsWith("dial ") || value.startsWith("place call ") || value.startsWith("number milao ") ||
             parsedCommands.any { it is com.vexora.assistant.plugins.ParsedDeviceCommand.Dial || it is com.vexora.assistant.plugins.ParsedDeviceCommand.CallContact }
