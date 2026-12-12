@@ -66,6 +66,9 @@ class PluginAutoProvisioner(
             enqueue(command)
             return report(command, selection, true, true, "PENDING", "Internet offline hai. Plugin action queue mein rakh diya; online hote hi retry hoga.")
         }
+        if (selection.tier == SizeTier.SMALL && !plugin.isLightweight && command.action != ProvisionAction.STOP) {
+            return report(command, selection, false, false, "LIGHTWEIGHT_ONLY", "SMALL mode mein yeh heavy plugin start nahi kiya. Detailed/full mode ya better resources par dobara try karein.")
+        }
         if (command.action == ProvisionAction.STOP) {
             val detached = bridge.detach(id, command.target)
             if (plugin is PluginLifecycleAware) plugin.onProvisionStop()
