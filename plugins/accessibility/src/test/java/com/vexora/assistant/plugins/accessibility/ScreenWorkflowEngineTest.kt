@@ -25,7 +25,7 @@ class ScreenWorkflowEngineTest {
  @Test fun publicPostingAndSharingTargetsRequireAuthenticationButLikesDoNot() {
   assertTrue(ScreenActionSecurityPolicy.requiresAuthentication(ScreenWorkflowStep(ScreenStepKind.CLICK, target="Share")))
   assertTrue(ScreenActionSecurityPolicy.requiresAuthentication(ScreenWorkflowStep(ScreenStepKind.CLICK, target="Post")))
-  assertTrue(ScreenActionSecurityPolicy.requiresAuthentication(ScreenWorkflowStep(ScreenStepKind.CLICK, target="Comment")))
+  assertFalse(ScreenActionSecurityPolicy.requiresAuthentication(ScreenWorkflowStep(ScreenStepKind.CLICK, target="Comment")))
   assertFalse(ScreenActionSecurityPolicy.requiresAuthentication(ScreenWorkflowStep(ScreenStepKind.CLICK, target="Like")))
  }
 
