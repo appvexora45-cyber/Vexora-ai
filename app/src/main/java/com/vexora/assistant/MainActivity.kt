@@ -69,6 +69,18 @@ class MainActivity : FragmentActivity() {
     private var authBusy by mutableStateOf(false)
     private var chatBusy by mutableStateOf(false)
     private val chatRepository = ChatRepository()
+    private val lowDataAiClient by lazy {
+        val app = application as VexoraApplication
+        com.vexora.assistant.ai.online_engine.LowDataAiClient(
+            endpoint = SupabaseConfig.CHAT_FUNCTION,
+            model = "gemini-2.5-flash",
+            router = app.autoNetworkRouter,
+            cache = com.vexora.assistant.ai.online_engine.SharedPreferencesResponseCache(applicationContext),
+            tokenProvider = com.vexora.assistant.ai.online_engine.AiTokenProvider {
+                auth.currentSession()?.accessToken
+            }
+        )
+    }
     private val continuityRepository by lazy { DeviceContinuityRepository(applicationContext) }
     private val continuityDrops = mutableStateListOf<ContinuityDropItem>()
     private val continuityDevices = mutableStateListOf<ContinuityDeviceItem>()
@@ -1408,7 +1420,60 @@ class MainActivity : FragmentActivity() {
                 val geminiReply = hybridOnlineReply ?: withContext(Dispatchers.IO) {
                     val active = auth.validSession()
                     val relevant = memoryPlugin.relevantContext(active, text) + commandMemoryBrain.recentContext(text, 5)
-                    auth.askGemini(active, history.map { it.role to it.content }, relevant)
+                    val app = application as VexoraApplication
+                    val detailNeed = when {
+                        listOf("detailed", "full detail", "in detail", "tafseel", "tafseel se", "detail mein")
+                            .any { text.contains(it, ignoreCase = true) } ->
+                            com.vexora.assistant.core.plugin.DetailNeed.DETAILED
+                        listOf("explain", "samjhao", "wazahat", "normal detail")
+                            .any { text.contains(it, ignoreCase = true) } ->
+                            com.vexora.assistant.core.plugin.DetailNeed.NORMAL
+                        else -> com.vexora.assistant.core.plugin.DetailNeed.BRIEF
+                    }
+                    val selection = app.smallFirstSelector.select(
+                        app.runtimeSignalsProvider.sample(), detailNeed
+                    )
+                    val requestedTier = when (selection.tier) {
+                        com.vexora.assistant.core.plugin.SizeTier.SMALL ->
+                            com.vexora.assistant.ai.online_engine.AiSizeTier.SMALL
+                        com.vexora.assistant.core.plugin.SizeTier.MEDIUM ->
+                            com.vexora.assistant.ai.online_engine.AiSizeTier.MEDIUM
+                        com.vexora.assistant.core.plugin.SizeTier.FULL ->
+                            com.vexora.assistant.ai.online_engine.AiSizeTier.FULL
+                    }
+                    when (val result = lowDataAiClient.ask(
+                        prompt = text,
+                        requestedTier = requestedTier,
+                        history = history.map { it.role to it.content },
+                        relevantMemories = relevant,
+                        timezone = java.util.TimeZone.getDefault().id
+                    )) {
+                        is com.vexora.assistant.ai.online_engine.LowDataAiResult.Success -> {
+                            val call = result.toolCalls.firstOrNull()
+                            if (call != null) {
+                                val args = runCatching { JSONObject(call.argumentsJson) }.getOrElse { JSONObject() }
+                                "__VEXORA_FUNCTION__" + JSONObject()
+                                    .put("name", call.name)
+                                    .put("args", args)
+                                    .toString()
+                            } else result.reply
+                        }
+                        is com.vexora.assistant.ai.online_engine.LowDataAiResult.Offline -> {
+                            val local = app.hybridPluginManager.routeOffline(
+                                text,
+                                com.vexora.assistant.core.plugin.PluginContext(applicationContext, false, active.userId),
+                                lightweightOnly = selection.tier == com.vexora.assistant.core.plugin.SizeTier.SMALL
+                            )
+                            when (local) {
+                                is com.vexora.assistant.core.plugin.PluginResult.Success -> local.message
+                                is com.vexora.assistant.core.plugin.PluginResult.Failure -> local.message
+                                is com.vexora.assistant.core.plugin.PluginResult.PermissionRequired -> local.message
+                                null -> OfflineFeaturePolicy.unavailable("Cloud AI chat")
+                            }
+                        }
+                        is com.vexora.assistant.ai.online_engine.LowDataAiResult.Failure ->
+                            throw IllegalStateException(result.reason)
+                    }
                 }
                 if (geminiReply.startsWith("__VEXORA_FUNCTION__")) {
                     if (!commandRouter.isVisionFunctionReply(geminiReply)) {
