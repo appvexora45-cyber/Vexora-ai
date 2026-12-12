@@ -290,6 +290,7 @@ class MainActivity : FragmentActivity() {
                         )
                         AppScreen.PLUGINS -> PluginsHubScreen(
                             registry = (application as VexoraApplication).pluginRegistry,
+                            hybridManager = (application as VexoraApplication).hybridPluginManager,
                             appContext = applicationContext,
                             onBack = { screen = AppScreen.CHAT }
                         )
