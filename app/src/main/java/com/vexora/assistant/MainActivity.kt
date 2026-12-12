@@ -94,6 +94,9 @@ class MainActivity : FragmentActivity() {
     private var voiceOutputEnabled by mutableStateOf(true)
     private var voiceOutputMuted by mutableStateOf(false)
     private var voiceLanguageTag by mutableStateOf("ur-PK")
+    private var aiProviderSettings by mutableStateOf<AiProviderSettings?>(null)
+    private var aiProviderBusy by mutableStateOf(false)
+    private var aiProviderStatus by mutableStateOf("AI provider settings load nahi hui.")
     private var isDefaultAssistant by mutableStateOf(false)
     private val memoryPlugin by lazy { MemoryPlugin(applicationContext) }
     private val commandMemoryBrain by lazy { CommandMemoryBrain(applicationContext, memoryPlugin) }
@@ -272,7 +275,12 @@ class MainActivity : FragmentActivity() {
                             onVoiceOutputEnabledChange = { voiceOutputEnabled = it; dualTts.setEnabled(it) },
                             onVoiceOutputMutedChange = { voiceOutputMuted = it; dualTts.setMuted(it) },
                             onVoiceOutputStop = { dualTts.stop() },
-                            onContinuity = { screen = AppScreen.CONTINUITY; refreshContinuityData() }
+                            onContinuity = { screen = AppScreen.CONTINUITY; refreshContinuityData() },
+                            aiProviderSettings = aiProviderSettings,
+                            aiProviderBusy = aiProviderBusy,
+                            aiProviderStatus = aiProviderStatus,
+                            onLoadAiProviderSettings = ::loadAiProviderSettings,
+                            onSaveAiProviderSettings = ::saveAiProviderSettings
                         )
                         AppScreen.CONTINUITY -> ContinuityScreen(
                             pairingCode = continuityPairingCode, pairingExpiry = continuityPairingExpiry,
@@ -601,6 +609,48 @@ class MainActivity : FragmentActivity() {
                     continuityRepository.syncSessionState(auth.validSession(), chatId, snapshot, persona?.currentMoodName())
                 }
             }.onFailure { continuityStatus = "Session sync pending: " + (it.message ?: "network unavailable") }
+        }
+    }
+
+    private fun loadAiProviderSettings() {
+        if (aiProviderBusy) return
+        aiProviderBusy = true
+        lifecycleScope.launch {
+            try {
+                val settings = withContext(Dispatchers.IO) { auth.getAiProviderSettings() }
+                aiProviderSettings = settings
+                aiProviderStatus = if (settings.storageAvailable) {
+                    "AI department aur provider preferences Supabase par securely save hongi."
+                } else {
+                    "Provider list load hui, lekin Supabase preference storage abhi configure nahi."
+                }
+            } catch (error: Exception) {
+                aiProviderStatus = error.message ?: "AI provider settings load nahi ho sakin."
+            } finally {
+                aiProviderBusy = false
+            }
+        }
+    }
+
+    private fun saveAiProviderSettings(department: String, provider: String) {
+        if (aiProviderBusy) return
+        aiProviderBusy = true
+        lifecycleScope.launch {
+            try {
+                val saved = withContext(Dispatchers.IO) {
+                    auth.saveAiProviderSettings(department, provider)
+                }
+                if (!saved.optBoolean("saved")) {
+                    throw IllegalStateException(saved.optString("error").ifBlank { "AI provider settings save nahi hui." })
+                }
+                val refreshed = withContext(Dispatchers.IO) { auth.getAiProviderSettings() }
+                aiProviderSettings = refreshed
+                aiProviderStatus = "AI department aur provider selection save ho gayi."
+            } catch (error: Exception) {
+                aiProviderStatus = error.message ?: "AI provider settings save nahi ho sakin."
+            } finally {
+                aiProviderBusy = false
+            }
         }
     }
 
