@@ -113,8 +113,16 @@ const mediaProviders = [
   {id:"fish_audio",label:"Fish Audio",secretNames:["FISH_AUDIO_API_KEY_12"],endpoint:"https://api.fish.audio/v1/tts",models:{voice:"s3-pro-free"},departments:["voice"],priority:{voice:1},autoEligible:true,costClass:"free",freeTier:"S3 Pro free developer-tier access; check current account quota and terms."}
 ];
 export function getProviderRegistry() {
-  const chat = providers.map(p=>({id:p.id,name:p.label,secret_names:p.secretNames,model_ids:p.models,departments:Object.keys(p.priority),
-    endpoint:p.endpoint,active:hasSecrets(p),status:hasSecrets(p)?"active":"inactive",free_tier:p.freeTier,priority:p.priority,deep_priority:p.deepPriority??null,coding_role:p.codingRole??null,auto_eligible:p.autoEligible,cost_class:p.costClass,backup_order:p.priority}));
+  const chat = providers.map(p=>{
+    const keys=p.secretNames.filter(n=>n!=="CLOUDFLARE_ACCOUNT_ID");
+    const cooling=keys.map((_,i)=>cooldownFor(p.id,i)).filter((state):state is CooldownState=>!!state && state.until>Date.now());
+    const active=hasSecrets(p);
+    return {id:p.id,name:p.label,secret_names:p.secretNames,model_ids:p.models,departments:Object.keys(p.priority),endpoint:p.endpoint,active,
+      status:!active?"inactive":cooling.length===keys.length?"cooldown":"active",
+      cooldown_until:cooling.length?new Date(Math.min(...cooling.map(state=>state.until))).toISOString():null,
+      cooldown_reason:cooling[0]?.reason??null,free_tier:p.freeTier,priority:p.priority,deep_priority:p.deepPriority??null,
+      coding_role:p.codingRole??null,auto_eligible:p.autoEligible,cost_class:p.costClass,backup_order:p.priority};
+  });
   const media = mediaProviders.map(p=>{
     const active=p.secretNames.every(name=>!!secret(name));
     return {id:p.id,name:p.label,secret_names:p.secretNames,model_ids:p.models,departments:p.departments,endpoint:p.endpoint,
