@@ -208,13 +208,13 @@
       "backup_order": {
         "chat": 4
       },
-      "free_tier": "Workers AI uses account quotas and model pricing; verify account limits.",
+      "free_tier": "Free daily allocation may apply; model pricing can apply after quota, so automatic routing is disabled to avoid surprise charges.",
       "slots": [
         7
       ],
       "deep_priority": 7,
-      "cost_class": "free-daily-quota",
-      "auto_eligible": true
+      "cost_class": "free-quota-then-paid",
+      "auto_eligible": false
     },
     {
       "provider": "cohere",
