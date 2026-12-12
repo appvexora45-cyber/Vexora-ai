@@ -5,6 +5,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class PermissionDecision { GRANTED, NEEDS_USER_ACTION, DENIED }
 fun interface PluginPermissionGate { suspend fun check(plugin: BasePlugin, tier: SizeTier): PermissionDecision }
@@ -43,6 +45,7 @@ class PluginAutoProvisioner(
 ) {
     private val prefs = context.applicationContext.getSharedPreferences("vexora_provision_queue", Context.MODE_PRIVATE)
     private val parser = PluginCommandParser()
+    private val pendingFlushMutex = Mutex()
 
     suspend fun handle(prompt: String, signals: RuntimeSignals, channel: InputChannel = InputChannel.TEXT, selectedPluginId: String? = null): ProvisionReport? {
         val command = parser.parse(prompt, manager.all(), channel, selectedPluginId) ?: return null
@@ -125,29 +128,30 @@ class PluginAutoProvisioner(
         }
     }
 
-    suspend fun flushPending(signals: RuntimeSignals): List<ProvisionReport> {
-        if (signals.mode == RuntimeMode.OFFLINE) return emptyList()
+    suspend fun flushPending(signals: RuntimeSignals): List<ProvisionReport> = pendingFlushMutex.withLock {
+        if (signals.mode == RuntimeMode.OFFLINE) return@withLock emptyList()
         val queue = readQueue()
         val keep = JSONArray()
         val results = mutableListOf<ProvisionReport>()
         for (index in 0 until queue.length()) {
             val item = queue.optJSONObject(index) ?: continue
-            val command = PluginCommand(
-                action = ProvisionAction.valueOf(item.optString("action")),
-                pluginId = item.optString("pluginId"),
-                target = item.optString("targetType").takeIf { it.isNotBlank() }?.let {
-                    HostTarget(HostTargetType.valueOf(it), item.optString("targetValue").takeIf { v -> v.isNotBlank() })
-                },
-                detailNeed = DetailNeed.valueOf(item.optString("detailNeed", DetailNeed.BRIEF.name))
-            )
-            val selection = selector.select(signals, command.detailNeed)
-            val result = provision(command, selection)
+            val command = runCatching {
+                PluginCommand(
+                    action = ProvisionAction.valueOf(item.optString("action")),
+                    pluginId = item.optString("pluginId"),
+                    target = item.optString("targetType").takeIf { it.isNotBlank() }?.let {
+                        HostTarget(HostTargetType.valueOf(it), item.optString("targetValue").takeIf(String::isNotBlank))
+                    },
+                    detailNeed = DetailNeed.valueOf(item.optString("detailNeed", DetailNeed.BRIEF.name))
+                )
+            }.getOrNull() ?: continue
+            val result = provision(command, selector.select(signals, command.detailNeed))
             results += result
             if (!result.success || result.pending) keep.put(item)
         }
         prefs.edit().putString("queue", keep.toString()).apply()
         results.forEach { bridge.publish(it.event) }
-        return results
+        results
     }
 
     fun pendingCount(): Int = readQueue().length()
