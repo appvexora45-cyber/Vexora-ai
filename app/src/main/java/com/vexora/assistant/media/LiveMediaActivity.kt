@@ -389,6 +389,7 @@ class LiveMediaActivity : FragmentActivity() {
         liveVoiceJob = null
         GeminiLiveFrameBridge.detach()
         cameraProvider?.unbindAll()
+        cameraProvider = null
         VisionFrameStore.clearSource("camera")
         startService(Intent(this, ScreenShareService::class.java).setAction(ScreenShareService.ACTION_STOP))
         if (!isFinishing && !lifecycleAuthInProgress && securityPlugin.isAppLockEnabled()) {
@@ -400,6 +401,7 @@ class LiveMediaActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && cameraProvider == null) bindCamera()
+        if (!micMuted && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && liveVoiceJob?.isActive != true) startLiveVoiceSession()
         if (pausedByLifecycle && securityPlugin.isAppLockEnabled()) {
             pausedByLifecycle = false
             lifecycleAuthInProgress = true
