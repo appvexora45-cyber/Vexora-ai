@@ -78,22 +78,23 @@ object OfflineMemorySearch {
 /** Short-term offline index; bounded storage and sensitive-action filtering are preserved. */
 class ShortTermMemory(context: Context, private val maxEntries: Int = 100) {
     private val prefs = context.applicationContext.getSharedPreferences("vexora_short_term_memory", Context.MODE_PRIVATE)
-    @Synchronized fun record(text: String, timestamp: Long = System.currentTimeMillis(), category: String = "command") {
+    private fun storageKey(userId: String?) = "recent_commands_${userId?.takeIf { it.isNotBlank() } ?: "guest"}"
+    @Synchronized fun record(text: String, timestamp: Long = System.currentTimeMillis(), category: String = "command", userId: String? = null) {
         val clean = text.trim()
         if (clean.isBlank() || clean.length > 2000 || MemorySafetyFilter.isSensitive(clean)) return
-        val items = read().toMutableList()
+        val items = read(userId).toMutableList()
         items.add(RecentCommand(clean, timestamp, category.take(24)))
         val json = JSONArray()
         items.takeLast(maxEntries.coerceAtLeast(1)).forEach {
             json.put(JSONObject().put("text", it.text).put("timestamp", it.timestamp).put("category", it.category))
         }
-        prefs.edit().putString("recent_commands", json.toString()).apply()
+        prefs.edit().putString(storageKey(userId), json.toString()).apply()
     }
-    @Synchronized fun recent(limit: Int = 10): List<RecentCommand> = read().takeLast(limit.coerceIn(0, maxEntries.coerceAtLeast(1))).asReversed()
-    @Synchronized fun search(query: String, limit: Int = 8): List<RecentCommand> = OfflineMemorySearch.search(read(), query, limit)
-    @Synchronized fun clear() { prefs.edit().remove("recent_commands").apply() }
-    private fun read(): List<RecentCommand> = runCatching {
-        val json = JSONArray(prefs.getString("recent_commands", "[]") ?: "[]")
+    @Synchronized fun recent(limit: Int = 10, userId: String? = null): List<RecentCommand> = read(userId).takeLast(limit.coerceIn(0, maxEntries.coerceAtLeast(1))).asReversed()
+    @Synchronized fun search(query: String, limit: Int = 8, userId: String? = null): List<RecentCommand> = OfflineMemorySearch.search(read(userId), query, limit)
+    @Synchronized fun clear(userId: String? = null) { prefs.edit().remove(storageKey(userId)).apply() }
+    private fun read(userId: String?): List<RecentCommand> = runCatching {
+        val json = JSONArray(prefs.getString(storageKey(userId), "[]") ?: "[]")
         (0 until json.length()).map { i -> json.getJSONObject(i).let {
             RecentCommand(it.getString("text"), it.getLong("timestamp"), it.optString("category", "command"))
         } }
@@ -102,51 +103,51 @@ class ShortTermMemory(context: Context, private val maxEntries: Int = 100) {
 
 class CommandMemoryBrain(context: Context, private val longTerm: MemoryPlugin? = null) {
     val shortTerm = ShortTermMemory(context)
-    fun recordCommand(text: String) {
+    fun recordCommand(text: String, userId: String? = null) {
         val clean = text.trim().lowercase(Locale.ROOT)
         if (listOf("read screen", "read screen text", "screen read", "find on screen", "analyze screen", "screen analyze", "camera analyze", "what does this say").any { clean.startsWith(it) }) return
-        shortTerm.record(text, category = "command")
+        shortTerm.record(text, category = "command", userId = userId)
     }
-    fun recordPreference(text: String) = shortTerm.record(text, category = "preference")
-    fun recordWorkflow(text: String): Boolean {
+    fun recordPreference(text: String, userId: String? = null) = shortTerm.record(text, category = "preference", userId = userId)
+    fun recordWorkflow(text: String, userId: String? = null): Boolean {
         val clean = text.trim().take(1200)
         val steps = ScreenWorkflowParser.parse(clean) ?: return false
         if (MemorySafetyFilter.isSensitive(clean) || ScreenActionSecurityPolicy.requiresAuthentication(steps)) return false
-        shortTerm.record("Screen workflow routine: $clean", category = "workflow")
+        shortTerm.record("Screen workflow routine: $clean", category = "workflow", userId = userId)
         return true
     }
-    fun latestWorkflow(): String? = shortTerm.recent(100)
+    fun latestWorkflow(userId: String? = null): String? = shortTerm.recent(100, userId)
         .firstOrNull { it.category == "workflow" }
         ?.text?.removePrefix("Screen workflow routine: ")
-    fun rememberLocally(note: String): Boolean {
+    fun rememberLocally(note: String, userId: String? = null): Boolean {
         val clean = note.trim()
         if (clean.isBlank() || clean.length > 2000 || MemorySafetyFilter.isSensitive(clean)) return false
-        shortTerm.record(clean, category = "explicit")
+        shortTerm.record(clean, category = "explicit", userId = userId)
         return true
     }
-    fun recordMood(mood: String) = shortTerm.record("Mood: $mood", category = "mood")
-    fun recordVisionObservation(note: String) {
+    fun recordMood(mood: String, userId: String? = null) = shortTerm.record("Mood: $mood", category = "mood", userId = userId)
+    fun recordVisionObservation(note: String, userId: String? = null) {
         val clean = VisionObservationMemoryPolicy.sanitize(note) ?: return
-        shortTerm.record("Visual observation: $clean", category = "visual")
+        shortTerm.record("Visual observation: $clean", category = "visual", userId = userId)
     }
-    fun recentVisionContext(limit: Int = 5): List<String> = shortTerm.recent(100)
+    fun recentVisionContext(limit: Int = 5, userId: String? = null): List<String> = shortTerm.recent(100, userId)
         .filter { it.category == "visual" || it.text.startsWith("Visual observation:", ignoreCase = true) }
         .take(limit.coerceIn(1, 10)).map { "[${it.timestamp}] ${it.text}" }
-    fun recallLocal(query: String, limit: Int = 8): List<String> {
-        val matches = shortTerm.search(query, limit)
+    fun recallLocal(query: String, limit: Int = 8, userId: String? = null): List<String> {
+        val matches = shortTerm.search(query, limit, userId)
         val recallAll = listOf("what do you remember", "remember about me", "show my memory", "meri memory", "mujhe kya yaad", "yaad hai").any { query.contains(it, true) }
-        val selected = if (matches.isEmpty() && recallAll) shortTerm.recent(limit).filterNot { MemorySafetyFilter.isSensitive(it.text) } else matches
+        val selected = if (matches.isEmpty() && recallAll) shortTerm.recent(limit, userId).filterNot { MemorySafetyFilter.isSensitive(it.text) } else matches
         return selected.map { "[${it.timestamp}; ${it.category}] ${it.text}" }
     }
-    fun recentContext(query: String, limit: Int = 5): List<String> = shortTerm.search(query, limit)
+    fun recentContext(query: String, limit: Int = 5, userId: String? = null): List<String> = shortTerm.search(query, limit, userId)
         .filterNot { MemorySafetyFilter.isSensitive(it.text) }
         .map { "[${it.timestamp}; ${it.category}] ${it.text}" }
     suspend fun rememberExplicitly(session: com.vexora.assistant.AuthSession, note: String): Boolean =
         longTerm?.remember(session, note, "explicit") ?: false
     suspend fun recallOffline(session: com.vexora.assistant.AuthSession?, query: String, limit: Int = 8): List<String> {
         val roomMatches = if (session != null) runCatching { longTerm?.relevantContext(session, query).orEmpty() }.getOrDefault(emptyList()) else emptyList()
-        return (roomMatches + recallLocal(query, limit)).distinct().take(limit.coerceIn(1, 20))
+        return (roomMatches + recallLocal(query, limit, session?.userId)).distinct().take(limit.coerceIn(1, 20))
     }
     suspend fun recall(session: com.vexora.assistant.AuthSession, query: String): List<String> =
-        (longTerm?.relevantContext(session, query).orEmpty() + recallLocal(query)).distinct().take(12)
+        (longTerm?.relevantContext(session, query).orEmpty() + recallLocal(query, userId = session.userId)).distinct().take(12)
 }
