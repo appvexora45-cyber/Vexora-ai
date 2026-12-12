@@ -245,7 +245,7 @@ fun SettingsScreen(
                     Text("Hello VEXORA wake word", color = VexoraColors.TextPrimary, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Foreground microphone service. “Hello VEXORA” sunne par VEXORA notification dikhayega.",
+                        "Foreground microphone service. “Hello VEXORA” ke baad normal chat request background mein process hokar jawab bol sakti hai. Phone/secure actions ke liye VEXORA khol kar approval zaroori hai.",
                         color = VexoraColors.TextSecondary,
                         fontSize = 11.sp
                     )

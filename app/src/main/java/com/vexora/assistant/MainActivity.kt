@@ -3,6 +3,9 @@ package com.vexora.assistant
 import android.Manifest
 import android.app.role.RoleManager
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -145,6 +148,17 @@ class MainActivity : FragmentActivity() {
     private var wakeWordCommandInProgress = false
     private var floatingOrbEnabled by mutableStateOf(false)
     private var recordingActive by mutableStateOf(false)
+    private var latestGeneratedMediaPath by mutableStateOf<String?>(null)
+    private var latestGeneratedMediaName by mutableStateOf<String?>(null)
+    private var latestGeneratedMediaMime by mutableStateOf<String?>(null)
+    private var backgroundReplyReceiverRegistered = false
+    private val backgroundReplyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val command = intent?.getStringExtra(WakeWordService.EXTRA_BACKGROUND_COMMAND).orEmpty()
+            val reply = intent?.getStringExtra(WakeWordService.EXTRA_BACKGROUND_REPLY).orEmpty()
+            appendBackgroundVoiceReply(command, reply)
+        }
+    }
     private var pendingOrbPermission = false
 
     private val assistantRoleLauncher = registerForActivityResult(
@@ -166,6 +180,10 @@ class MainActivity : FragmentActivity() {
         auth = SupabaseClient(applicationContext)
         scheduleMemorySync()
         voiceLanguageTag = backgroundPrefs.getString("voice_language_tag", "ur-PK") ?: "ur-PK"
+        voiceOutputEnabled = backgroundPrefs.getBoolean("voice_output_enabled", true)
+        voiceOutputMuted = backgroundPrefs.getBoolean("voice_output_muted", false)
+        dualTts.setEnabled(voiceOutputEnabled)
+        dualTts.setMuted(voiceOutputMuted)
         dualTts.setLanguageTag(voiceLanguageTag)
         femaleVoicePreferred = backgroundPrefs.getBoolean("female_voice_preferred", true)
         dualTts.setFemaleVoicePreferred(femaleVoicePreferred)
@@ -178,6 +196,9 @@ class MainActivity : FragmentActivity() {
         wakeWordEnabled = backgroundPrefs.getBoolean("wake_word_enabled", false)
         floatingOrbEnabled = backgroundPrefs.getBoolean("floating_orb_enabled", false)
         recordingActive = getSharedPreferences("vexora_recorder_state", MODE_PRIVATE).getBoolean("recording_active", false)
+        latestGeneratedMediaPath = backgroundPrefs.getString("latest_generated_media_path", null)
+        latestGeneratedMediaName = backgroundPrefs.getString("latest_generated_media_name", null)
+        latestGeneratedMediaMime = backgroundPrefs.getString("latest_generated_media_mime", null)
         if (wakeWordEnabled && !backgroundPrefs.getBoolean("wake_word_paused", false) && !recordingActive &&
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             startWakeWordService()
@@ -237,9 +258,31 @@ class MainActivity : FragmentActivity() {
                             aiDepartment = aiDepartment,
                             aiProvider = aiProvider,
                             onAISelection = ::updateAiSelection,
-                            onMedia = { screen = AppScreen.MEDIA }
+                            onMedia = { screen = AppScreen.MEDIA },
+                            generatedMediaPath = latestGeneratedMediaPath,
+                            generatedMediaName = latestGeneratedMediaName,
+                            generatedMediaMime = latestGeneratedMediaMime,
+                            onNetworkModeToggle = {
+                                val next = if (networkModeOverride == com.vexora.assistant.network.router.NetworkModeOverride.OFFLINE)
+                                    com.vexora.assistant.network.router.NetworkModeOverride.LOW_DATA_ONLINE
+                                else com.vexora.assistant.network.router.NetworkModeOverride.OFFLINE
+                                updateNetworkModeOverride(next.name)
+                            }
                         )
-                        AppScreen.MEDIA -> MediaStudioScreen(onBack = { screen = AppScreen.CHAT })
+                        AppScreen.MEDIA -> MediaStudioScreen(
+                            onBack = { screen = AppScreen.CHAT },
+                            onGeneratedMedia = { path, name, mime ->
+                                latestGeneratedMediaPath = path
+                                latestGeneratedMediaName = name
+                                latestGeneratedMediaMime = mime
+                                backgroundPrefs.edit()
+                                    .putString("latest_generated_media_path", path)
+                                    .putString("latest_generated_media_name", name)
+                                    .putString("latest_generated_media_mime", mime)
+                                    .apply()
+                                screen = AppScreen.CHAT
+                            }
+                        )
                         AppScreen.SIDEBAR -> SidebarScreen(
                             chats = chats,
                             onBack = { screen = AppScreen.CHAT },
@@ -273,6 +316,7 @@ class MainActivity : FragmentActivity() {
                         )
                         AppScreen.PLUGINS -> PluginsHubScreen(
                             registry = (application as VexoraApplication).pluginRegistry,
+                            hybridManager = (application as VexoraApplication).hybridPluginManager,
                             appContext = applicationContext,
                             onBack = { screen = AppScreen.CHAT }
                         )
@@ -308,8 +352,16 @@ class MainActivity : FragmentActivity() {
                                 backgroundPrefs.edit().putString("voice_language_tag", tag).apply()
                                 dualTts.setLanguageTag(tag)
                             },
-                            onVoiceOutputEnabledChange = { voiceOutputEnabled = it; dualTts.setEnabled(it) },
-                            onVoiceOutputMutedChange = { voiceOutputMuted = it; dualTts.setMuted(it) },
+                            onVoiceOutputEnabledChange = { enabled ->
+                                voiceOutputEnabled = enabled
+                                backgroundPrefs.edit().putBoolean("voice_output_enabled", enabled).apply()
+                                dualTts.setEnabled(enabled)
+                            },
+                            onVoiceOutputMutedChange = { muted ->
+                                voiceOutputMuted = muted
+                                backgroundPrefs.edit().putBoolean("voice_output_muted", muted).apply()
+                                dualTts.setMuted(muted)
+                            },
                             onVoiceOutputStop = { dualTts.stop() },
                             onContinuity = { screen = AppScreen.CONTINUITY; refreshContinuityData() },
                             aiProviderSettings = aiProviderSettings,
@@ -359,13 +411,62 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (!backgroundReplyReceiverRegistered) {
+            val filter = IntentFilter(WakeWordService.ACTION_BACKGROUND_REPLY)
+            androidx.core.content.ContextCompat.registerReceiver(
+                this,
+                backgroundReplyReceiver,
+                filter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            backgroundReplyReceiverRegistered = true
+        }
+        consumePendingBackgroundVoiceReply()
+    }
+
     override fun onStop() {
+        if (backgroundReplyReceiverRegistered) {
+            runCatching { unregisterReceiver(backgroundReplyReceiver) }
+            backgroundReplyReceiverRegistered = false
+        }
         super.onStop()
         if (securityPlugin.isAppLockEnabled() && screen != AppScreen.LOGIN && !openingLiveMedia) {
             appUnlocked = false
             VisionFrameStore.setPaused(true)
             screen = AppScreen.SPLASH
         }
+    }
+
+    private fun consumePendingBackgroundVoiceReply() {
+        val command = backgroundPrefs.getString("background_voice_command", null)
+        val reply = backgroundPrefs.getString("background_voice_reply", null)
+        if (!command.isNullOrBlank() && !reply.isNullOrBlank()) {
+            appendBackgroundVoiceReply(command, reply)
+            backgroundPrefs.edit()
+                .remove("background_voice_command")
+                .remove("background_voice_reply")
+                .apply()
+        }
+    }
+
+    private fun appendBackgroundVoiceReply(command: String, reply: String) {
+        if (command.isBlank() || reply.isBlank()) return
+        val now = Instant.now().toString()
+        val chatId = backgroundPrefs.getString("background_voice_chat_id", null)
+            ?: selectedChatId ?: "background-voice"
+        selectedChatId = chatId
+        if (messages.none { it.content == command && it.role == "user" && it.chatId == chatId }) {
+            messages.clear()
+            messages.add(StoredMessage("background-user-$now", chatId, "user", command, now))
+            messages.add(StoredMessage("background-assistant-$now", chatId, "assistant", reply, now))
+        }
+        loadChats()
+        backgroundPrefs.edit()
+            .remove("background_voice_command")
+            .remove("background_voice_reply")
+            .apply()
     }
 
     private fun consumeWakeWordCommand(intent: Intent?): String? {

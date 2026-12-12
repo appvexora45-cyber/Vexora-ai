@@ -33,9 +33,13 @@ import java.io.FileInputStream
 private enum class StudioKind { IMAGE, VIDEO, VOICE }
 
 @Composable
-fun MediaStudioScreen(onBack: () -> Unit) {
+fun MediaStudioScreen(onBack: () -> Unit, onGeneratedMedia: (String, String, String) -> Unit = { _, _, _ -> }) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val mediaDirectory = remember { File(context.filesDir, "generated_media").apply { mkdirs() } }
+    val savedMedia = remember { mutableStateListOf<File>().apply {
+        addAll(mediaDirectory.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() }.orEmpty())
+    } }
     var kind by remember { mutableStateOf(StudioKind.IMAGE) }
     var prompt by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -77,8 +81,10 @@ fun MediaStudioScreen(onBack: () -> Unit) {
                             try {
                                 val result = withContext(Dispatchers.IO) { generateStudioMedia(context, kind, prompt.trim()) }
                                 outputFile = result.file
+                                if (savedMedia.none { it.absolutePath == result.file.absolutePath }) savedMedia.add(0, result.file)
                                 outputMime = result.mime
                                 outputName = result.name
+                                onGeneratedMedia(result.file.absolutePath, result.name, result.mime)
                                 status = "Ready: " + result.name + ". Neeche Download button dabayein."
                             } catch (error: Exception) {
                                 status = "Generation failed: " + (error.message ?: "Provider unavailable.")
@@ -110,7 +116,44 @@ fun MediaStudioScreen(onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Download to phone") }
                 }
-                Text("Keys stay in Supabase. Provider quota, account access and free-tier limits may apply.", color = VexoraColors.TextSecondary, fontSize = 10.sp)
+                Divider(color = VexoraColors.Outline)
+                Text("SAVED MEDIA LIBRARY · ${savedMedia.size} FILE(S)", color = VexoraColors.Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                if (savedMedia.isEmpty()) {
+                    Text("Generated images, videos and voice files will appear here.", color = VexoraColors.TextSecondary, fontSize = 11.sp)
+                } else {
+                    savedMedia.forEach { saved ->
+                        val savedMime = when (saved.extension.lowercase()) {
+                            "png" -> "image/png"
+                            "jpg", "jpeg" -> "image/jpeg"
+                            "webp" -> "image/webp"
+                            "mp4", "webm" -> "video/mp4"
+                            "mp3" -> "audio/mpeg"
+                            "wav" -> "audio/wav"
+                            else -> "application/octet-stream"
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(saved.name, color = VexoraColors.TextPrimary, fontSize = 11.sp, maxLines = 2)
+                                Text(savedMime, color = VexoraColors.TextSecondary, fontSize = 9.sp)
+                            }
+                            TextButton(onClick = {
+                                outputFile = saved
+                                outputName = saved.name
+                                outputMime = savedMime
+                                status = "Selected: ${saved.name}. Download button dabayein."
+                            }) { Text("Select", color = VexoraColors.Cyan, fontSize = 10.sp) }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    status = runCatching {
+                                        withContext(Dispatchers.IO) { saveToDownloads(context, saved, saved.name, savedMime) }
+                                        "Downloaded: ${saved.name}"
+                                    }.getOrElse { "Download failed: ${it.message}" }
+                                }
+                            }) { Text("Download", color = VexoraColors.Cyan, fontSize = 10.sp) }
+                        }
+                    }
+                }
+                Text("Files are stored in app-private VEXORA media storage. Provider quota, account access and free-tier limits may apply.", color = VexoraColors.TextSecondary, fontSize = 10.sp)
             }
         }
     }
@@ -153,7 +196,11 @@ private fun generateStudioMedia(context: Context, kind: StudioKind, prompt: Stri
     require(media.first.isNotBlank()) { "Provider returned an empty file." }
     val bytes = Base64.decode(media.first, Base64.DEFAULT)
     require(bytes.isNotEmpty()) { "Generated file is empty." }
-    val file = File(context.cacheDir, media.third)
+    val mediaDirectory = File(context.filesDir, "generated_media")
+    if (!mediaDirectory.exists() && !mediaDirectory.mkdirs()) {
+        throw IllegalStateException("Generated media folder create nahi ho saka.")
+    }
+    val file = File(mediaDirectory, media.third)
     file.writeBytes(bytes)
     return StudioOutput(file, media.second, media.third)
 }

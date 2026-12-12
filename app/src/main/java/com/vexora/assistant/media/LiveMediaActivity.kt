@@ -23,6 +23,8 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Size
 import android.view.ViewGroup
+import android.view.Gravity
+import android.widget.FrameLayout
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -62,6 +64,7 @@ class LiveMediaActivity : FragmentActivity() {
     private var cameraProvider: ProcessCameraProvider? = null
     private var liveVoiceJob: Job? = null
     private var liveVoiceButton: Button? = null
+    private var micMuted = true
 
     private val cameraPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -70,7 +73,7 @@ class LiveMediaActivity : FragmentActivity() {
 
     private val microphonePermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) startLiveVoiceSession()
+            if (granted) { micMuted = false; startLiveVoiceSession() }
             else status.text = "Microphone permission denied. Live Voice start nahi hui."
         }
 
@@ -91,124 +94,127 @@ class LiveMediaActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(3, 8, 16)
+        window.navigationBarColor = Color.rgb(3, 8, 16)
 
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            setBackgroundColor(Color.rgb(5, 11, 20))
-        }
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(22), dp(20), dp(24))
-        }
-
-        val title = TextView(this).apply {
-            text = "VEXORA LIVE MEDIA"
-            setTextColor(Color.rgb(0, 229, 255))
-            textSize = 20f
-            letterSpacing = 0.08f
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        root.addView(title, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-
-        val subtitle = TextView(this).apply {
-            text = "Camera, voice aur screen sharing — har action aapke control mein."
-            setTextColor(Color.rgb(155, 176, 197))
-            textSize = 12f
-        }
-        root.addView(subtitle, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(6); bottomMargin = dp(16) })
-
-        status = TextView(this).apply {
-            text = "Live media ready. Camera aur screen sharing sirf aapki permission se start hoti hai."
-            setTextColor(Color.rgb(226, 239, 250))
-            textSize = 13f
-            setPadding(dp(14), dp(13), dp(14), dp(13))
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(16, 34, 56))
-                cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), Color.rgb(32, 54, 77))
-            }
-        }
-        root.addView(status, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(14) })
-
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.rgb(3, 8, 16)) }
         previewView = PreviewView(this).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
-            setBackgroundColor(Color.rgb(11, 22, 36))
+            setBackgroundColor(Color.rgb(3, 8, 16))
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
-        root.addView(previewView, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(250)
-        ).apply { bottomMargin = dp(16) })
+        root.addView(previewView, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
 
-        fun actionButton(label: String, primary: Boolean = false, action: () -> Unit): Button =
+        fun actionButton(label: String, color: Int, action: () -> Unit): Button =
             Button(this).apply {
                 text = label
                 isAllCaps = false
-                textSize = 14f
+                textSize = 12f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(if (primary) Color.rgb(5, 11, 20) else Color.rgb(242, 248, 255))
-                backgroundTintList = ColorStateList.valueOf(
-                    if (primary) Color.rgb(0, 229, 255) else Color.rgb(16, 34, 56)
-                )
-                minHeight = dp(50)
+                setTextColor(Color.WHITE)
+                backgroundTintList = ColorStateList.valueOf(color)
+                minHeight = dp(52)
+                minWidth = dp(44)
                 setOnClickListener { action() }
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(8) }
             }
 
-        val voiceButton = actionButton("Start Gemini Live AI Voice", primary = true) {
-            if (liveVoiceJob?.isActive == true) {
+        val topPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(8))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xD9000000.toInt(), 0x66000000, Color.TRANSPARENT)
+            )
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val title = TextView(this).apply {
+            text = "VEXORA LIVE"
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            letterSpacing = 0.08f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        header.addView(title, LinearLayout.LayoutParams(0, dp(48), 1f))
+        header.addView(actionButton("Flip camera", Color.rgb(24, 42, 62)) {
+            frontCamera = !frontCamera
+            if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) bindCamera()
+            else cameraPermission.launch(Manifest.permission.CAMERA)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)))
+        topPanel.addView(header)
+
+        status = TextView(this).apply {
+            text = "Camera preview ready. Mic muted until you unmute."
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = GradientDrawable().apply {
+                setColor(0x66000000)
+                cornerRadius = dp(12).toFloat()
+            }
+        }
+        topPanel.addView(status, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(4) })
+        root.addView(topPanel, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP
+        ))
+
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(10), dp(12), dp(18))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(0xEE030810.toInt(), 0xAA030810.toInt(), Color.TRANSPARENT)
+            )
+        }
+        val muteButton = actionButton("Unmute mic", Color.rgb(38, 54, 72)) {
+            if (micMuted) {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                } else {
+                    micMuted = false
+                    startLiveVoiceSession()
+                }
+            } else {
+                micMuted = true
                 liveVoiceJob?.cancel()
                 liveVoiceJob = null
                 GeminiLiveFrameBridge.detach()
-                status.text = "Gemini Live stopped."
-                liveVoiceButton?.text = "Start Gemini Live AI Voice"
-            } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-            } else {
-                startLiveVoiceSession()
+                status.text = "Microphone muted."
+                liveVoiceButton?.text = "Unmute mic"
             }
         }
-        liveVoiceButton = voiceButton
-        root.addView(voiceButton)
-
-        root.addView(actionButton("Start / switch camera") {
-            frontCamera = !frontCamera
-            if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                bindCamera()
-            } else {
-                cameraPermission.launch(Manifest.permission.CAMERA)
-            }
+        liveVoiceButton = muteButton
+        controls.addView(muteButton, LinearLayout.LayoutParams(0, dp(62), 1f).apply {
+            marginEnd = dp(8)
         })
-        root.addView(actionButton("Capture frame and send to Gemini Live") { captureFrame() })
-        root.addView(actionButton("Start screen sharing") { requestScreenShare() })
-        root.addView(actionButton("Stop screen sharing") {
+        controls.addView(actionButton("END CALL", Color.rgb(220, 38, 55)) {
+            liveVoiceJob?.cancel()
+            liveVoiceJob = null
+            GeminiLiveFrameBridge.detach()
             startService(Intent(this, ScreenShareService::class.java).setAction(ScreenShareService.ACTION_STOP))
-            status.text = "Screen sharing stopped."
+            finish()
+        }, LinearLayout.LayoutParams(0, dp(62), 1f).apply {
+            marginEnd = dp(8)
         })
-
-        var pauseVisionButton: Button? = null
-        pauseVisionButton = actionButton(
-            if (VisionFrameStore.isPaused()) "Resume Vision Analysis" else "Pause Vision Analysis"
-        ) {
-            val paused = !VisionFrameStore.isPaused()
-            VisionFrameStore.setPaused(paused)
-            pauseVisionButton?.text = if (paused) "Resume Vision Analysis" else "Pause Vision Analysis"
-            status.text = if (paused) "Vision paused. New frames are masked and cleared." else "Vision resumed. Capture a new frame or continue screen sharing."
-        }
-        pauseVisionButton?.let { root.addView(it) }
-        root.addView(actionButton("Close live media") { finish() })
-
-        scroll.addView(root)
-        setContentView(scroll)
+        controls.addView(actionButton("Share screen", Color.rgb(38, 54, 72)) {
+            requestScreenShare()
+        }, LinearLayout.LayoutParams(0, dp(62), 1f))
+        root.addView(controls, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM
+        ))
+        setContentView(root)
 
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             bindCamera()
+        } else {
+            cameraPermission.launch(Manifest.permission.CAMERA)
         }
     }
 
@@ -216,7 +222,8 @@ class LiveMediaActivity : FragmentActivity() {
 
     private fun startLiveVoiceSession() {
         if (liveVoiceJob?.isActive == true) return
-        liveVoiceButton?.text = "Stop Gemini Live AI Voice"
+        micMuted = false
+        liveVoiceButton?.text = "Mute mic"
         status.text = "Connecting secure Gemini Live session..."
         liveVoiceJob = lifecycleScope.launch {
             runCatching {
@@ -229,7 +236,8 @@ class LiveMediaActivity : FragmentActivity() {
             }.onFailure { error ->
                 runOnUiThread {
                     status.text = "Gemini Live stopped: ${error.message ?: "Unknown error"}"
-                    liveVoiceButton?.text = "Start Gemini Live AI Voice"
+                    micMuted = true
+                    liveVoiceButton?.text = "Unmute mic"
                 }
             }
         }

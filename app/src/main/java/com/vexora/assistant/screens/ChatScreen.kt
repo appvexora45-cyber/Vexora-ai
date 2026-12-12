@@ -13,6 +13,16 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.viewinterop.AndroidView
+import android.widget.VideoView
+import android.widget.MediaController
+import android.graphics.BitmapFactory
+import android.media.MediaPlayer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -35,6 +45,9 @@ import androidx.compose.ui.unit.sp
 import com.vexora.assistant.R
 import com.vexora.assistant.StoredMessage
 import com.vexora.assistant.core.theme.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ChatScreen(
@@ -55,15 +68,31 @@ fun ChatScreen(
     aiDepartment: String = "chat",
     aiProvider: String = "auto",
     onAISelection: (String, String) -> Unit = { _, _ -> },
-    onMedia: () -> Unit = {}
+    onMedia: () -> Unit = {},
+    onNetworkModeToggle: () -> Unit = {},
+    generatedMediaPath: String? = null,
+    generatedMediaName: String? = null,
+    generatedMediaMime: String? = null
 ) {
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var mediaStatus by remember { mutableStateOf<String?>(null) }
+    var audioPlayer by remember(generatedMediaPath) { mutableStateOf<MediaPlayer?>(null) }
+    var audioPlaying by remember(generatedMediaPath) { mutableStateOf(false) }
+    val generatedBitmap = remember(generatedMediaPath) {
+        generatedMediaPath?.let { BitmapFactory.decodeFile(it)?.asImageBitmap() }
+    }
+    DisposableEffect(generatedMediaPath) {
+        onDispose { runCatching { audioPlayer?.release() }; audioPlayer = null; audioPlaying = false }
+    }
     var input by remember { mutableStateOf("") }
     var providerMenuExpanded by remember { mutableStateOf(false) }
     val providerOptions = if (aiDepartment == "coding") listOf("auto" to "Automatic (free-tier only)", "google" to "Gemini", "openai" to "OpenAI (paid)", "deepseek" to "DeepSeek (paid)", "openrouter" to "OpenRouter") else listOf("auto" to "Automatic", "google" to "Gemini", "openai" to "OpenAI", "groq" to "Groq", "sambanova" to "SambaNova (credits)", "openrouter" to "OpenRouter", "cloudflare" to "Cloudflare (daily quota)", "cohere" to "Cohere", "deepseek" to "DeepSeek")
     val messageListState = rememberLazyListState()
     val offline = connectivityMode == "OFFLINE" || connectivityMode == "OFFLINE_FALLBACK"
     val online = !offline
-    val connectionLabel = if (offline) "OFFLINE" else if (connectivityMode == "LOW_DATA_ONLINE") "LOW DATA" else "ONLINE"
+    val connectionLabel = if (offline) "OFFLINE" else "ONLINE"
     val suggestions = listOf("Aaj ka plan banao", "Mujhe kuch samjhao", "Message likh do", "Ideas explore karo")
     fun submitMessage() {
         val clean = input.trim()
@@ -97,12 +126,13 @@ fun ChatScreen(
                     Text(email, color = VexoraColors.TextSecondary, fontSize = 10.sp, maxLines = 1)
                 }
                 Surface(
+                    modifier = Modifier.clickable(onClick = onNetworkModeToggle),
                     color = (if (online) VexoraColors.Cyan else VexoraColors.Blue).copy(alpha = .12f),
                     shape = CircleShape
                 ) {
                     Text(
-                        connectionLabel,
-                        Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        if (offline) "OFFLINE · TAP ONLINE" else "$connectionLabel · TAP OFFLINE",
+                        Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         color = if (online) VexoraColors.Cyan else VexoraColors.Blue,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold
@@ -127,6 +157,101 @@ fun ChatScreen(
                 }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onMedia) { Text("Media & Downloads", color = VexoraColors.Cyan, fontSize = 10.sp) }
+            }
+
+            if (!generatedMediaPath.isNullOrBlank()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = VexoraColors.Surface)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("LATEST GENERATED MEDIA", color = VexoraColors.Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(generatedMediaName ?: "VEXORA media", color = VexoraColors.TextPrimary, fontSize = 12.sp)
+                        when {
+                            generatedMediaMime?.startsWith("video/") == true -> key(generatedMediaPath) {
+                                AndroidView(
+                                    factory = { viewContext ->
+                                        val player = VideoView(viewContext)
+                                        val controller = MediaController(viewContext)
+                                        controller.setAnchorView(player)
+                                        player.setMediaController(controller)
+                                        player.setVideoPath(generatedMediaPath)
+                                        player.setOnPreparedListener { prepared ->
+                                            prepared.isLooping = false
+                                            player.start()
+                                        }
+                                        player
+                                    },
+                                    modifier = Modifier.fillMaxWidth().height(190.dp)
+                                )
+                            }
+                            generatedMediaMime?.startsWith("image/") == true -> {
+                                if (generatedBitmap != null) {
+                                    Image(
+                                        bitmap = generatedBitmap,
+                                        contentDescription = generatedMediaName ?: "Generated VEXORA image",
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)
+                                    )
+                                } else Text("Image preview unavailable. File can still be downloaded.", color = VexoraColors.TextSecondary, fontSize = 11.sp)
+                            }
+                            generatedMediaMime?.startsWith("audio/") == true -> {
+                                Button(
+                                    onClick = {
+                                        runCatching {
+                                            val current = audioPlayer
+                                            if (current != null) {
+                                                if (audioPlaying) { current.pause(); audioPlaying = false }
+                                                else { current.start(); audioPlaying = true }
+                                            } else {
+                                                val player = MediaPlayer()
+                                                audioPlayer = player
+                                                player.setOnCompletionListener { completed ->
+                                                    audioPlaying = false
+                                                    runCatching { completed.seekTo(0) }
+                                                }
+                                                player.setOnErrorListener { failed, _, _ ->
+                                                    audioPlaying = false
+                                                    audioPlayer = null
+                                                    failed.release()
+                                                    true
+                                                }
+                                                player.setDataSource(generatedMediaPath)
+                                                player.setOnPreparedListener { ready ->
+                                                    ready.start()
+                                                    audioPlaying = true
+                                                }
+                                                player.prepareAsync()
+                                                mediaStatus = "Voice audio loading…"
+                                            }
+                                        }.onFailure { mediaStatus = "Audio playback failed: ${it.message}" }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(if (audioPlaying) "Pause generated voice" else "Play generated voice") }
+                            }
+                            else -> Text("Media preview is not supported for this file type.", color = VexoraColors.TextSecondary, fontSize = 11.sp)
+                        }
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    mediaStatus = "Saving to Downloads…"
+                                    mediaStatus = runCatching {
+                                        val uri = withContext(Dispatchers.IO) {
+                                            saveGeneratedMediaToDownloads(
+                                                context, generatedMediaPath,
+                                                generatedMediaName ?: "vexora-media",
+                                                generatedMediaMime ?: "application/octet-stream"
+                                            )
+                                        }
+                                        "Saved to Downloads/VEXORA AI"
+                                    }.getOrElse { "Download failed: ${it.message ?: "storage unavailable"}" }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Download to phone") }
+                        mediaStatus?.let { Text(it, color = VexoraColors.TextSecondary, fontSize = 10.sp) }
+                    }
+                }
             }
 
             if (messages.isEmpty()) {
@@ -155,7 +280,15 @@ fun ChatScreen(
                                     border = androidx.compose.foundation.BorderStroke(1.dp, VexoraColors.Outline),
                                     shape = RoundedCornerShape(16.dp)
                                 ) {
-                                    Text(suggestion, Modifier.fillMaxWidth().padding(14.dp), color = VexoraColors.TextPrimary, fontSize = 12.sp)
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(suggestion, Modifier.weight(1f).clickable { input = suggestion }.padding(vertical = 8.dp), color = VexoraColors.TextPrimary, fontSize = 12.sp)
+                                        TextButton(onClick = { clipboard.setText(AnnotatedString(suggestion)) }) {
+                                            Text("Copy", color = VexoraColors.Cyan, fontSize = 11.sp)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -192,6 +325,12 @@ fun ChatScreen(
                                 Text(if (user) "YOU" else "VEXORA AI", color = VexoraColors.Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                                 Spacer(Modifier.height(5.dp))
                                 Text(message.content, color = VexoraColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                                if (!user) {
+                                    TextButton(
+                                        onClick = { clipboard.setText(AnnotatedString(message.content)) },
+                                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp)
+                                    ) { Text("Copy response", color = VexoraColors.Cyan, fontSize = 10.sp) }
+                                }
                             }
                         }
                     }
