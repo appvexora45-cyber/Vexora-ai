@@ -100,3 +100,26 @@ Deno.test("code-fix mode selects the dedicated free Flint fixer", async () => {
     setSecret("OPENROUTER_API_KEY_6", old);
   }
 });
+
+Deno.test("the 12 registered API-key slots are unique and slots 13-15 remain reserved", async () => {
+  const registry = getProviderRegistry();
+  const apiKeyNames = registry.flatMap((provider) => provider.secret_names)
+    .filter((name) => name !== "CLOUDFLARE_ACCOUNT_ID");
+  assertEquals(apiKeyNames.length, 12);
+  assertEquals(new Set(apiKeyNames).size, 12);
+
+  const catalogText = await Deno.readTextFile(new URL("../../model-catalog.json", import.meta.url));
+  const catalog = JSON.parse(catalogText);
+  assertEquals(catalog.total_slots, 15);
+  assertEquals(catalog.slots.length, 15);
+  for (const slotNumber of [13, 14, 15]) {
+    const slot = catalog.slots.find((item: { slot: number }) => item.slot === slotNumber);
+    assertEquals(slot?.status, "reserved");
+    assertEquals(slot?.enabled, false);
+    assertEquals(slot?.secret_name, null);
+  }
+
+  const fish = registry.find((provider) => provider.id === "fish_audio");
+  const fishCatalog = catalog.providers.find((provider: { provider: string }) => provider.provider === "fish_audio");
+  assertEquals(fish?.model_ids.voice, fishCatalog?.models?.voice);
+});
