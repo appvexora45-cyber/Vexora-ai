@@ -30,10 +30,12 @@ class LowDataAiModuleTest {
             "assistant" to "b".repeat(1_500),
             "user" to "c".repeat(1_500)
         )
-        val payload = ResponseOptimizer.buildPayload("latest", AiSizeTier.SMALL, "gemini-2.5-flash", history = history)
+        val payload = ResponseOptimizer.buildPayload("latest", AiSizeTier.SMALL, "gemini-2.5-flash", history = history, relevantMemories = listOf("m".repeat(2_000)))
         val messages = payload.getJSONArray("messages")
         val total = (0 until messages.length()).sumOf { messages.getJSONObject(it).getString("content").length }
-        assertTrue(total <= ResponseOptimizer.settings(AiSizeTier.SMALL).maxInputCharacters)
+        val memories = payload.getJSONArray("relevant_memories")
+        val memoryCharacters = (0 until memories.length()).sumOf { memories.getString(it).length }
+        assertTrue(total + memoryCharacters <= ResponseOptimizer.settings(AiSizeTier.SMALL).maxInputCharacters)
         assertEquals("small", payload.getString("tier"))
         assertEquals(160, payload.getInt("max_output_tokens"))
         assertEquals("user", messages.getJSONObject(messages.length() - 1).getString("role"))
