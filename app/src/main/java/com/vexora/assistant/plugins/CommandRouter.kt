@@ -90,6 +90,51 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
   }
  }
 
+ suspend fun executeWhatsAppMessage(request: WhatsAppMessageRequest, authenticated: Boolean): String {
+  if (!registry.isEnabled("phone.app_launcher")) return "App Launcher plugin Plugins Hub mein disabled hai."
+  if (!registry.isEnabled("phone.accessibility")) return "Screen Automation plugin disabled hai. Plugins Hub mein enable karein."
+  val service = VexoraAccessibilityService.current
+   ?: return "Accessibility service enabled nahi hai. Android Settings > Accessibility mein VEXORA enable karein."
+  val steps = listOf(
+   ScreenWorkflowStep(ScreenStepKind.OPEN_APP, target = "WhatsApp"),
+   ScreenWorkflowStep(ScreenStepKind.WAIT, waitMillis = 700L),
+   ScreenWorkflowStep(ScreenStepKind.CLICK, target = "Search"),
+   ScreenWorkflowStep(ScreenStepKind.WAIT, waitMillis = 250L),
+   ScreenWorkflowStep(ScreenStepKind.FOCUS, target = "Search"),
+   ScreenWorkflowStep(ScreenStepKind.ENTER_TEXT, value = request.recipient),
+   ScreenWorkflowStep(ScreenStepKind.WAIT, waitMillis = 600L),
+   ScreenWorkflowStep(ScreenStepKind.CLICK, target = request.recipient),
+   ScreenWorkflowStep(ScreenStepKind.WAIT, waitMillis = 500L),
+   ScreenWorkflowStep(ScreenStepKind.FOCUS, target = "Message"),
+   ScreenWorkflowStep(ScreenStepKind.ENTER_TEXT, value = request.message),
+   ScreenWorkflowStep(ScreenStepKind.CLICK, target = "Send")
+  )
+  val engine = ScreenWorkflowEngine(ScreenStepRunner { step ->
+   when (step.kind) {
+    ScreenStepKind.OPEN_APP -> when (val opened = appLauncher.open(step.target)) {
+     is PluginResult.Success -> Result.success(Unit)
+     is PluginResult.Failure -> Result.failure(IllegalStateException(opened.message))
+     is PluginResult.PermissionRequired -> Result.failure(IllegalStateException(opened.message))
+    }
+    ScreenStepKind.FOCUS -> if (service.focusTarget(ScreenNodeQuery(text = step.target, editable = true))) Result.success(Unit)
+     else Result.failure(IllegalStateException("Editable field nahi mila: ${step.target}"))
+    ScreenStepKind.ENTER_TEXT -> if (service.typeIntoFocusedField(step.value)) Result.success(Unit)
+     else Result.failure(IllegalStateException("Focused field mein text enter nahi ho saka."))
+    ScreenStepKind.CLICK -> if (service.tapTarget(ScreenNodeQuery(text = step.target, clickable = true))) Result.success(Unit)
+     else Result.failure(IllegalStateException("WhatsApp screen par clickable target nahi mila: ${step.target}"))
+    else -> Result.failure(IllegalStateException("Unsupported WhatsApp step: ${step.kind}"))
+   }
+  }, retryCount = 1)
+  ScreenWorkflowControl.attach(engine)
+  return try {
+   val result = engine.execute(steps, authenticated)
+   val lines = result.statuses.filter { it.state != com.vexora.assistant.plugins.accessibility.ScreenStepStatus.State.RUNNING }
+    .map { "Step ${it.index}: ${it.message}" }
+   (if (result.completed) "Automation complete. WhatsApp par ${request.recipient} ko message bhej diya." else if (result.cancelled) "WhatsApp automation cancel kar di gayi." else "WhatsApp automation ruk gayi. Message send hone ki tasdeeq nahi hui.") +
+    if (lines.isEmpty()) "" else "\n" + lines.joinToString("\n")
+  } finally { ScreenWorkflowControl.detach(engine) }
+ }
+
  fun isScreenWorkflowCommand(raw: String): Boolean = ScreenWorkflowParser.parse(raw) != null
  fun requiresScreenAuthentication(raw: String): Boolean =
   ScreenWorkflowParser.parse(raw)?.let(ScreenActionSecurityPolicy::requiresAuthentication) == true

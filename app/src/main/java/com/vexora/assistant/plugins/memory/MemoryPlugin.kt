@@ -7,12 +7,12 @@ import com.vexora.assistant.AuthSession
 class MemoryPlugin(context: Context) {
     private val repository = MemoryRepository(MemoryDatabase.get(context).memoryDao())
 
-    suspend fun remember(session: AuthSession, text: String, category: String = "explicit"): Boolean =
-        repository.save(session, text, category)
+    suspend fun remember(session: AuthSession, text: String, category: String = "explicit", syncRemote: Boolean = true): Boolean =
+        repository.save(session, text, category, syncRemote)
 
-    suspend fun captureConversation(session: AuthSession, text: String, isUserMessage: Boolean = true) {
+    suspend fun captureConversation(session: AuthSession, text: String, isUserMessage: Boolean = true, syncRemote: Boolean = true) {
         val category = if (isUserMessage && isImportantFact(text)) "profile" else "conversation"
-        repository.save(session, text, category)
+        repository.save(session, text, category, syncRemote)
     }
 
     suspend fun search(session: AuthSession, query: String) = repository.search(session, query)

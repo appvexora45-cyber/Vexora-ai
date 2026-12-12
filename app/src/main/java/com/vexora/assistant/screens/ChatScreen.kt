@@ -3,6 +3,10 @@ package com.vexora.assistant.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -47,11 +51,19 @@ fun ChatScreen(
     onStopAutomation: () -> Unit = {},
     onLiveMedia: () -> Unit = {},
     recordingActive: Boolean = false,
-    connectivityMode: String = "ONLINE"
+    connectivityMode: String = "ONLINE",
+    aiDepartment: String = "chat",
+    aiProvider: String = "auto",
+    onAISelection: (String, String) -> Unit = { _, _ -> },
+    onMedia: () -> Unit = {}
 ) {
     var input by remember { mutableStateOf("") }
+    var providerMenuExpanded by remember { mutableStateOf(false) }
+    val providerOptions = if (aiDepartment == "coding") listOf("auto" to "Automatic (free-tier only)", "google" to "Gemini", "openai" to "OpenAI (paid)", "deepseek" to "DeepSeek (paid)", "openrouter" to "OpenRouter") else listOf("auto" to "Automatic", "google" to "Gemini", "openai" to "OpenAI", "groq" to "Groq", "sambanova" to "SambaNova (credits)", "openrouter" to "OpenRouter", "cloudflare" to "Cloudflare (daily quota)", "cohere" to "Cohere", "deepseek" to "DeepSeek")
     val messageListState = rememberLazyListState()
-    val online = connectivityMode == "ONLINE"
+    val offline = connectivityMode == "OFFLINE" || connectivityMode == "OFFLINE_FALLBACK"
+    val online = !offline
+    val connectionLabel = if (offline) "OFFLINE" else if (connectivityMode == "LOW_DATA_ONLINE") "LOW DATA" else "ONLINE"
     val suggestions = listOf("Aaj ka plan banao", "Mujhe kuch samjhao", "Message likh do", "Ideas explore karo")
     fun submitMessage() {
         val clean = input.trim()
@@ -68,7 +80,9 @@ fun ChatScreen(
     BoxWithConstraints(Modifier.fillMaxSize().background(VexoraColors.Background)) {
         Column(
             Modifier.widthIn(max = minOf(maxWidth, 920.dp)).fillMaxSize()
-                .align(Alignment.TopCenter).padding(horizontal = 16.dp)
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                .padding(horizontal = 16.dp)
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
@@ -87,7 +101,7 @@ fun ChatScreen(
                     shape = CircleShape
                 ) {
                     Text(
-                        if (online) "ONLINE" else "OFFLINE",
+                        connectionLabel,
                         Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         color = if (online) VexoraColors.Cyan else VexoraColors.Blue,
                         fontSize = 9.sp,
@@ -102,6 +116,18 @@ fun ChatScreen(
                 }
             }
             HorizontalDivider(color = VexoraColors.Outline)
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = aiDepartment == "chat", onClick = { onAISelection("chat", if (aiDepartment == "chat") aiProvider else "auto") }, label = { Text("AI Chat") })
+                FilterChip(selected = aiDepartment == "coding", onClick = { onAISelection("coding", if (aiDepartment == "coding") aiProvider else "auto") }, label = { Text("Coding") })
+                Box {
+                    TextButton(onClick = { providerMenuExpanded = true }) { Text(providerOptions.firstOrNull { it.first == aiProvider }?.second ?: "Automatic", color = VexoraColors.Cyan) }
+                    DropdownMenu(expanded = providerMenuExpanded, onDismissRequest = { providerMenuExpanded = false }) {
+                        providerOptions.forEach { (id, label) -> DropdownMenuItem(text = { Text(label) }, onClick = { providerMenuExpanded = false; onAISelection(aiDepartment, id) }) }
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onMedia) { Text("Media & Downloads", color = VexoraColors.Cyan, fontSize = 10.sp) }
+            }
 
             if (messages.isEmpty()) {
                 Column(

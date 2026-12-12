@@ -41,4 +41,14 @@ class NetworkModePolicyTest {
         assertEquals(NetworkMode.LOW_DATA_ONLINE,
             NetworkModePolicy.decide(snapshot(), NetworkModeOverride.AUTO).mode)
     }
+
+    @Test fun manualLowDataOnlineUsesValidatedNetwork() {
+        assertEquals(NetworkMode.LOW_DATA_ONLINE,
+            NetworkModePolicy.decide(snapshot(), NetworkModeOverride.LOW_DATA_ONLINE).mode)
+    }
+
+    @Test fun manualLowDataOnlineFallsBackOfflineWithoutInternet() {
+        assertEquals(NetworkMode.OFFLINE,
+            NetworkModePolicy.decide(snapshot(validated = false), NetworkModeOverride.LOW_DATA_ONLINE).mode)
+    }
 }

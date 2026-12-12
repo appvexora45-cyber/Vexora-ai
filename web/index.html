@@ -16,7 +16,26 @@
   <title>VEXORA AI</title>
 </head>
 <body>
-  <div class="app-shell">
+  <section id="auth-gate" class="auth-gate" aria-labelledby="auth-gate-title" hidden>
+    <div class="auth-gate-card">
+      <div class="auth-gate-brand">VEXORA <span>AI</span></div>
+      <p class="eyebrow">SECURE ACCESS · SUPABASE AUTH</p>
+      <h1 id="auth-gate-title">Welcome back.</h1>
+      <p class="auth-gate-copy">Sign in to open your private VEXORA command center. Your account protects cloud AI, memory and paired devices.</p>
+      <form id="auth-gate-form">
+        <label for="auth-gate-email">Email address</label>
+        <input id="auth-gate-email" type="email" autocomplete="email" required maxlength="254">
+        <label for="auth-gate-password">Password</label>
+        <input id="auth-gate-password" type="password" autocomplete="current-password" minlength="8" required maxlength="128">
+        <div class="auth-gate-actions">
+          <button id="auth-gate-sign-in" class="send-button" type="submit">Sign in</button>
+          <button id="auth-gate-sign-up" class="quiet-button" type="button">Create account</button>
+        </div>
+      </form>
+      <p id="auth-gate-status" class="auth-gate-status" role="status" aria-live="polite">Your session is checked securely before the app opens.</p>
+    </div>
+  </section>
+  <div class="app-shell" hidden>
     <header class="topbar">
       <a class="brand" href="./" aria-label="VEXORA AI home"><img class="brand-icon" src="./icons/vexora.svg" alt=""><span>VEXORA AI <small>UNIVERSAL ASSISTANT</small></span></a>
       <div class="top-actions"><span id="platform-label" class="platform-label">Checking device…</span><button id="memory-toggle" class="quiet-button" type="button">Memory</button><details id="auth-menu" class="auth-menu"><summary id="auth-summary">Sign in</summary><form id="auth-form"><label for="auth-email">Email</label><input id="auth-email" type="email" autocomplete="email" required maxlength="254"><label for="auth-password">Password</label><input id="auth-password" type="password" autocomplete="current-password" minlength="8" required maxlength="128"><div class="auth-buttons"><button id="sign-in" class="send-button" type="button">Sign in</button><button id="sign-up" class="quiet-button" type="button">Create account</button></div><button id="sign-out" class="quiet-button" type="button" hidden>Sign out</button><p id="auth-help" class="sidebar-note">Sign in to enable cloud AI and cross-device memory.</p></form></details><button id="install-button" class="quiet-button" hidden>Install</button></div>
@@ -89,11 +108,12 @@
             <article class="telemetry-card"><span>PERSONA</span><strong id="hud-persona">JARVIS</strong><small id="hud-persona-detail">Adaptive response engine</small></article>
           </div>
         </section>
+        <section class="ai-settings" aria-labelledby="ai-settings-title"><div><h2 id="ai-settings-title">AI Department &amp; Provider</h2><p class="sidebar-note">Choose Chat or Coding. Auto uses priority order and compatible backups only.</p></div><div class="ai-settings-controls"><label for="ai-department">Department</label><select id="ai-department"><option value="chat">AI Chat</option><option value="coding">Coding</option></select><label for="ai-provider">Preferred provider</label><select id="ai-provider"><option value="auto">Automatic (free-tier routes only)</option></select><span id="ai-provider-status" class="sidebar-note" aria-live="polite">Sign in to load provider availability.</span></div></section>
         <details id="event-log" class="event-log">
           <summary><span>Command &amp; memory log</span><span id="event-count">0 EVENTS</span></summary>
           <div id="conversation" class="conversation" aria-live="polite" aria-label="Command event log"></div>
         </details>
-        <section class="media-tools" aria-labelledby="media-tools-title"><h2 id="media-tools-title">Creative media</h2><form id="media-form"><label for="media-kind">Create</label><select id="media-kind"><option value="image">Picture</option><option value="audio">Voice preview (device)</option><option value="video">Video</option></select><label for="media-prompt">Describe what to create</label><textarea id="media-prompt" rows="2" maxlength="4000" placeholder="Describe your picture, voice or video…"></textarea><button id="generate-media" class="send-button" type="submit">Generate media</button></form><div id="generated-media" class="generated-media" aria-live="polite"></div><p class="sidebar-note">Requires a configured secure media-generation backend. No provider API key is stored in this browser.</p></section>
+        <section class="media-tools" aria-labelledby="media-tools-title"><h2 id="media-tools-title">Creative media</h2><form id="media-form"><label for="media-kind">Create</label><select id="media-kind"><option value="image">Picture</option><option value="audio">AI Voice (Fish Audio)</option><option value="video">Video</option></select><label for="media-prompt">Describe what to create</label><textarea id="media-prompt" rows="2" maxlength="4000" placeholder="Describe your picture, voice or video…"></textarea><button id="generate-media" class="send-button" type="submit">Generate media</button></form><div id="generated-media" class="generated-media" aria-live="polite"></div><p class="sidebar-note">Requires a configured secure media-generation backend. No provider API key is stored in this browser.</p></section>
         <form id="chat-form" class="composer">
           <label class="sr-only" for="message-input">Command VEXORA</label>
           <textarea id="message-input" rows="1" placeholder="Enter a command or ask VEXORA…" autocomplete="off"></textarea>

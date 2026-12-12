@@ -27,6 +27,7 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_entries WHERE userId = :userId AND deletedAt IS NULL ORDER BY createdAt DESC")
     suspend fun all(userId: String): List<MemoryEntity>
 
+
     @Query("SELECT * FROM memory_entries WHERE synced = 0 AND userId = :userId")
     suspend fun pending(userId: String): List<MemoryEntity>
 
@@ -36,8 +37,8 @@ interface MemoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entries: List<MemoryEntity>)
 
-    @Query("UPDATE memory_entries SET synced = 1 WHERE id IN (:ids)")
-    suspend fun markSynced(ids: List<String>)
+    @Query("UPDATE memory_entries SET synced = 1 WHERE id = :id AND userId = :userId AND updatedAt = :expectedUpdatedAt")
+    suspend fun markSynced(id: String, userId: String, expectedUpdatedAt: Long)
 
     @Query("SELECT * FROM memory_entries WHERE id = :id AND userId = :userId LIMIT 1")
     suspend fun find(id: String, userId: String): MemoryEntity?

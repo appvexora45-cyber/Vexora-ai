@@ -1,0 +1,42 @@
+name: VEXORA platform client checks
+
+on:
+  pull_request:
+    branches: [main, integration/hybrid-master]
+  push:
+    branches: [feat/platform-specific-clients, integration/unified-features]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-clients-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check desktop shell syntax
+        run: npm --prefix desktop run check
+      - name: Check existing web client
+        run: |
+          npm --prefix web run lint
+          npm --prefix web run check
+          npm --prefix web test
+
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate --spec ios/project.yml
+      - name: Build iPhone and iPad simulator target
+        run: xcodebuild -project ios/VEXORA.xcodeproj -scheme VEXORA -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build

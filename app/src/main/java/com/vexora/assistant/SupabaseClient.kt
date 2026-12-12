@@ -119,7 +119,7 @@ class SupabaseClient(private val context: Context) {
         prefs.edit().clear().apply()
     }
 
-    fun askGemini(session: AuthSession, messages: List<Pair<String, String>>, relevantMemories: List<String> = emptyList()): String {
+    fun askGemini(session: AuthSession, messages: List<Pair<String, String>>, relevantMemories: List<String> = emptyList(), department: String = "chat", preferredProvider: String = "auto"): String {
         val array = org.json.JSONArray()
         messages.takeLast(30).forEach { (role, content) ->
             array.put(JSONObject().put("role", role).put("content", content))
@@ -127,7 +127,9 @@ class SupabaseClient(private val context: Context) {
         val response = requestAbsolute(
             URL(SupabaseConfig.CHAT_FUNCTION),
             JSONObject().put("messages", array).put("timezone", TimeZone.getDefault().id)
-                .put("relevant_memories", org.json.JSONArray().apply { relevantMemories.take(6).forEach { put(it) } }).toString(),
+                .put("relevant_memories", org.json.JSONArray().apply { relevantMemories.take(6).forEach { put(it) } })
+                .put("department", if (department == "coding") "coding" else "chat")
+                .put("preferred_provider", preferredProvider).toString(),
             session.accessToken,
             "POST"
         )
@@ -255,8 +257,9 @@ class SupabaseClient(private val context: Context) {
             code == 400 && (raw.contains("credentials", true) || raw.contains("password", true)) -> "Email ya password ghalat hai."
             code == 429 -> raw.ifBlank { "Bohat zyada koshishen ho gayi hain. Kuch dair baad dobara try karein." }
             code == 401 -> "Login session expire ho gaya. Dobara sign in karein."
-            code >= 500 -> "Supabase server filhaal jawab nahi de raha."
+            // Keep safe Edge Function diagnostics visible (for example, a missing AI provider secret).
             raw.isNotBlank() -> raw
+            code >= 500 -> "Supabase server filhaal jawab nahi de raha (HTTP $code). Thori dair baad dobara koshish karein."
             else -> "Request poori nahi hui (error $code). Dobara koshish karein."
         }
     }

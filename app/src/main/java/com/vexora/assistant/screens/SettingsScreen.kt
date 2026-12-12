@@ -33,6 +33,8 @@ fun SettingsScreen(
     onFloatingOrbChange: (Boolean) -> Unit,
     voiceOutputEnabled: Boolean,
     voiceOutputMuted: Boolean,
+    femaleVoicePreferred: Boolean,
+    onFemaleVoicePreferenceChange: (Boolean) -> Unit,
     voiceLanguageTag: String,
     onVoiceLanguageChange: (String) -> Unit,
     onVoiceOutputEnabledChange: (Boolean) -> Unit,
@@ -44,6 +46,8 @@ fun SettingsScreen(
     aiProviderStatus: String,
     onLoadAiProviderSettings: () -> Unit,
     onSaveAiProviderSettings: (String, String) -> Unit,
+    networkModeOverride: String,
+    onNetworkModeChange: (String) -> Unit,
     dailyDataBudgetMb: String,
     dailyDataBudgetStatus: String,
     dailyDataUsageSummary: String,
@@ -140,6 +144,36 @@ fun SettingsScreen(
                     onClick = { onSaveAiProviderSettings(selectedAiDepartment, selectedAiProvider) },
                     enabled = !aiProviderBusy && aiProviderSettings?.storageAvailable == true
                 )
+            }
+        }
+
+        SectionCard(Modifier.padding(bottom = 10.dp)) {
+            Column {
+                Text("NETWORK MODE", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "AUTO network quality, signal aur latency dekh kar route karta hai. LOW DATA ONLINE internet available hone par compressed requests use karta hai. OFFLINE cloud requests rok kar local commands/memory use karta hai.",
+                    color = VexoraColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = networkModeOverride == "AUTO",
+                        onClick = { onNetworkModeChange("AUTO") },
+                        label = { Text("AUTO") }
+                    )
+                    FilterChip(
+                        selected = networkModeOverride == "LOW_DATA_ONLINE",
+                        onClick = { onNetworkModeChange("LOW_DATA_ONLINE") },
+                        label = { Text("LOW DATA") }
+                    )
+                    FilterChip(
+                        selected = networkModeOverride == "OFFLINE",
+                        onClick = { onNetworkModeChange("OFFLINE") },
+                        label = { Text("OFFLINE") }
+                    )
+                }
             }
         }
 
@@ -259,6 +293,21 @@ fun SettingsScreen(
                     Switch(checked = voiceOutputMuted, onCheckedChange = onVoiceOutputMutedChange, enabled = voiceOutputEnabled)
                 }
                 TextButton(onClick = onVoiceOutputStop) { Text("STOP SPEAKING", color = VexoraColors.Cyan) }
+            }
+        }
+
+        SectionCard(Modifier.padding(bottom = 10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("FEMALE ASSISTANT VOICE", color = VexoraColors.Cyan, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "VEXORA ke spoken replies ke liye phone ki installed female TTS voice prefer karein. Agar Urdu/Roman Urdu female voice installed nahi, Android available voice use karega.",
+                        color = VexoraColors.TextSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+                Switch(checked = femaleVoicePreferred, onCheckedChange = onFemaleVoicePreferenceChange)
             }
         }
 

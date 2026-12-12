@@ -34,9 +34,12 @@ class WakeWordService : Service(), RecognitionListener {
     private var listening = false
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
+    private var audioFocusHeld = false
     private var paused = false
     private var manuallyPaused = false
     private var lastWakeAt = 0L
+    private var awaitingCommand = false
+    private var restartRunnable: Runnable? = null
     private var notificationWakeCommand: String? = null
     private var notificationOpenVoice = false
     private val presencePrefs by lazy { getSharedPreferences("vexora_background_controls", MODE_PRIVATE) }
@@ -105,7 +108,7 @@ class WakeWordService : Service(), RecognitionListener {
             recognizer?.destroy()
             recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(this) }
             listening = true
-            updateNotification("Listening for “Hey VEXORA”")
+            updateNotification("Listening for “Hey VEXORA”, “Hello Exora” or “Vaxora”")
             listenAgain()
         }.onFailure {
             listening = false
@@ -129,38 +132,60 @@ class WakeWordService : Service(), RecognitionListener {
 
     override fun onResults(results: Bundle?) {
         val phrases = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+        if (awaitingCommand) {
+            val command = phrases.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+            if (command.isNotBlank()) {
+                deliverCommand(command)
+                return
+            }
+            scheduleRestart(350L)
+            return
+        }
+
         val match = phrases.firstNotNullOfOrNull(WakeWordCommandMatcher::extractCommand)
         if (match != null && System.currentTimeMillis() - lastWakeAt > 5000L) {
             lastWakeAt = System.currentTimeMillis()
-            pauseAfterWake(match)
+            if (match.isBlank()) {
+                // Wake phrase and command can be spoken as two separate utterances.
+                awaitingCommand = true
+                updateNotification("VEXORA activated — listening for your command")
+                handler.postDelayed({
+                    if (awaitingCommand) {
+                        awaitingCommand = false
+                        updateNotification("No command heard. Still listening for VEXORA.")
+                    }
+                }, COMMAND_CAPTURE_TIMEOUT_MS)
+                scheduleRestart(250L)
+            } else {
+                deliverCommand(match)
+            }
             return
         }
         scheduleRestart(350L)
     }
 
-    private fun pauseAfterWake(command: String) {
+    private fun deliverCommand(command: String) {
+        awaitingCommand = false
         paused = true
         presencePrefs.edit().putBoolean("wake_word_paused", true).apply()
         stopListening()
-        notificationWakeCommand = command.takeIf { it.isNotBlank() }
-        notificationOpenVoice = command.isBlank()
-        val commandToken = if (command.isNotBlank()) java.util.UUID.randomUUID().toString() else null
-        if (commandToken != null) presencePrefs.edit().putString("wake_command_token", commandToken).apply()
-        updateNotification(if (command.isBlank()) "Wake word detected — tap to open voice assistant" else "Command received — tap to open VEXORA")
+        notificationWakeCommand = command
+        notificationOpenVoice = false
+        val commandToken = java.util.UUID.randomUUID().toString()
+        presencePrefs.edit().putString("wake_command_token", commandToken).apply()
+        updateNotification("Command captured — tap to run it in VEXORA")
         // Android 10+ can block background activity launches. Keep the command
         // in the foreground-service notification's content PendingIntent instead.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             val launch = Intent(this, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                if (command.isBlank()) putExtra(EXTRA_OPEN_VOICE, true) else {
-                    putExtra(EXTRA_WAKE_COMMAND, command)
-                    putExtra(EXTRA_WAKE_COMMAND_TOKEN, commandToken)
-                }
+                putExtra(EXTRA_WAKE_COMMAND, command)
+                putExtra(EXTRA_WAKE_COMMAND_TOKEN, commandToken)
             }
             runCatching { startActivity(launch) }
-                .onFailure { updateNotification("Wake word suna. VEXORA kholne ke liye notification tap karein.") }
+                .onFailure { updateNotification("Command captured. VEXORA kholne ke liye notification tap karein.") }
         } else {
-            updateNotification("Wake word suna. Command review aur approve karne ke liye notification tap karein.")
+            updateNotification("Command captured. VEXORA kholne aur run karne ke liye notification tap karein.")
         }
     }
 
@@ -169,37 +194,54 @@ class WakeWordService : Service(), RecognitionListener {
     }
 
     private fun scheduleRestart(delay: Long) {
-        handler.removeCallbacksAndMessages(null)
-        if (listening && !paused) handler.postDelayed({ listenAgain() }, delay)
+        restartRunnable?.let(handler::removeCallbacks)
+        if (listening && !paused) {
+            restartRunnable = Runnable { listenAgain() }
+            handler.postDelayed(restartRunnable!!, delay)
+        }
     }
 
     private fun requestAudioFocus(): Boolean {
+        if (audioFocusHeld) return true
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 .setOnAudioFocusChangeListener { change ->
-                    if (change <= AudioManager.AUDIOFOCUS_LOSS_TRANSIENT && listening) {
+                    if ((change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT || change == AudioManager.AUDIOFOCUS_LOSS) && listening) {
                         listening = false
                         handler.removeCallbacksAndMessages(null)
                         runCatching { recognizer?.cancel() }
                         runCatching { recognizer?.destroy() }
                         recognizer = null
+                        if (change == AudioManager.AUDIOFOCUS_LOSS) {
+                            // Permanent loss has no guaranteed gain callback; Resume must reacquire focus.
+                            audioFocusHeld = false
+                            audioFocusRequest = null
+                        }
                         updateNotification("Doosri app audio use kar rahi hai; audio focus wapas aane par resume hoga.")
                     } else if (change == AudioManager.AUDIOFOCUS_GAIN && !manuallyPaused &&
                         presencePrefs.getBoolean("wake_word_enabled", false)) {
                         paused = false
-                        abandonAudioFocus()
+                        audioFocusHeld = true
                         startListening()
                     }
                 }
                 .setWillPauseWhenDucked(true)
                 .build()
-            audioFocusRequest = request
-            audioManager?.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            val granted = audioManager?.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            if (granted) {
+                audioFocusRequest = request
+                audioFocusHeld = true
+            } else {
+                audioManager?.abandonAudioFocusRequest(request)
+                audioFocusRequest = null
+                audioFocusHeld = false
+            }
+            granted
         } else {
             @Suppress("DEPRECATION")
-            audioManager?.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            (audioManager?.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED).also { audioFocusHeld = it }
         }
     }
 
@@ -210,10 +252,12 @@ class WakeWordService : Service(), RecognitionListener {
             audioManager?.abandonAudioFocus(null)
         }
         audioFocusRequest = null
+        audioFocusHeld = false
     }
 
     private fun stopListening() {
         listening = false
+        awaitingCommand = false
         abandonAudioFocus()
         handler.removeCallbacksAndMessages(null)
         runCatching { recognizer?.cancel() }
@@ -290,5 +334,6 @@ class WakeWordService : Service(), RecognitionListener {
         const val EXTRA_WAKE_COMMAND_TOKEN = "vexora_wake_command_token"
         private const val CHANNEL_ID = "vexora_wake_word"
         private const val NOTIFICATION_ID = 4101
+        private const val COMMAND_CAPTURE_TIMEOUT_MS = 10_000L
     }
 }

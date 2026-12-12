@@ -1,0 +1,14 @@
+{
+  "name": "vexora-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VEXORA AI desktop shell for Windows, macOS and Linux",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "check": "node --check main.cjs && node --check preload.cjs"
+  },
+  "devDependencies": {
+    "electron": "^34.0.0"
+  }
+}

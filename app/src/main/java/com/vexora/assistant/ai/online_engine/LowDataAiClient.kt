@@ -91,7 +91,9 @@ class LowDataAiClient(
         requestedTier: AiSizeTier? = null,
         history: List<Pair<String, String>> = emptyList(),
         relevantMemories: List<String> = emptyList(),
-        timezone: String = "device local timezone"
+        timezone: String = "device local timezone",
+        department: String = "chat",
+        preferredProvider: String = "auto"
     ): LowDataAiResult {
         if (prompt.isBlank()) return LowDataAiResult.Failure("Prompt is empty.", false)
         val decision = router.evaluateForRequest()
@@ -102,14 +104,16 @@ class LowDataAiClient(
             snapshot.lastRequestLatencyMs, snapshot.dataSaverEnabled
         )
         val cacheAllowed = canCache(prompt, history, relevantMemories)
-        val key = ResponseOptimizer.cacheKey(prompt, tier, model, history, relevantMemories)
+        val safeDepartment = if (department == "coding") "coding" else "chat"
+        val safeProvider = preferredProvider.takeIf { it.matches(Regex("[a-z_]{2,32}")) } ?: "auto"
+        val key = ResponseOptimizer.cacheKey(prompt, tier, model, history, relevantMemories) + "|$safeDepartment|$safeProvider"
         if (cacheAllowed) cache.get(key)?.let {
             return LowDataAiResult.Success(it.reply, tier, fromCache = true)
         }
         val tools = toolRegistry?.definitionsFor(prompt, tier).orEmpty()
         val payload = ResponseOptimizer.buildPayload(
             prompt, tier, model, tools, history, relevantMemories, timezone
-        )
+        ).put("department", safeDepartment).put("preferred_provider", safeProvider)
         val compressed = CompressedRequest.from(payload)
         val started = System.nanoTime()
         return try {

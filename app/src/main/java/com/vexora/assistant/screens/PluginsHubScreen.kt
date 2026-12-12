@@ -159,7 +159,9 @@ fun PluginsHubScreen(
                                     text = if (busyPlugin == plugin.id) "Running…" else "Run safe test",
                                     onClick = {
                                         if (tool.riskLevel != PluginRiskLevel.LOW) {
-                                            feedback = " ${tool.name}: high-risk action ko chat/security flow se chalayein."
+                                            feedback = "${tool.name}: high-risk action ko chat/security approval flow se chalayein."
+                                        } else if (tool.inputs.any { it.required }) {
+                                            feedback = "${tool.name}: required inputs ke saath Chat ke Tools command se use karein."
                                         } else {
                                             busyPlugin = plugin.id
                                             scope.launch {
