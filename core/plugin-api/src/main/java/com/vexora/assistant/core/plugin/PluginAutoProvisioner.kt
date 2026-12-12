@@ -71,10 +71,18 @@ class PluginAutoProvisioner(
         }
         if (command.action == ProvisionAction.STOP) {
             val detached = bridge.detach(id, command.target)
-            if (plugin is PluginLifecycleAware) plugin.onProvisionStop()
-            manager.setEnabled(id, false)
-            val msg = if (detached is BridgeResult.Rejected) "Plugin disable kar diya. " + detached.reason else "Plugin stop/disable ho gaya."
-            return report(command, selection, true, false, "STOPPED", msg)
+            if (detached is BridgeResult.Rejected) {
+                return report(command, selection, false, false, "DETACH_FAILED",
+                    "Plugin disable nahi kiya kyunki host detach fail hua: " + detached.reason)
+            }
+            return try {
+                if (plugin is PluginLifecycleAware) plugin.onProvisionStop()
+                manager.setEnabled(id, false)
+                report(command, selection, true, false, "STOPPED", "Plugin stop/disable ho gaya.")
+            } catch (error: Exception) {
+                report(command, selection, false, false, "STOP_FAILED",
+                    error.message ?: "Plugin stop nahi ho saka.")
+            }
         }
 
         // Never mark a plugin enabled or run its lifecycle until its declared permissions pass.
@@ -145,10 +153,25 @@ class PluginAutoProvisioner(
     fun pendingCount(): Int = readQueue().length()
     private fun enqueue(command: PluginCommand) {
         val queue = readQueue()
-        queue.put(JSONObject().put("action", command.action.name).put("pluginId", command.pluginId)
-            .put("targetType", command.target?.type?.name ?: "").put("targetValue", command.target?.value ?: "")
+        val targetType = command.target?.type?.name.orEmpty()
+        val targetValue = command.target?.value.orEmpty()
+        val duplicate = (0 until queue.length()).any { index ->
+            val item = queue.optJSONObject(index) ?: return@any false
+            item.optString("action") == command.action.name &&
+                item.optString("pluginId") == command.pluginId &&
+                item.optString("targetType") == targetType &&
+                item.optString("targetValue") == targetValue
+        }
+        if (duplicate) return
+        val bounded = JSONArray()
+        val firstToKeep = (queue.length() - 99).coerceAtLeast(0)
+        for (index in firstToKeep until queue.length()) {
+            queue.optJSONObject(index)?.let(bounded::put)
+        }
+        bounded.put(JSONObject().put("action", command.action.name).put("pluginId", command.pluginId)
+            .put("targetType", targetType).put("targetValue", targetValue)
             .put("detailNeed", command.detailNeed.name).put("createdAt", System.currentTimeMillis()))
-        prefs.edit().putString("queue", queue.toString()).apply()
+        prefs.edit().putString("queue", bounded.toString()).apply()
     }
     private fun readQueue(): JSONArray = runCatching { JSONArray(prefs.getString("queue", "[]")) }.getOrElse { JSONArray() }
     private fun report(command: PluginCommand, selection: Selection, success: Boolean, pending: Boolean, status: String, message: String, target: HostTarget? = command.target): ProvisionReport {
