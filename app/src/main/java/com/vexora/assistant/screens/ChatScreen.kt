@@ -166,7 +166,7 @@ fun ChatScreen(
             onSend(clean)
         }
     }
-    LaunchedEffect(messages.size, busy, error) {
+    LaunchedEffect(messages.size, messages.lastOrNull()?.content, busy, error) {
         val lastVisible = messageListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
         val total = messageListState.layoutInfo.totalItemsCount
         val nearBottom = total == 0 || lastVisible >= total - 2
