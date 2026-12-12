@@ -27,8 +27,6 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_entries WHERE userId = :userId AND deletedAt IS NULL ORDER BY createdAt DESC")
     suspend fun all(userId: String): List<MemoryEntity>
 
-    @Query("SELECT * FROM memory_entries WHERE userId = :userId")
-    suspend fun allForSync(userId: String): List<MemoryEntity>
 
     @Query("SELECT * FROM memory_entries WHERE synced = 0 AND userId = :userId")
     suspend fun pending(userId: String): List<MemoryEntity>
