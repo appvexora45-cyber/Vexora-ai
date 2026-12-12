@@ -38,6 +38,8 @@ import com.vexora.assistant.screens.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import org.json.JSONObject
 import org.json.JSONArray
 import java.time.Instant
@@ -47,7 +49,7 @@ import com.vexora.assistant.core.continuity.ApprovedRemoteActionExecutor
 import com.vexora.assistant.core.continuity.Step7BiometricApprovalAdapter
 import com.vexora.assistant.core.continuity.SharedPreferencesRemoteActionReplayGuard
 
-private enum class AppScreen { SPLASH, LOGIN, CHAT, SIDEBAR, VOICE, PLUGINS, MEMORY, SETTINGS, CONTINUITY }
+private enum class AppScreen { SPLASH, LOGIN, CHAT, SIDEBAR, VOICE, PLUGINS, MEMORY, SETTINGS, CONTINUITY, MEDIA }
 
 class MainActivity : FragmentActivity() {
     private val securityPlugin by lazy { SecurityPlugin(applicationContext) }
@@ -94,6 +96,9 @@ class MainActivity : FragmentActivity() {
     private var voiceOutputEnabled by mutableStateOf(true)
     private var voiceOutputMuted by mutableStateOf(false)
     private var voiceLanguageTag by mutableStateOf("ur-PK")
+    private val aiPrefs by lazy { getSharedPreferences("vexora_ai_settings", MODE_PRIVATE) }
+    private var aiDepartment by mutableStateOf("chat")
+    private var aiProvider by mutableStateOf("auto")
     private var aiProviderSettings by mutableStateOf<AiProviderSettings?>(null)
     private var aiProviderBusy by mutableStateOf(false)
     private var aiProviderStatus by mutableStateOf("AI provider settings load nahi hui.")
@@ -159,6 +164,9 @@ class MainActivity : FragmentActivity() {
         auth = SupabaseClient(applicationContext)
         scheduleMemorySync()
         voiceLanguageTag = backgroundPrefs.getString("voice_language_tag", "ur-PK") ?: "ur-PK"
+        dualTts.setLanguageTag(voiceLanguageTag)
+        aiDepartment = aiPrefs.getString("department", "chat") ?: "chat"
+        aiProvider = aiPrefs.getString("provider", "auto") ?: "auto"
         wakeWordEnabled = backgroundPrefs.getBoolean("wake_word_enabled", false)
         floatingOrbEnabled = backgroundPrefs.getBoolean("floating_orb_enabled", false)
         recordingActive = getSharedPreferences("vexora_recorder_state", MODE_PRIVATE).getBoolean("recording_active", false)
@@ -177,7 +185,7 @@ class MainActivity : FragmentActivity() {
                     BackHandler(enabled = screen != AppScreen.CHAT && screen != AppScreen.SPLASH) {
                         screen = when (screen) {
                             AppScreen.SIDEBAR -> AppScreen.CHAT
-                            AppScreen.VOICE, AppScreen.PLUGINS, AppScreen.MEMORY -> AppScreen.CHAT
+                            AppScreen.VOICE, AppScreen.PLUGINS, AppScreen.MEMORY, AppScreen.MEDIA -> AppScreen.CHAT
                             AppScreen.CONTINUITY -> AppScreen.SETTINGS
                             AppScreen.SETTINGS -> AppScreen.SIDEBAR
                             AppScreen.LOGIN -> AppScreen.SPLASH
@@ -216,8 +224,13 @@ class MainActivity : FragmentActivity() {
                             onStopAutomation = { chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi screen automation active nahi hai." },
                             onNewChat = { selectedChatId = null; messages.clear(); chatError = null },
                             recordingActive = recordingActive,
-                            connectivityMode = connectivityMode.name
+                            connectivityMode = connectivityMode.name,
+                            aiDepartment = aiDepartment,
+                            aiProvider = aiProvider,
+                            onAISelection = ::updateAiSelection,
+                            onMedia = { screen = AppScreen.MEDIA }
                         )
+                        AppScreen.MEDIA -> MediaStudioScreen(onBack = { screen = AppScreen.CHAT })
                         AppScreen.SIDEBAR -> SidebarScreen(
                             chats = chats,
                             onBack = { screen = AppScreen.CHAT },
@@ -1228,14 +1241,29 @@ class MainActivity : FragmentActivity() {
         val content = match.groupValues[1].trim()
         if (content.isBlank()) return false
         if ((application as VexoraApplication).connectivityMonitor.mode.value == com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK) {
-            val saved = commandMemoryBrain.rememberLocally(content)
-            val reply = if (saved) "Theek hai, yeh baat phone ki local memory mein save ho gayi."
-                else "Yeh baat save nahi ki. Password, PIN, OTP aur bank details memory mein save nahi hotin."
-            val now = java.time.Instant.now().toString()
-            val localChat = selectedChatId ?: "offline-memory"
-            messages.add(StoredMessage("offline-remember-user-$now", localChat, "user", text, now))
-            messages.add(StoredMessage("offline-remember-assistant-$now", localChat, "assistant", reply, now))
-            dualTts.speakOffline(reply)
+            chatBusy = true
+            lifecycleScope.launch {
+                try {
+                    val activeSession = session
+                    val saved = withContext(Dispatchers.IO) {
+                        if (activeSession != null) memoryPlugin.remember(activeSession, content, "explicit", syncRemote = false)
+                        else commandMemoryBrain.rememberLocally(content, userId = null)
+                    }
+                    val reply = if (saved) "Theek hai, yeh baat phone ki local memory mein save ho gayi."
+                        else "Yeh baat save nahi ki. Password, PIN, OTP aur bank details memory mein save nahi hotin."
+                    val now = java.time.Instant.now().toString()
+                    val localChat = selectedChatId ?: "offline-memory"
+                    messages.add(StoredMessage("offline-remember-user-$now", localChat, "user", text, now))
+                    messages.add(StoredMessage("offline-remember-assistant-$now", localChat, "assistant", reply, now))
+                    loadMemory()
+                    dualTts.speakOffline(reply)
+                } catch (error: Exception) {
+                    chatError = error.message ?: "Memory phone par save nahi ho saki."
+                } finally {
+                    chatBusy = false
+                    finishWakeWordCommand()
+                }
+            }
             return true
         }
         chatBusy = true
@@ -1327,10 +1355,25 @@ class MainActivity : FragmentActivity() {
                 it is com.vexora.assistant.plugins.ParsedDeviceCommand.ComposeSms
         } == true
 
+    private fun updateAiSelection(department: String, provider: String) {
+        val allowed = if (department == "coding") setOf("auto", "google", "openai", "deepseek", "openrouter")
+            else setOf("auto", "google", "openai", "groq", "sambanova", "openrouter", "cloudflare", "cohere", "deepseek")
+        val safeDepartment = if (department == "coding") "coding" else "chat"
+        val safeProvider = provider.takeIf { it in allowed } ?: "auto"
+        aiDepartment = safeDepartment
+        aiProvider = safeProvider
+        aiPrefs.edit().putString("department", safeDepartment).putString("provider", safeProvider).apply()
+        val active = session ?: return
+        lifecycleScope.launch {
+            runCatching { withContext(Dispatchers.IO) { auth.saveAiProviderSettings(safeDepartment, safeProvider) } }
+                .onFailure { chatError = "AI settings device par save hain; account sync baad mein retry hogi." }
+        }
+    }
+
     private fun sendMessage(text: String, skipPermissionCheck: Boolean = false, inputChannel: com.vexora.assistant.core.plugin.InputChannel = com.vexora.assistant.core.plugin.InputChannel.TEXT) {
         if (text.isBlank()) { finishWakeWordCommand(); return }
         if (text.trim().lowercase(java.util.Locale.ROOT) in setOf("repeat last workflow", "run last workflow", "repeat last task")) {
-            val routine = commandMemoryBrain.latestWorkflow()
+            val routine = commandMemoryBrain.latestWorkflow(session?.userId)
             if (routine == null) { chatError = "Koi safe saved screen workflow nahi mila."; finishWakeWordCommand() }
             else sendMessage(routine)
             return
@@ -1382,8 +1425,8 @@ class MainActivity : FragmentActivity() {
             }
             return
         }
-        commandMemoryBrain.recordCommand(text)
-        if (listOf("i prefer", "i like", "mujhe pasand", "meri preference", "مجھے پسند").any { text.contains(it, true) }) commandMemoryBrain.recordPreference(text)
+        commandMemoryBrain.recordCommand(text, session?.userId)
+        if (listOf("i prefer", "i like", "mujhe pasand", "meri preference", "مجھے پسند").any { text.contains(it, true) }) commandMemoryBrain.recordPreference(text, session?.userId)
         val requiredPermission = if (skipPermissionCheck) null else commandRouter.requiredPermission(text)
         if (requiredPermission != null && checkSelfPermission(requiredPermission) != PackageManager.PERMISSION_GRANTED) {
             pendingDeviceCommand = text
@@ -1425,7 +1468,7 @@ class MainActivity : FragmentActivity() {
             if (text.contains("mood", true) || text.contains("mujhe mood", true)) {
                 val persona = (application as VexoraApplication).pluginRegistry.find("assistant.persona")
                     as? com.vexora.assistant.plugins.persona.PersonaPlugin
-                persona?.let { commandMemoryBrain.recordMood(it.currentMoodName()) }
+                persona?.let { commandMemoryBrain.recordMood(it.currentMoodName(), session?.userId) }
             }
             if (startsRecording) recordingActive = true
             if (stopsRecording) {
@@ -1440,7 +1483,10 @@ class MainActivity : FragmentActivity() {
             lifecycleScope.launch {
                 try {
                     val localMatches = if (localCommand == null) {
-                        withContext(Dispatchers.IO) { commandMemoryBrain.recallOffline(session, text, 5) }
+                        withContext(Dispatchers.IO) {
+                            session?.let { memoryPlugin.captureConversation(it, text, syncRemote = false) }
+                            commandMemoryBrain.recallOffline(session, text, 5)
+                        }
                     } else emptyList()
                     val localPersona = (application as VexoraApplication).pluginRegistry.find("assistant.persona")
                         as? com.vexora.assistant.plugins.persona.PersonaPlugin
@@ -1460,7 +1506,7 @@ class MainActivity : FragmentActivity() {
                         localMatches.isNotEmpty() && listOf("remember", "recall", "yaad", "memory", "pasand", "preference", "mood", "what did i say").any { text.contains(it, true) } ->
                             "Phone ki local memory se yeh mila:\\n" + localMatches.joinToString("\\n")
                         localPersona != null && listOf("sad", "upset", "pareshan", "udaas", "lonely", "calm", "relax", "sukoon", "tension", "joke", "funny", "music", "song", "اداس", "پریشان").any { text.contains(it, true) } ->
-                            localPersona.offlineReply(text).also { commandMemoryBrain.recordMood(localPersona.currentMoodName()) }
+                            localPersona.offlineReply(text).also { commandMemoryBrain.recordMood(localPersona.currentMoodName(), session?.userId) }
                         else -> OfflineFeaturePolicy.unavailable("Cloud AI chat")
                     }
                     val now = java.time.Instant.now().toString()
@@ -1541,7 +1587,7 @@ class MainActivity : FragmentActivity() {
                 }
                 val geminiReply = hybridOnlineReply ?: withContext(Dispatchers.IO) {
                     val active = auth.validSession()
-                    val relevant = memoryPlugin.relevantContext(active, text) + commandMemoryBrain.recentContext(text, 5)
+                    val relevant = memoryPlugin.relevantContext(active, text) + commandMemoryBrain.recentContext(text, 5, active.userId)
                     val requestedTier = when (selection.tier) {
                         com.vexora.assistant.core.plugin.SizeTier.SMALL ->
                             com.vexora.assistant.ai.online_engine.AiSizeTier.SMALL
@@ -1555,7 +1601,9 @@ class MainActivity : FragmentActivity() {
                         requestedTier = requestedTier,
                         history = history.map { it.role to it.content },
                         relevantMemories = relevant,
-                        timezone = java.util.TimeZone.getDefault().id
+                        timezone = java.util.TimeZone.getDefault().id,
+                        department = aiDepartment,
+                        preferredProvider = aiProvider
                     )) {
                         is com.vexora.assistant.ai.online_engine.LowDataAiResult.Success -> {
                             val call = result.toolCalls.firstOrNull()
@@ -1596,6 +1644,28 @@ class MainActivity : FragmentActivity() {
                         devicePermissionLauncher.launch(permission)
                         chatBusy = false
                         return@launch
+                    }
+                    if (commandRouter.isVisionFunctionReply(geminiReply)) {
+                        val visionActionName = runCatching {
+                            JSONObject(geminiReply.removePrefix("__VEXORA_FUNCTION__")).optString("name", "vision action")
+                        }.getOrDefault("vision action").take(48)
+                        val approved = withContext(Dispatchers.Main.immediate) {
+                            suspendCancellableCoroutine<Boolean> { continuation ->
+                                securityPlugin.authenticate(
+                                    this@MainActivity,
+                                    title = "VEXORA: Approve vision action",
+                                    subtitle = "AI requested $visionActionName. Fingerprint ya phone PIN se approve karein."
+                                ) { authenticated ->
+                                    if (continuation.isActive) continuation.resume(authenticated)
+                                }
+                            }
+                        }
+                        if (!approved) {
+                            chatError = "Security verification nahi hui. Vision action cancel kar diya."
+                            chatBusy = false
+                            finishWakeWordCommand()
+                            return@launch
+                        }
                     }
                     if (geminiReply.contains("start_recording") && wakeWordEnabled) stopService(Intent(this@MainActivity, WakeWordService::class.java))
                     val result = if (commandRouter.isVisionFunctionReply(geminiReply)) {
@@ -1650,7 +1720,7 @@ class MainActivity : FragmentActivity() {
             try {
                 val reply = withContext(Dispatchers.IO) { commandRouter.executeVision(text, authenticatedForWorkflow) }
                 if (commandRouter.isScreenWorkflowCommand(text) && reply.startsWith("Automation complete.")) {
-                    commandMemoryBrain.recordWorkflow(text)
+                    commandMemoryBrain.recordWorkflow(text, session?.userId)
                 }
                 if ((application as VexoraApplication).connectivityMonitor.mode.value == com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK) {
                     val now = java.time.Instant.now().toString()
