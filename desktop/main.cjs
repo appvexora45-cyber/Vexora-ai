@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, session } = require("electron");
+const { app, BrowserWindow, dialog, shell, session } = require("electron");
 const path = require("node:path");
 
 const isExternal = (value) => {
@@ -44,8 +44,27 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
-  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-    callback(["media", "display-capture", "notifications"].includes(permission));
+  session.defaultSession.setPermissionRequestHandler(async (webContents, permission, callback) => {
+    if (permission !== "media") {
+      callback(false);
+      return;
+    }
+    const owner = BrowserWindow.fromWebContents(webContents);
+    if (!owner) {
+      callback(false);
+      return;
+    }
+    const choice = await dialog.showMessageBox(owner, {
+      type: "question",
+      title: "VEXORA device permission",
+      message: "Allow VEXORA AI to use this device's camera or microphone?",
+      detail: "Only allow this when you started a voice or camera feature. You can deny access and continue using chat.",
+      buttons: ["Allow", "Deny"],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true
+    });
+    callback(choice.response === 0);
   });
   createWindow();
   app.on("activate", () => {
