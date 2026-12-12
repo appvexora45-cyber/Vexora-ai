@@ -62,6 +62,25 @@ object OfflineAlphabetCommandCatalog {
 
     fun findExact(phrase: String): Pair<Char, OfflineAlphabetCommand>? = byPhrase[normalize(phrase)]
 
+    /** Builds a request only for a command backed by an existing local action handler. */
+    fun actionRequestForExact(
+        phrase: String,
+        parameters: Map<String, String> = emptyMap()
+    ): ActionRequest? {
+        val command = findExact(phrase)?.second ?: return null
+        if (command.availability != OfflineCommandAvailability.LOCAL_ACTION) return null
+        val actionId = command.actionId ?: return null
+        val required = when (actionId) {
+            "open_app" -> listOf("app")
+            "dial_phone" -> listOf("number")
+            "call_contact" -> listOf("name")
+            "compose_sms", "send_sms" -> listOf("number", "message")
+            else -> emptyList()
+        }
+        if (required.any { parameters[it].isNullOrBlank() }) return null
+        return ActionRequest(actionId, parameters)
+    }
+
     fun commandsFor(letter: Char): OfflineAlphabetGroup? =
         groups.firstOrNull { it.letter == letter.uppercaseChar() }
 
