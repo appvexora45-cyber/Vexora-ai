@@ -427,7 +427,15 @@ fun ChatScreen(
                             ) {
                                 Text(if (user) "YOU" else "VEXORA AI", color = VexoraColors.Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                                 Spacer(Modifier.height(5.dp))
-                                SelectionContainer {\n                                    Text(\n                                        message.content.substringBefore("\\n\\n[Attachment:"),\n                                        color = VexoraColors.TextPrimary,\n                                        style = MaterialTheme.typography.bodyMedium,\n                                        fontFamily = if (message.content.contains("```")) FontFamily.Monospace else FontFamily.Default,\n                                        modifier = if (message.content.contains("```")) Modifier.background(VexoraColors.Surface, RoundedCornerShape(10.dp)).padding(10.dp) else Modifier\n                                    )\n                                }
+                                SelectionContainer {
+                                    Text(
+                                        message.content.substringBefore("\\n\\n[Attachment:"),
+                                        color = VexoraColors.TextPrimary,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontFamily = if (message.content.contains("```")) FontFamily.Monospace else FontFamily.Default,
+                                        modifier = if (message.content.contains("```")) Modifier.background(VexoraColors.Surface, RoundedCornerShape(10.dp)).padding(10.dp) else Modifier
+                                    )
+                                }
                                 if (!user) {
                                     TextButton(
                                         onClick = { clipboard.setText(AnnotatedString(message.content)) },
