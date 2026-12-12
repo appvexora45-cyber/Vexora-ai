@@ -1,0 +1,91 @@
+package com.vexora.assistant.ai.online_engine
+import com.vexora.assistant.network.router.AutoNetworkRouter
+import com.vexora.assistant.network.router.NetworkMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.zip.GZIPInputStream
+fun interface AiTokenProvider { /** Supply a short-lived backend token; never embed provider keys in the APK. */ fun token(): String? }
+data class AiHttpResponse(val statusCode: Int, val body: ByteArray, val contentEncoding: String? = null)
+fun interface AiTransport { suspend fun post(url: String, request: CompressedRequest, bearerToken: String?): AiHttpResponse }
+class UrlConnectionAiTransport(private val connectTimeoutMs: Int = 8_000, private val readTimeoutMs: Int = 20_000) : AiTransport {
+    override suspend fun post(url: String, request: CompressedRequest, bearerToken: String?): AiHttpResponse = withContext(Dispatchers.IO) {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"; connectTimeout = connectTimeoutMs; readTimeout = readTimeoutMs; doOutput = true
+            setRequestProperty("Content-Type", request.contentType); setRequestProperty("Content-Encoding", request.contentEncoding)
+            setRequestProperty("Accept", "application/json"); setRequestProperty("Accept-Encoding", "gzip")
+            bearerToken?.takeIf(String::isNotBlank)?.let { setRequestProperty("Authorization", "Bearer $it") }
+        }
+        try {
+            connection.outputStream.use { it.write(request.body) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val encoding = connection.getHeaderField("Content-Encoding")
+            AiHttpResponse(status, stream?.readFully(encoding) ?: ByteArray(0), encoding)
+        } finally { connection.disconnect() }
+    }
+    private fun InputStream.readFully(encoding: String?): ByteArray {
+        val source = if (encoding.equals("gzip", ignoreCase = true)) GZIPInputStream(this) else this
+        return source.use { input -> ByteArrayOutputStream().also(input::copyTo).toByteArray() }
+    }
+}
+sealed interface LowDataAiResult {
+    data class Success(val reply: String, val tier: AiSizeTier, val fromCache: Boolean, val requestBytes: Int = 0, val responseBytes: Int = 0, val toolCalls: List<AiToolCall> = emptyList()) : LowDataAiResult
+    data class Offline(val reason: String) : LowDataAiResult
+    data class Failure(val reason: String, val retryable: Boolean) : LowDataAiResult
+}
+/** Provider-neutral client; endpoint should be your authenticated backend/Edge Function. */
+class LowDataAiClient(
+    private val endpoint: String, private val model: String, private val router: AutoNetworkRouter,
+    private val cache: ResponseCache, private val tokenProvider: AiTokenProvider,
+    private val transport: AiTransport = UrlConnectionAiTransport(), private val toolRegistry: AiToolRegistry? = null
+) {
+    suspend fun ask(prompt: String, requestedTier: AiSizeTier? = null): LowDataAiResult {
+        if (prompt.isBlank()) return LowDataAiResult.Failure("Prompt is empty.", false)
+        val decision = router.evaluateForRequest()
+        if (decision.mode != NetworkMode.LOW_DATA_ONLINE) return LowDataAiResult.Offline(decision.reason)
+        val snapshot = decision.snapshot
+        val tier = ResponseOptimizer.selectTier(requestedTier, snapshot.metered, snapshot.downstreamKbps, snapshot.lastRequestLatencyMs, snapshot.dataSaverEnabled)
+        val key = ResponseOptimizer.cacheKey(prompt, tier, model)
+        cache.get(key)?.let { return LowDataAiResult.Success(it.reply, tier, fromCache = true) }
+        val tools = toolRegistry?.definitionsFor(prompt, tier).orEmpty()
+        val compressed = CompressedRequest.from(ResponseOptimizer.buildPayload(prompt, tier, model, tools))
+        val started = System.nanoTime()
+        return try {
+            val response = transport.post(endpoint, compressed, tokenProvider.token())
+            router.recordRequestLatency((System.nanoTime() - started) / 1_000_000L)
+            if (response.statusCode !in 200..299) {
+                val retryable = response.statusCode == 408 || response.statusCode == 429 || response.statusCode >= 500
+                LowDataAiResult.Failure("AI service returned HTTP ${response.statusCode}.", retryable)
+            } else {
+                val json = JSONObject(response.body.toString(Charsets.UTF_8))
+                val reply = ResponseOptimizer.parseReply(json)
+                val calls = parseToolCalls(json)
+                if (reply.isBlank() && calls.isEmpty()) LowDataAiResult.Failure("AI service returned an empty response.", true)
+                else {
+                    if (reply.isNotBlank()) cache.put(key, CachedAiResponse(reply, System.currentTimeMillis(), model))
+                    LowDataAiResult.Success(reply, tier, false, compressed.compressedBytes, response.body.size, calls)
+                }
+            }
+        } catch (error: Exception) {
+            router.recordRequestLatency((System.nanoTime() - started) / 1_000_000L)
+            LowDataAiResult.Failure(error.message?.take(180) ?: "Network request failed.", true)
+        }
+    }
+    private fun parseToolCalls(json: JSONObject): List<AiToolCall> {
+        val array = json.optJSONArray("tool_calls") ?: return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val name = item.optString("name")
+                if (name.isBlank()) continue
+                val args = item.opt("arguments")
+                add(AiToolCall(item.optString("id"), name, when (args) { is JSONObject -> args.toString(); is String -> args; else -> "{}" }))
+            }
+        }
+    }
+}
