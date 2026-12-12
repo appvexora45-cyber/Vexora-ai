@@ -95,6 +95,7 @@ async function callProvider(p:Provider,department:Department,system:string,messa
 type CooldownReason = "rate_limited" | "auth_error" | "server_error" | "provider_error";
 type CooldownState = { until: number; reason: CooldownReason };
 const providerCooldowns = new Map<string, CooldownState>();
+export function clearProviderCooldownsForTest() { providerCooldowns.clear(); }
 const cooldownFor = (providerId: string, keyIndex: number) => providerCooldowns.get(providerId + ":" + keyIndex);
 const cooldownDuration = (status: number) => status === 429 ? 60_000 : status === 401 || status === 403 ? 300_000 : status === 404 ? 3_600_000 : status >= 500 ? 20_000 : 10_000;
 const cooldownReason = (status: number): CooldownReason => status === 429 ? "rate_limited" : status === 401 || status === 403 ? "auth_error" : status >= 500 ? "server_error" : "provider_error";
