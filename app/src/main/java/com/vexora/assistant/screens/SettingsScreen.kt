@@ -121,18 +121,7 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(6.dp))
                 val selectedProviderInfo = availableProviders.firstOrNull { it.id == selectedAiProvider }
-                if (selectedProviderInfo != null) {
-                    Text(
-                        selectedProviderInfo.freeTier,
-                        color = VexoraColors.TextSecondary,
-                        fontSize = 10.sp
-                    )
-                    Text(
-                        "Cost class: " + selectedProviderInfo.costClass,
-                        color = VexoraColors.TextSecondary,
-                        fontSize = 10.sp
-                    )
-                }
+                if (selectedProviderInfo != null) {\n                    Text("Provider availability depends on your connected account.", color = VexoraColors.TextSecondary, fontSize = 10.sp)\n                }
                 Text(
                     aiProviderStatus + if (aiProviderSettings?.storageAvailable == false) " Server-side preference table/migration configure karna hoga." else "",
                     color = VexoraColors.TextSecondary,
