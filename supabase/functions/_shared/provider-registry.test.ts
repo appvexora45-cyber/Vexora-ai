@@ -79,3 +79,24 @@ Deno.test("paid providers are excluded from automatic routing but can be explici
     setSecret("VEXORA_AI_OPENAI_3", old);
   }
 });
+
+
+Deno.test("code-fix mode selects the dedicated free Flint fixer", async () => {
+  const old = Deno.env.get("OPENROUTER_API_KEY_6") ?? null;
+  const originalFetch = globalThis.fetch;
+  try {
+    setSecret("OPENROUTER_API_KEY_6", "test-openrouter");
+    globalThis.fetch = (async () => new Response(
+      JSON.stringify({ choices: [{ message: { content: "Fixed code safely." } }] }),
+      { status: 200 }
+    )) as typeof fetch;
+    const result = await routeChat({ department: "coding", preferredProvider: "auto", taskMode: "code_fix", system, messages, tools: emptyTools });
+    assertEquals(result.provider, "openrouter");
+    assertEquals(result.model, "recursive/flint-v1.1:free");
+    const fixer = getProviderRegistry().find(item => item.id === "openrouter");
+    assertEquals(fixer?.coding_role, "code_fixer");
+  } finally {
+    globalThis.fetch = originalFetch;
+    setSecret("OPENROUTER_API_KEY_6", old);
+  }
+});
