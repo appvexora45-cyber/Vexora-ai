@@ -91,7 +91,8 @@ fun ChatScreen(
     recentChats: List<ChatSummary> = emptyList(),
     onOpenChat: (String) -> Unit = {},
     onSettings: () -> Unit = {},
-    onAttachmentSelected: (Uri, String, String) -> Unit = { _, _, _ -> }
+    onAttachmentSelected: (Uri, String, String) -> Unit = { _, _, _ -> },
+    onLoadAttachment: suspend (String) -> ByteArray? = { null }
 ) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -420,6 +421,18 @@ fun ChatScreen(
                 ) {
                     items(messages, key = { it.id }) { message ->
                         val user = message.role == "user"
+                        val attachmentPath = remember(message.id) { message.content.substringAfter("private object: ", "").substringBefore("]").trim().takeIf { it.isNotBlank() } }
+                        val attachmentMime = remember(message.id) { message.content.substringAfter("mime: ", "").substringBefore("]").trim().takeIf { it.isNotBlank() } }
+                        val attachmentName = remember(message.id) { message.content.substringAfter("[Attachment: ", "").substringBefore("]").substringBefore("|").trim().takeIf { it.isNotBlank() } }
+                        var savedAttachmentBytes by remember(message.id) { mutableStateOf<ByteArray?>(null) }
+                        var savedAttachmentImage by remember(message.id) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+                        LaunchedEffect(attachmentPath) {
+                            if (attachmentPath != null && attachmentMime?.startsWith("image/") == true) {
+                                val bytes = runCatching { onLoadAttachment(attachmentPath) }.getOrNull()
+                                savedAttachmentBytes = bytes
+                                savedAttachmentImage = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+                            }
+                        }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = if (user) Arrangement.End else Arrangement.Start) {
                             Column(
                                 Modifier.widthIn(max = 560.dp)
@@ -428,6 +441,26 @@ fun ChatScreen(
                             ) {
                                 Text(if (user) "YOU" else "VEXORA AI", color = VexoraColors.Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                                 Spacer(Modifier.height(5.dp))
+                                if (savedAttachmentImage != null) {
+                                    Image(bitmap = savedAttachmentImage!!, contentDescription = attachmentName ?: "Chat image", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp))
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            val bytes = savedAttachmentBytes ?: return@launch
+                                            mediaStatus = runCatching {
+                                                val file = File(context.cacheDir, "vexora-attachment-${message.id}.tmp")
+                                                withContext(Dispatchers.IO) { file.writeBytes(bytes) }
+                                                withContext(Dispatchers.IO) { saveGeneratedMediaToDownloads(context, file.absolutePath, attachmentName ?: "vexora-image", attachmentMime ?: "image/jpeg") }
+                                                "Attachment saved to Downloads/VEXORA AI"
+                                            }.getOrElse { "Save failed: ${it.message}" }
+                                        }
+                                    }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp)) { Text("Save image", color = VexoraColors.Cyan, fontSize = 10.sp) }
+                                }
+                                if (attachmentName != null && savedAttachmentImage == null) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.AttachFile, null, tint = VexoraColors.Cyan, modifier = Modifier.size(16.dp))
+                                        Text(attachmentName, color = VexoraColors.TextSecondary, fontSize = 11.sp)
+                                    }
+                                }
                                 SelectionContainer {
                                     Text(
                                         message.content.substringBefore("\n\n[Attachment:"),
