@@ -1,4 +1,5 @@
 name: VEXORA Android source checks
+# Re-run module checks after the final offline command parser update
 
 on:
   push:
