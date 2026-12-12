@@ -33,7 +33,7 @@ import java.io.FileInputStream
 private enum class StudioKind { IMAGE, VIDEO, VOICE }
 
 @Composable
-fun MediaStudioScreen(onBack: () -> Unit) {
+fun MediaStudioScreen(onBack: () -> Unit, onGeneratedVideo: (String, String) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var kind by remember { mutableStateOf(StudioKind.IMAGE) }
@@ -79,6 +79,7 @@ fun MediaStudioScreen(onBack: () -> Unit) {
                                 outputFile = result.file
                                 outputMime = result.mime
                                 outputName = result.name
+                                if (kind == StudioKind.VIDEO) onGeneratedVideo(result.file.absolutePath, result.name)
                                 status = "Ready: " + result.name + ". Neeche Download button dabayein."
                             } catch (error: Exception) {
                                 status = "Generation failed: " + (error.message ?: "Provider unavailable.")
