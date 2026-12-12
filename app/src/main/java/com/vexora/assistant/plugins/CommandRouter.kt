@@ -91,6 +91,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
  }
 
  suspend fun executeWhatsAppMessage(request: WhatsAppMessageRequest, authenticated: Boolean): String {
+  if (!registry.isEnabled("phone.app_launcher")) return "App Launcher plugin Plugins Hub mein disabled hai."
   if (!registry.isEnabled("phone.accessibility")) return "Screen Automation plugin disabled hai. Plugins Hub mein enable karein."
   val service = VexoraAccessibilityService.current
    ?: return "Accessibility service enabled nahi hai. Android Settings > Accessibility mein VEXORA enable karein."
@@ -130,7 +131,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
    val lines = result.statuses.filter { it.state != com.vexora.assistant.plugins.accessibility.ScreenStepStatus.State.RUNNING }
     .map { "Step ${it.index}: ${it.message}" }
    (if (result.completed) "Automation complete. WhatsApp par ${request.recipient} ko message bhej diya." else if (result.cancelled) "WhatsApp automation cancel kar di gayi." else "WhatsApp automation ruk gayi. Message send hone ki tasdeeq nahi hui.") +
-    if (lines.isEmpty()) "" else "\\n" + lines.joinToString("\\n")
+    if (lines.isEmpty()) "" else "\n" + lines.joinToString("\n")
   } finally { ScreenWorkflowControl.detach(engine) }
  }
 
