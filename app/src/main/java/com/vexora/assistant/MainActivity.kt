@@ -1778,7 +1778,7 @@ class MainActivity : FragmentActivity() {
                     memoryPlugin.captureConversation(activeSession, text)
                     val chat = existingChatId?.let { id -> knownChats.firstOrNull { it.id == id } }
                         ?: chatRepository.createChat(activeSession, text.take(48))
-                    val persistedText = if (attachmentLabel != null) text + "\\n\\n[Attachment: " + attachmentLabel + attachmentObjectPath?.let { " | private object: $it" }.orEmpty() + "]" else text
+                    val persistedText = if (attachmentLabel != null) text + "\n\n[Attachment: " + attachmentLabel + attachmentObjectPath?.let { " | private object: $it" }.orEmpty() + "]" else text
                     chatRepository.addMessage(activeSession, chat.id, "user", persistedText)
                     chat.id
                 }
