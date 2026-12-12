@@ -60,6 +60,22 @@ class PluginManager(context: Context) {
         catch (error: Exception) { PluginResult.Failure("PLUGIN_EXECUTION_FAILED", error.message ?: "Plugin execute nahi ho saka.") }
     }
 
+    /** Explicit online intent route for lightweight tools that do not need a full model round-trip. */
+    suspend fun routeOnline(prompt: String, context: PluginContext): PluginResult? {
+        if (!context.isOnline) return null
+        val text = prompt.lowercase(Locale.ROOT)
+        val candidate = synchronized(this) {
+            plugins.values.asSequence().filter { it.id in enabled && it.mode == PluginMode.ONLINE }
+                .flatMap { plugin -> plugin.offlineKeywords.entries.map { (tool, words) -> Triple(plugin, tool, words) } }
+                .map { (plugin, tool, words) -> Triple(plugin, tool, words.count { text.contains(it.lowercase(Locale.ROOT)) }) }
+                .filter { it.third > 0 }.maxByOrNull { it.third }
+        } ?: return null
+        val (plugin, tool, _) = candidate
+        val url = Regex("""https?://[^\\s]+""", RegexOption.IGNORE_CASE).find(prompt)?.value
+            ?: return PluginResult.Failure("ONLINE_URL_REQUIRED", "Quick lookup ke liye public URL bhi bhejein.")
+        return execute(plugin.id, mapOf("tool" to tool, "arguments" to mapOf("url" to url)), context)
+    }
+
     /** Deterministic local matcher; plugins declare their own multilingual keywords. */
     suspend fun routeOffline(prompt: String, context: PluginContext): PluginResult? {
         val text = prompt.lowercase(Locale.ROOT)
