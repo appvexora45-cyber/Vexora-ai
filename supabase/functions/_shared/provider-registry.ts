@@ -96,7 +96,7 @@ type CooldownReason = "rate_limited" | "auth_error" | "server_error" | "provider
 type CooldownState = { until: number; reason: CooldownReason };
 const providerCooldowns = new Map<string, CooldownState>();
 export function clearProviderCooldownsForTest() { providerCooldowns.clear(); }
-const cooldownFor = (providerId: string, keyIndex: number) => providerCooldowns.get(providerId + ":" + keyIndex);
+const cooldownFor = (providerId: string, secretName: string) => providerCooldowns.get(providerId + ":" + secretName);
 const cooldownDuration = (status: number) => status === 429 ? 60_000 : status === 401 || status === 403 ? 300_000 : status === 404 ? 3_600_000 : status >= 500 ? 20_000 : 10_000;
 const cooldownReason = (status: number): CooldownReason => status === 429 ? "rate_limited" : status === 401 || status === 403 ? "auth_error" : status >= 500 ? "server_error" : "provider_error";
 
@@ -115,7 +115,7 @@ const mediaProviders = [
 export function getProviderRegistry() {
   const chat = providers.map(p=>{
     const keys=p.secretNames.filter(n=>n!=="CLOUDFLARE_ACCOUNT_ID");
-    const cooling=keys.map((_,i)=>cooldownFor(p.id,i)).filter((state):state is CooldownState=>!!state && state.until>Date.now());
+    const cooling=keys.map(name=>cooldownFor(p.id,name)).filter((state):state is CooldownState=>!!state && state.until>Date.now());
     const active=hasSecrets(p);
     return {id:p.id,name:p.label,secret_names:p.secretNames,model_ids:p.models,departments:Object.keys(p.priority),endpoint:p.endpoint,active,
       status:!active?"inactive":cooling.length===keys.length?"cooldown":"active",
@@ -140,20 +140,20 @@ export async function routeChat({department="chat",preferredProvider="auto",task
   }
   const attempts:string[]=[];
   for(const p of allowed) {
-    const keys=p.secretNames.filter(n=>n!=="CLOUDFLARE_ACCOUNT_ID").map(secret).filter(Boolean);
+    const keys=p.secretNames.filter(name=>name!=="CLOUDFLARE_ACCOUNT_ID").map(name=>({name,key:secret(name)})).filter(entry=>!!entry.key);
     if(!hasSecrets(p)||keys.length===0) continue;
-    for(let i=0;i<keys.length;i++) {
-      const cooling=cooldownFor(p.id,i);
+    for(const entry of keys) {
+      const cooling=cooldownFor(p.id,entry.name);
       if(cooling && cooling.until>Date.now()) { attempts.push(p.id+": cooldown"); continue; }
       try {
-        const result=await callProvider(p,department,system,messages,tools,keys[i]);
-        providerCooldowns.delete(p.id+":"+i);
+        const result=await callProvider(p,department,system,messages,tools,entry.key);
+        providerCooldowns.delete(p.id+":"+entry.name);
         return {...result,fallbacks:attempts};
       } catch(error) {
         const status=error instanceof ProviderHttpError?error.status:0;
         attempts.push(p.id+": "+(status||"network_error"));
         const duration=cooldownDuration(status);
-        providerCooldowns.set(p.id+":"+i,{until:Date.now()+duration,reason:cooldownReason(status)});
+        providerCooldowns.set(p.id+":"+entry.name,{until:Date.now()+duration,reason:cooldownReason(status)});
         console.error("ai_provider_attempt_failed",{provider:p.id,department,status,attempt:i+1,cooldown_ms:duration});
         if(!retryable(error)) break;
       }
