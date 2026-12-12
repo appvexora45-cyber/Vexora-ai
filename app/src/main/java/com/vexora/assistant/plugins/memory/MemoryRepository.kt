@@ -20,6 +20,29 @@ data class MemoryItem(
     val updatedAt: Long
 )
 
+internal object MemoryDateRangeResolver {
+    fun resolve(
+        query: String,
+        today: LocalDate = LocalDate.now(),
+        zone: ZoneId = ZoneId.systemDefault()
+    ): Pair<Long, Long>? {
+        val q = query.lowercase(Locale.ROOT)
+        val explicitDate = Regex("""\b(\d{4}-\d{2}-\d{2})\b""").find(q)?.groupValues?.get(1)
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val date = explicitDate ?: when {
+            q.contains("yesterday") || q.contains("kal") || q.contains("کل") -> today.minusDays(1)
+            q.contains("pichle juma") || q.contains("pichle jumma") || q.contains("last friday") || q.contains("pichlay jummay") || q.contains("پچھلے جمعہ") || q.contains("پچھلے جمعے") || q.contains("گزشتہ جمعہ") -> {
+                val daysBack = ((today.dayOfWeek.value - DayOfWeek.FRIDAY.value + 7) % 7).let { if (it == 0) 7 else it }
+                today.minusDays(daysBack.toLong())
+            }
+            q.contains("today") || q.contains("aaj") || q.contains("آج") -> today
+            else -> null
+        } ?: return null
+        val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
+        return start to date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    }
+}
+
 internal object MemorySyncMerge {
     fun resolve(local: MemoryEntity?, remote: MemoryEntity): MemoryEntity {
         if (local == null) return remote.copy(synced = true)
@@ -156,23 +179,8 @@ class MemoryRepository(private val dao: MemoryDao) {
         }
     }
 
-    private fun resolveDateRange(query: String): Pair<Long, Long>? {
-        val q = query.lowercase(Locale.ROOT)
-        val today = LocalDate.now()
-        val explicitDate = Regex("""\b(\d{4}-\d{2}-\d{2})\b""").find(q)?.groupValues?.get(1)
-            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        val date = explicitDate ?: when {
-            q.contains("yesterday") || q.contains("kal") || q.contains("کل") -> today.minusDays(1)
-            q.contains("pichle juma") || q.contains("pichle jumma") || q.contains("last friday") || q.contains("pichlay jummay") || q.contains("پچھلے جمعہ") || q.contains("پچھلے جمعے") || q.contains("گزشتہ جمعہ") -> {
-                val daysBack = ((today.dayOfWeek.value - DayOfWeek.FRIDAY.value + 7) % 7).let { if (it == 0) 7 else it }
-                today.minusDays(daysBack.toLong())
-            }
-            q.contains("today") || q.contains("aaj") || q.contains("آج") -> today
-            else -> null
-        } ?: return null
-        val start = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        return start to date.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    }
+    private fun resolveDateRange(query: String): Pair<Long, Long>? =
+        MemoryDateRangeResolver.resolve(query)
 
     private fun MemoryEntity.toItem() = MemoryItem(id, content, category, createdAt, updatedAt)
 
