@@ -159,8 +159,8 @@
         "coding"
       ],
       "models": {
-        "chat": "openrouter/auto",
-        "coding": "openai/gpt-oss-120b"
+        "chat": "openrouter/free",
+        "coding": "recursive/flint-v1.1:free"
       },
       "priority": {
         "chat": 6,
@@ -170,7 +170,7 @@
         "chat": 6,
         "coding": 4
       },
-      "free_tier": "Free model variants and provider availability are dynamic; do not assume a free route.",
+      "free_tier": "Free Models Router selects among available free models and filters for tool calling/required features; free endpoints are rate limited.",
       "slots": [
         6
       ],
@@ -397,8 +397,8 @@
       "status": "registered",
       "enabled": true,
       "provider": "openrouter",
-      "display_name": "OpenRouter Auto",
-      "model_id": "openrouter/auto",
+      "display_name": "OpenRouter Free Models Router",
+      "model_id": "openrouter/free",
       "secret_name": "OPENROUTER_API_KEY_6"
     },
     {
