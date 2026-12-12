@@ -15,6 +15,12 @@ object ResponseOptimizer {
         AiSizeTier.FULL -> TierSettings(1_200, 24_000, "detailed")
     }
 
+    fun maxResponseCharacters(tier: AiSizeTier): Int = when (tier) {
+        AiSizeTier.SMALL -> 700
+        AiSizeTier.MEDIUM -> 2_200
+        AiSizeTier.FULL -> 8_000
+    }
+
     /** The shared SmallFirstSelector supplies requestedTier; absent an explicit tier, SMALL wins. */
     fun selectTier(
         requested: AiSizeTier?,
