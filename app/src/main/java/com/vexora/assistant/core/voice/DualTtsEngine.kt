@@ -25,9 +25,9 @@ class DualTtsEngine(context: Context) : TextToSpeech.OnInitListener {
         if (ready) configureVoice()
     }
 
-    private fun configureVoice() {
+    private fun configureVoice(offlineOnly: Boolean = false) {
         val voices = engine?.voices.orEmpty()
-        val candidates = voices.map { voice ->
+        val candidates = voices.filter { !offlineOnly || !it.isNetworkConnectionRequired }.map { voice ->
             VoiceCandidate(
                 name = voice.name,
                 languageTag = voice.locale.toLanguageTag(),
@@ -65,12 +65,15 @@ class DualTtsEngine(context: Context) : TextToSpeech.OnInitListener {
 
     fun speak(text: String) {
         if (!ready || !enabled || muted || text.isBlank()) return
+        configureVoice()
         engine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "vexora-" + System.nanoTime())
     }
 
     fun speakOffline(text: String): Boolean {
+        if (!ready || !enabled || muted || text.isBlank()) return false
+        configureVoice(offlineOnly = true)
         if (!offlineVoiceAvailable) return false
-        speak(text)
+        engine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "vexora-offline-" + System.nanoTime())
         return true
     }
 
