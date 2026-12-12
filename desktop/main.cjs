@@ -1,5 +1,6 @@
 const { app, BrowserWindow, dialog, shell, session } = require("electron");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 
 const isExternal = (value) => {
   try {
@@ -33,13 +34,13 @@ function createWindow() {
     if (isExternal(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
+  const webEntry = path.resolve(__dirname, "..", "web", "index.html");
+  const trustedEntry = pathToFileURL(webEntry).href;
   window.webContents.on("will-navigate", (event, url) => {
-    if (url.startsWith("file://")) return;
+    if (url === trustedEntry || url.startsWith(trustedEntry + "#")) return;
     event.preventDefault();
     if (isExternal(url)) void shell.openExternal(url);
   });
-
-  const webEntry = path.resolve(__dirname, "..", "web", "index.html");
   void window.loadFile(webEntry);
 }
 
