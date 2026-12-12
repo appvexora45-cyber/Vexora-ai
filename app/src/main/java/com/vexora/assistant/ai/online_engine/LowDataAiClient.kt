@@ -101,8 +101,8 @@ class LowDataAiClient(
             requestedTier, snapshot.metered, snapshot.downstreamKbps,
             snapshot.lastRequestLatencyMs, snapshot.dataSaverEnabled
         )
-        val key = ResponseOptimizer.cacheKey(prompt, tier, model, history, relevantMemories)
-        val cacheAllowed = canCache(prompt, history, relevantMemories)
+        val cacheAllowed = canCache(prompt, relevantMemories)
+        val key = ResponseOptimizer.cacheKey(prompt, tier, model)
         if (cacheAllowed) cache.get(key)?.let {
             return LowDataAiResult.Success(it.reply, tier, fromCache = true)
         }
@@ -142,15 +142,19 @@ class LowDataAiClient(
         }
     }
 
-    private fun canCache(prompt: String, history: List<Pair<String, String>>, memories: List<String>): Boolean {
-        if (memories.isNotEmpty() || history.size > 1) return false
-        val value = prompt.lowercase()
+    private fun canCache(prompt: String, memories: List<String>): Boolean {
+        if (memories.isNotEmpty()) return false
+        val value = prompt.trim().lowercase()
         val dynamicOrSensitive = listOf(
             "today", "now", "current", "latest", "weather", "time", "price", "news",
             "otp", "password", "passcode", "pin", "bank", "account number", "credit card",
-            "medical", "medicine", "diagnosis", "private", "secret", "login"
+            "medical", "medicine", "diagnosis", "private", "secret", "login", "my ",
+            "mera ", "meri ", "mujhe ", "i ", "we ", "our ", "above", "previous", "continue"
         )
-        return dynamicOrSensitive.none { value.contains(it) }
+        if (dynamicOrSensitive.any { value.contains(it) }) return false
+        // Cache only self-contained informational questions so prior chat context cannot change the answer.
+        return Regex("^(what is|what are|define|meaning of|difference between|how does|how do|how to|who is|who was|where is|convert|calculate|explain)\\b")
+            .containsMatchIn(value)
     }
 
     private fun parseToolCalls(json: JSONObject): List<AiToolCall> {
