@@ -121,8 +121,10 @@ const handleRequest = async (req: Request): Promise<Response> => {
   };
   const logUsage = async (entry: Record<string, unknown>) => {
     if (!serviceKey) return;
-    const response = await fetch(restUrl("ai_provider_usage"), { method: "POST", headers: { ...restHeaders, Prefer: "return=minimal" }, body: JSON.stringify(entry), signal: AbortSignal.timeout(8000) });
-    if (!response.ok) console.error("chat.usage_log_failed", { status: response.status });
+    try {
+      const response = await fetch(restUrl("ai_provider_usage"), { method: "POST", headers: { ...restHeaders, Prefer: "return=minimal" }, body: JSON.stringify(entry), signal: AbortSignal.timeout(8000) });
+      if (!response.ok) console.error("chat.usage_log_failed", { status: response.status });
+    } catch (error) { console.error("chat.usage_log_failed", errorDetail(error)); }
   };
 
   const readPreferences = async () => {
