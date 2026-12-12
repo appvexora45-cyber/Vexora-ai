@@ -98,7 +98,8 @@ fun ChatScreen(
     onOpenChat: (String) -> Unit = {},
     onSettings: () -> Unit = {},
     onAttachmentSelected: (Uri, String, String) -> Unit = { _, _, _ -> },
-    onLoadAttachment: suspend (String) -> ByteArray? = { null }
+    onLoadAttachment: suspend (String) -> ByteArray? = { null },
+    attachmentStatus: String? = null
 ) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -520,6 +521,7 @@ fun ChatScreen(
                 }
             }
             mediaStatus?.let { Text(it, Modifier.fillMaxWidth().padding(top = 4.dp), color = VexoraColors.TextSecondary, fontSize = 10.sp) }
+            attachmentStatus?.let { Text(it, Modifier.fillMaxWidth().padding(top = 3.dp), color = VexoraColors.Cyan, fontSize = 10.sp) }
             Row(
                 Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(top = 8.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
