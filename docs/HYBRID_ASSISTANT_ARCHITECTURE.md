@@ -98,6 +98,7 @@ The new OfflineAlphabetCommandCatalog.kt provides 26 groups and at least two com
 app/src/main/java/com/vexora/assistant/
   core/network/
     OfflineConnectivityMonitor.kt    # validated network state
+    LowDataRequestPolicy.kt          # compact prompt policy + opt-in LRU response cache
     NetworkGateway.kt                # network abstraction seam
   plugins/
     CommandIntentParser.kt            # deterministic natural-language parser
@@ -148,8 +149,8 @@ Do not invoke an actionId that has no registered handler. Entries marked NEEDS_A
 
 The existing monitor provides the network signal; the online model gateway still needs these behaviors to be considered complete:
 1. Use a single compact request envelope: normalized recent turns, no duplicated system prompt, and a short-answer instruction.
-2. Set bounded connect/read timeouts and a small response-token budget.
-3. Cache only safe, non-personal, deterministic answers locally; key by normalized prompt + model + locale + prompt-version. Do not cache private chat, authentication, financial, or personal data by default.
+2. LowDataRequestPolicy prepares a whitespace-compacted prompt, rejects oversized prompts instead of silently truncating them, and supplies a 384-token output budget.
+3. LowDataResponseCache provides an in-memory TTL/LRU cache with explicit allowCache opt-in. The AI request gateway still needs to call this helper; do not cache private chat, authentication, financial, or personal data.
 4. On timeout, DNS failure, HTTP 5xx, or provider quota failure, stop waiting, return to local intent parsing, and display the mode switch.
 5. Keep provider keys only in Supabase server-side secrets/Edge Functions; never put API keys in the Android APK.
 6. Expose Auto / Low-Data Online / Offline in settings and show the current effective mode in the chat UI.
