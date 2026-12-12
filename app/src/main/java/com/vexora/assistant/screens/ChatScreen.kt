@@ -1,5 +1,11 @@
 package com.vexora.assistant.screens
 
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -32,6 +38,11 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VideoCall
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.text.input.ImeAction
@@ -44,10 +55,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vexora.assistant.R
 import com.vexora.assistant.StoredMessage
+import com.vexora.assistant.ChatSummary
 import com.vexora.assistant.core.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 @Composable
 fun ChatScreen(
@@ -72,7 +85,11 @@ fun ChatScreen(
     onNetworkModeToggle: () -> Unit = {},
     generatedMediaPath: String? = null,
     generatedMediaName: String? = null,
-    generatedMediaMime: String? = null
+    generatedMediaMime: String? = null,
+    recentChats: List<ChatSummary> = emptyList(),
+    onOpenChat: (String) -> Unit = {},
+    onSettings: () -> Unit = {},
+    onAttachmentSelected: (Uri, String, String) -> Unit = { _, _, _ -> }
 ) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -88,7 +105,37 @@ fun ChatScreen(
     }
     var input by remember { mutableStateOf("") }
     var providerMenuExpanded by remember { mutableStateOf(false) }
-    val providerOptions = if (aiDepartment == "coding") listOf("auto" to "Automatic (free-tier only)", "google" to "Gemini", "openai" to "OpenAI (paid)", "deepseek" to "DeepSeek (paid)", "openrouter" to "OpenRouter") else listOf("auto" to "Automatic", "google" to "Gemini", "openai" to "OpenAI", "groq" to "Groq", "sambanova" to "SambaNova (credits)", "openrouter" to "OpenRouter", "cloudflare" to "Cloudflare (daily quota)", "cohere" to "Cohere", "deepseek" to "DeepSeek")
+    var attachmentSheetOpen by remember { mutableStateOf(false) }
+    var selectedAttachment by remember { mutableStateOf<Triple<Uri, String, String>?>(null) }
+    var attachmentSearch by remember { mutableStateOf("") }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            } ?: "Attachment"
+            val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+            selectedAttachment = Triple(uri, name, mime)
+        }
+    }
+    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            } ?: "Photo"
+            selectedAttachment = Triple(uri, name, context.contentResolver.getType(uri) ?: "image/*")
+        }
+    }
+    val cameraPicker = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) {
+            val file = File(context.cacheDir, "vexora-chat-camera-${System.currentTimeMillis()}.jpg")
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+            selectedAttachment = Triple(uri, file.name, "image/jpeg")
+        }
+    }
+    val providerOptions = if (aiDepartment == "coding") listOf("auto" to "Automatic", "google" to "Gemini", "openai" to "OpenAI", "deepseek" to "DeepSeek", "openrouter" to "OpenRouter") else listOf("auto" to "Automatic", "google" to "Gemini", "openai" to "OpenAI", "groq" to "Groq", "sambanova" to "SambaNova (credits)", "openrouter" to "OpenRouter", "cloudflare" to "Cloudflare (daily quota)", "cohere" to "Cohere", "deepseek" to "DeepSeek")
     val messageListState = rememberLazyListState()
     val offline = connectivityMode == "OFFLINE" || connectivityMode == "OFFLINE_FALLBACK"
     val online = !offline
@@ -102,10 +149,63 @@ fun ChatScreen(
         }
     }
     LaunchedEffect(messages.size, busy, error) {
-        val count = messages.size + (if (busy) 1 else 0) + (if (error != null) 1 else 0)
-        if (messages.isNotEmpty() && count > 0) messageListState.animateScrollToItem(count - 1)
+        val lastVisible = messageListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        val total = messageListState.layoutInfo.totalItemsCount
+        val nearBottom = total == 0 || lastVisible >= total - 2
+        if (messages.isNotEmpty() && nearBottom) messageListState.animateScrollToItem(messages.size - 1)
     }
 
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = VexoraColors.Surface,
+                modifier = Modifier.widthIn(min = 280.dp, max = 340.dp)
+            ) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(painter = painterResource(R.drawable.vexora_icon_foreground), contentDescription = "VEXORA AI", modifier = Modifier.size(42.dp))
+                        Column(Modifier.padding(start = 12.dp)) {
+                            Text("VEXORA AI", color = VexoraColors.Cyan, fontWeight = FontWeight.Black, fontSize = 17.sp)
+                            Text(email, color = VexoraColors.TextSecondary, fontSize = 10.sp, maxLines = 1)
+                        }
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    NavigationDrawerItem(
+                        label = { Text("+ New chat") }, selected = false,
+                        onClick = { scope.launch { drawerState.close() }; selectedAttachment = null; input = ""; onNewChat() }
+                    )
+                    OutlinedTextField(
+                        value = attachmentSearch,
+                        onValueChange = { attachmentSearch = it },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        singleLine = true,
+                        placeholder = { Text("Search chats") },
+                        leadingIcon = { Icon(Icons.Default.Search, null) }
+                    )
+                    Text("RECENT CHATS", Modifier.padding(top = 8.dp, bottom = 6.dp), color = VexoraColors.TextSecondary, fontSize = 10.sp, letterSpacing = 1.4.sp)
+                    Column(Modifier.weight(1f).fillMaxWidth()) {
+                        recentChats.filter { it.title.contains(attachmentSearch, ignoreCase = true) }.take(30).forEach { chat ->
+                            NavigationDrawerItem(
+                                label = { Text(chat.title, maxLines = 1) },
+                                selected = false,
+                                onClick = { scope.launch { drawerState.close() }; onOpenChat(chat.id) },
+                                icon = { Icon(Icons.Default.ChatBubbleOutline, null) }
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = VexoraColors.Outline)
+                    NavigationDrawerItem(label = { Text("AI Chat") }, selected = aiDepartment == "chat", onClick = { scope.launch { drawerState.close() }; onAISelection("chat", aiProvider) }, icon = { Icon(Icons.Default.Chat, null) })
+                    NavigationDrawerItem(label = { Text("Coding") }, selected = aiDepartment == "coding", onClick = { scope.launch { drawerState.close() }; onAISelection("coding", aiProvider) }, icon = { Icon(Icons.Default.Code, null) })
+                    NavigationDrawerItem(label = { Text("Media & Downloads") }, selected = false, onClick = { scope.launch { drawerState.close() }; onMedia() }, icon = { Icon(Icons.Default.Image, null) })
+                    NavigationDrawerItem(label = { Text("Plugins Hub") }, selected = false, onClick = { scope.launch { drawerState.close() }; onPlugins() }, icon = { Icon(Icons.Default.Extension, null) })
+                    NavigationDrawerItem(label = { Text("Memory") }, selected = false, onClick = { scope.launch { drawerState.close() }; onMemory() }, icon = { Icon(Icons.Default.Bookmark, null) })
+                    Spacer(Modifier.height(8.dp))
+                    NavigationDrawerItem(label = { Text("VEXORA Account · Settings") }, selected = false, onClick = { scope.launch { drawerState.close() }; onSettings() }, icon = { Icon(Icons.Default.AccountCircle, null) })
+                }
+            }
+        }
+    ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(VexoraColors.Background)) {
         Column(
             Modifier.widthIn(max = minOf(maxWidth, 920.dp)).fillMaxSize()
@@ -351,26 +451,81 @@ fun ChatScreen(
                     if (recordingActive) Text("● REC", Modifier.align(Alignment.CenterVertically), color = VexoraColors.Error, fontWeight = FontWeight.Bold, fontSize = 10.sp)
                 }
             }
+            if (selectedAttachment != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    color = VexoraColors.Surface,
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (selectedAttachment!!.third.startsWith("image/")) Icons.Default.Image else Icons.Default.AttachFile, null, tint = VexoraColors.Cyan)
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(selectedAttachment!!.second, color = VexoraColors.TextPrimary, maxLines = 1)
+                            Text(selectedAttachment!!.third, color = VexoraColors.TextSecondary, fontSize = 10.sp)
+                        }
+                        IconButton(onClick = { selectedAttachment = null }) { Icon(Icons.Default.Close, "Remove attachment") }
+                    }
+                }
+            }
             Row(
                 Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(top = 8.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Surface(color = VexoraColors.Surface, shape = CircleShape) {
+                    IconButton(onClick = { attachmentSheetOpen = true }) { Icon(Icons.Default.Add, "Attach", tint = VexoraColors.Cyan) }
+                }
+                Spacer(Modifier.width(6.dp))
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
                     Modifier.weight(1f),
-                    placeholder = { Text("VEXORA ko message bhejein…") },
+                    placeholder = { Text("Message VEXORA…") },
                     shape = RoundedCornerShape(24.dp),
                     maxLines = 4,
-                    enabled = !busy,
+                    enabled = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { submitMessage() })
+                    keyboardActions = KeyboardActions(onSend = {
+                        val attachment = selectedAttachment
+                        if (attachment != null) {
+                            onAttachmentSelected(attachment.first, attachment.second, attachment.third)
+                            selectedAttachment = null
+                        } else submitMessage()
+                    })
                 )
-                Spacer(Modifier.width(6.dp))
                 IconButton(onClick = onVoice) { Icon(Icons.Default.Mic, "Voice mode", tint = VexoraColors.Cyan) }
-                if (busy) IconButton(onClick = onStopAutomation) { Icon(Icons.Default.Stop, "Stop automation", tint = VexoraColors.Error) }
-                IconButton(enabled = input.isNotBlank() && !busy, onClick = ::submitMessage) {
-                    Icon(Icons.Default.Send, "Send", tint = VexoraColors.Cyan)
+                IconButton(onClick = onLiveMedia) { Icon(Icons.Default.VideoCall, "Live Call / Video", tint = VexoraColors.Cyan) }
+                if (busy) IconButton(onClick = onStopAutomation) { Icon(Icons.Default.Stop, "Stop generation", tint = VexoraColors.Error) }
+                IconButton(enabled = (input.isNotBlank() || selectedAttachment != null) && !busy, onClick = {
+                    val attachment = selectedAttachment
+                    if (attachment != null) {
+                        onAttachmentSelected(attachment.first, attachment.second, attachment.third)
+                        selectedAttachment = null
+                    } else submitMessage()
+                }) { Icon(Icons.Default.Send, "Send", tint = VexoraColors.Cyan) }
+            }
+            if (attachmentSheetOpen) {
+                ModalBottomSheet(
+                    onDismissRequest = { attachmentSheetOpen = false },
+                    containerColor = VexoraColors.Surface
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 28.dp)) {
+                        Text("Add to chat", color = VexoraColors.TextPrimary, style = MaterialTheme.typography.titleMedium)
+                        NavigationDrawerItem(
+                            label = { Text("Camera") }, selected = false,
+                            onClick = { attachmentSheetOpen = false; cameraPicker.launch(null) },
+                            icon = { Icon(Icons.Default.CameraAlt, null) }
+                        )
+                        NavigationDrawerItem(
+                            label = { Text("Photos / Gallery") }, selected = false,
+                            onClick = { attachmentSheetOpen = false; galleryPicker.launch("image/*") },
+                            icon = { Icon(Icons.Default.Image, null) }
+                        )
+                        NavigationDrawerItem(
+                            label = { Text("Files") }, selected = false,
+                            onClick = { attachmentSheetOpen = false; filePicker.launch(arrayOf("*/*")) },
+                            icon = { Icon(Icons.Default.AttachFile, null) }
+                        )
+                    }
                 }
             }
         }
