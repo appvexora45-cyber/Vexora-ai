@@ -21,9 +21,7 @@ class VexoraApplication : Application() {
         super.onCreate()
         pluginRegistry = VexoraPluginBootstrap.create(applicationContext)
         hybridPluginManager = PluginManager(applicationContext).apply {
-            register(DeviceControlPlugin(applicationContext))
-            register(LocalNotesVaultPlugin(applicationContext))
-            register(LowDataWebFetcherPlugin())
+            discover(listOf(DeviceControlPlugin(applicationContext), LocalNotesVaultPlugin(applicationContext), LowDataWebFetcherPlugin()))
         }
         connectivityMonitor = OfflineConnectivityMonitor(applicationContext).also { it.start() }
     }
