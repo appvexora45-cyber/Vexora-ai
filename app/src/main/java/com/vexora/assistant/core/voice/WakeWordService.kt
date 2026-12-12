@@ -188,7 +188,21 @@ class WakeWordService : Service(), RecognitionListener {
             val reply = runCatching {
                 val client = SupabaseClient(applicationContext)
                 val activeSession = client.validSession()
-                client.askGemini(activeSession, listOf("user" to command))
+                val answer = client.askGemini(activeSession, listOf("user" to command))
+                if (!answer.startsWith("__VEXORA_FUNCTION__")) {
+                    runCatching {
+                        val repository = com.vexora.assistant.ChatRepository()
+                        val savedChatId = presencePrefs.getString("background_voice_chat_id", null)
+                        val chatId = if (savedChatId.isNullOrBlank()) {
+                            repository.createChat(activeSession, "VEXORA Background Voice").id.also {
+                                presencePrefs.edit().putString("background_voice_chat_id", it).apply()
+                            }
+                        } else savedChatId
+                        repository.addMessage(activeSession, chatId, "user", command)
+                        repository.addMessage(activeSession, chatId, "assistant", answer)
+                    }
+                }
+                answer
             }.getOrElse { error ->
                 "Internet/AI service available nahi: ${error.message ?: "request failed"}. VEXORA khol kar dobara try karein."
             }
