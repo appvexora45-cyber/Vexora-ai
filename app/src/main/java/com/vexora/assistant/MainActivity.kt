@@ -1622,7 +1622,7 @@ class MainActivity : FragmentActivity() {
                                 return@launch
                             }
                         }
-                        val reply = report.event.status + ": " + report.event.message + " [" + report.event.tier + "]"
+                        val reply = report.event.status + ": " + report.event.message
                         val now = java.time.Instant.now().toString()
                         val localChat = selectedChatId ?: "plugin-local"
                         messages.add(StoredMessage("plugin-user-$now", localChat, "user", text, now))
