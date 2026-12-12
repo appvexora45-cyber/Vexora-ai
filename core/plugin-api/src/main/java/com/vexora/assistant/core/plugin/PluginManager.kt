@@ -63,6 +63,7 @@ class PluginManager(context: Context) {
     /** Explicit online intent route for lightweight tools that do not need a full model round-trip. */
     suspend fun routeOnline(prompt: String, context: PluginContext): PluginResult? {
         if (!context.isOnline) return null
+        flushPending(context)
         val text = prompt.lowercase(Locale.ROOT)
         val candidate = synchronized(this) {
             plugins.values.asSequence().filter { it.id in enabled && it.mode == PluginMode.ONLINE }
