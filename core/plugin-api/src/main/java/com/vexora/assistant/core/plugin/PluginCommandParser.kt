@@ -20,11 +20,11 @@ class PluginCommandParser {
         val text = raw.trim().lowercase(Locale.ROOT)
         if (text.isBlank()) return null
         val detail = when {
-            listOf("detailed", "full mode", "tafseel", "detail mein").any(text::contains) -> DetailNeed.DETAILED
-            listOf("explain", "thora detail", "normal detail").any(text::contains) -> DetailNeed.NORMAL
+            listOf("detailed", "full mode", "tafseel", "detail mein").any { text.contains(it) } -> DetailNeed.DETAILED
+            listOf("explain", "thora detail", "normal detail").any { text.contains(it) } -> DetailNeed.NORMAL
             else -> DetailNeed.BRIEF
         }
-        if (listOf("plugin status", "plugins status", "active plugins", "kaunse plugins active", "plugins dikhao").any(text::contains)) {
+        if (listOf("plugin status", "plugins status", "active plugins", "kaunse plugins active", "plugins dikhao").any { text.contains(it) }) {
             return PluginCommand(ProvisionAction.STATUS, channel = channel, detailNeed = detail)
         }
         val plugin = plugins.firstOrNull { candidate ->
@@ -33,20 +33,20 @@ class PluginCommandParser {
             text.contains(id) || text.contains(name)
         } ?: selectedPluginId?.let { id -> plugins.firstOrNull { it.id.equals(id, true) } }
             ?: return null
-        val isStop = listOf("stop", "disable", "band karo", "band kar do", "rok do", "off karo").any(text::contains)
+        val isStop = listOf("stop", "disable", "band karo", "band kar do", "rok do", "off karo").any { text.contains(it) }
         if (isStop) return PluginCommand(ProvisionAction.STOP, plugin.id, channel = channel, detailNeed = detail)
-        val attachIntent = listOf("attach", "support", "is app", "is screen", "screen ke sath", "app ke sath", "yahan lagao", "jod do").any(text::contains)
+        val attachIntent = listOf("attach", "support", "is app", "is screen", "screen ke sath", "app ke sath", "yahan lagao", "jod do").any { text.contains(it) }
         if (attachIntent) {
             val target = when {
-                listOf("current app", "this app", "is app", "app ke sath").any(text::contains) -> HostTarget(HostTargetType.CURRENT_APP)
-                listOf("current screen", "this screen", "is screen", "screen ke sath", "here", "yahan").any(text::contains) -> HostTarget(HostTargetType.CURRENT_SCREEN)
+                listOf("current app", "this app", "is app", "app ke sath").any { text.contains(it) } -> HostTarget(HostTargetType.CURRENT_APP)
+                listOf("current screen", "this screen", "is screen", "screen ke sath", "here", "yahan").any { text.contains(it) } -> HostTarget(HostTargetType.CURRENT_SCREEN)
                 else -> Regex("""(?:to|with|for)\s+([a-z0-9_. -]{2,50})$""", RegexOption.IGNORE_CASE)
                     .find(raw)?.groupValues?.get(1)?.trim()?.let { HostTarget(HostTargetType.NAMED_TARGET, it) }
                     ?: HostTarget(HostTargetType.CURRENT_SCREEN)
             }
             return PluginCommand(ProvisionAction.ATTACH, plugin.id, target, channel, detail)
         }
-        val startIntent = listOf("start", "run", "launch", "chalu karo", "shuru karo", "plugin chalao", "chalao", "activate", "enable").any(text::contains)
+        val startIntent = listOf("start", "run", "launch", "chalu karo", "shuru karo", "plugin chalao", "chalao", "activate", "enable").any { text.contains(it) }
         return if (startIntent) PluginCommand(ProvisionAction.START, plugin.id, channel = channel, detailNeed = detail) else null
     }
 }
