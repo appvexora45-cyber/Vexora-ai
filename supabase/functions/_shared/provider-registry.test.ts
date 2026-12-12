@@ -192,3 +192,32 @@ Deno.test("provider daily quota and admin disable controls are enforced before n
     names.forEach((name, index) => setSecret(name, old[index]));
   }
 });
+
+Deno.test("Gemini Lite server model override is used without adding another API-key slot", async () => {
+  const names = ["GEMINI_API_KEY_LITE", "GEMINI_API_KEY_2", "GEMINI_MODEL_LITE"];
+  const old = names.map(name => Deno.env.get(name) ?? null);
+  const originalFetch = globalThis.fetch;
+  let requestedUrl = "";
+  try {
+    setSecret(names[0], "test-gemini-lite");
+    setSecret(names[1], null);
+    setSecret(names[2], "gemini-lite-test-model");
+    clearProviderCooldownsForTest();
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      requestedUrl = String(input);
+      return new Response(JSON.stringify({
+        candidates: [{ content: { parts: [{ text: "Gemini Lite override reply" }] } }]
+      }), { status: 200 });
+    }) as typeof fetch;
+    const result = await routeChat({
+      department: "chat", preferredProvider: "google", system, messages, tools: emptyTools
+    });
+    assertEquals(result.model, "gemini-lite-test-model");
+    assert(requestedUrl.includes("/models/gemini-lite-test-model:generateContent"));
+    assertEquals(result.reply, "Gemini Lite override reply");
+  } finally {
+    clearProviderCooldownsForTest();
+    globalThis.fetch = originalFetch;
+    names.forEach((name, index) => setSecret(name, old[index]));
+  }
+});
