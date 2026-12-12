@@ -1603,6 +1603,9 @@ class MainActivity : FragmentActivity() {
                 }
                 when {
                     mimeType.startsWith("image/") -> {
+                        if (aiProvider !in setOf("auto", "google")) {
+                            throw IllegalArgumentException("Image understanding ke liye AI Provider ko Automatic ya Gemini par set karein.")
+                        }
                         var safeMime = mimeType.lowercase()
                         var imageBytes = bytes
                         if (safeMime !in setOf("image/jpeg", "image/png", "image/webp")) {
@@ -1614,11 +1617,13 @@ class MainActivity : FragmentActivity() {
                             imageBytes = output.toByteArray()
                             safeMime = "image/jpeg"
                         }
-                        val active = withContext(Dispatchers.IO) { auth.validSession() }
-                        val uploaded = withContext(Dispatchers.IO) {
-                            continuityRepository.uploadPrivateMedia(active, imageBytes, safeMime)
-                        }
-                        val objectPath = uploaded.optString("object_path").takeIf { it.isNotBlank() }
+                        val objectPath = runCatching {
+                            val active = withContext(Dispatchers.IO) { auth.validSession() }
+                            val uploaded = withContext(Dispatchers.IO) {
+                                continuityRepository.uploadPrivateMedia(active, imageBytes, safeMime)
+                            }
+                            uploaded.optString("object_path").takeIf { it.isNotBlank() }
+                        }.getOrNull()
                         sendMessage(
                             "Please inspect this attached image and answer based on what is visible: $name",
                             attachmentBytes = imageBytes,
