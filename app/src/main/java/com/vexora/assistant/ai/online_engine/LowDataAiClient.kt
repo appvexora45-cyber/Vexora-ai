@@ -30,7 +30,7 @@ class UrlConnectionAiTransport(private val connectTimeoutMs: Int = 8_000, privat
     }
     private fun InputStream.readFully(encoding: String?): ByteArray {
         val source = if (encoding.equals("gzip", ignoreCase = true)) GZIPInputStream(this) else this
-        return source.use { input -> ByteArrayOutputStream().also(input::copyTo).toByteArray() }
+        return source.use { input -> val output = ByteArrayOutputStream(); input.copyTo(output); output.toByteArray() }
     }
 }
 sealed interface LowDataAiResult {
