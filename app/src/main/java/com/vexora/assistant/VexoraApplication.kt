@@ -1,6 +1,11 @@
 package com.vexora.assistant
 
 import android.app.Application
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import com.vexora.assistant.core.network.OfflineConnectivityMonitor
 import com.vexora.assistant.core.plugin.AndroidPluginPermissionGate
 import com.vexora.assistant.core.plugin.AndroidRuntimeSignalsProvider
@@ -16,6 +21,7 @@ import com.vexora.assistant.plugins.modular.local_notes_vault.LocalNotesVaultPlu
 import com.vexora.assistant.plugins.modular.low_data_web_fetcher.LowDataWebFetcherPlugin
 
 class VexoraApplication : Application() {
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     lateinit var pluginRegistry: PluginRegistry
         private set
     lateinit var hybridPluginManager: PluginManager
@@ -48,10 +54,18 @@ class VexoraApplication : Application() {
         )
         pluginSdk = VexoraPluginSdk(hybridPluginManager, pluginAutoProvisioner, pluginHostBridge)
         connectivityMonitor = OfflineConnectivityMonitor(applicationContext).also { it.start() }
+        applicationScope.launch {
+            connectivityMonitor.mode.collect { mode ->
+                if (mode == com.vexora.assistant.core.network.AssistantConnectivityMode.ONLINE) {
+                    runCatching { pluginAutoProvisioner.flushPending(runtimeSignalsProvider.sample()) }
+                }
+            }
+        }
     }
 
     override fun onTerminate() {
         if (::connectivityMonitor.isInitialized) connectivityMonitor.stop()
+        applicationScope.cancel()
         super.onTerminate()
     }
 }
