@@ -104,6 +104,7 @@ class MainActivity : FragmentActivity() {
     private var aiProviderBusy by mutableStateOf(false)
     private var aiProviderStatus by mutableStateOf("AI provider settings load nahi hui.")
     private var dailyDataBudgetMb by mutableStateOf("")
+    private var networkModeOverride by mutableStateOf(com.vexora.assistant.network.router.NetworkModeOverride.AUTO)
     private var dailyDataBudgetStatus by mutableStateOf("Daily data limit optional hai; blank rakhne se limit off rahegi.")
     private var isDefaultAssistant by mutableStateOf(false)
     private val memoryPlugin by lazy { MemoryPlugin(applicationContext) }
@@ -170,6 +171,10 @@ class MainActivity : FragmentActivity() {
         dualTts.setFemaleVoicePreferred(femaleVoicePreferred)
         aiDepartment = aiPrefs.getString("department", "chat") ?: "chat"
         aiProvider = aiPrefs.getString("provider", "auto") ?: "auto"
+        networkModeOverride = runCatching {
+            com.vexora.assistant.network.router.NetworkModeOverride.valueOf(backgroundPrefs.getString("network_mode_override", "AUTO") ?: "AUTO")
+        }.getOrDefault(com.vexora.assistant.network.router.NetworkModeOverride.AUTO)
+        (application as VexoraApplication).autoNetworkRouter.setOverride(networkModeOverride)
         wakeWordEnabled = backgroundPrefs.getBoolean("wake_word_enabled", false)
         floatingOrbEnabled = backgroundPrefs.getBoolean("floating_orb_enabled", false)
         recordingActive = getSharedPreferences("vexora_recorder_state", MODE_PRIVATE).getBoolean("recording_active", false)
@@ -311,6 +316,8 @@ class MainActivity : FragmentActivity() {
                             aiProviderStatus = aiProviderStatus,
                             onLoadAiProviderSettings = ::loadAiProviderSettings,
                             onSaveAiProviderSettings = ::saveAiProviderSettings,
+                            networkModeOverride = networkModeOverride.name,
+                            onNetworkModeChange = ::updateNetworkModeOverride,
                             dailyDataBudgetMb = dailyDataBudgetMb,
                             dailyDataBudgetStatus = dailyDataBudgetStatus,
                             dailyDataUsageSummary = dailyDataUsageSummary(),
@@ -1382,6 +1389,15 @@ class MainActivity : FragmentActivity() {
                 it is com.vexora.assistant.plugins.ParsedDeviceCommand.SendSms ||
                 it is com.vexora.assistant.plugins.ParsedDeviceCommand.ComposeSms
         } == true
+
+    private fun updateNetworkModeOverride(value: String) {
+        val selected = runCatching {
+            com.vexora.assistant.network.router.NetworkModeOverride.valueOf(value)
+        }.getOrDefault(com.vexora.assistant.network.router.NetworkModeOverride.AUTO)
+        networkModeOverride = selected
+        backgroundPrefs.edit().putString("network_mode_override", selected.name).apply()
+        (application as VexoraApplication).autoNetworkRouter.setOverride(selected)
+    }
 
     private fun updateAiSelection(department: String, provider: String) {
         val allowed = if (department == "coding") setOf("auto", "google", "openai", "deepseek", "openrouter")
