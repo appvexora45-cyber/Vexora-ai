@@ -1244,6 +1244,17 @@ class MainActivity : FragmentActivity() {
                     val signals = vexoraApp.runtimeSignalsProvider.sample()
                     val report = vexoraApp.pluginAutoProvisioner.handle(text, signals, inputChannel)
                     if (report != null) {
+                        if (report.event.status == "PERMISSION_REQUIRED") {
+                            val missingPermission = report.event.requiredPermissions.firstOrNull {
+                                checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+                            }
+                            if (missingPermission != null) {
+                                pendingDeviceCommand = text
+                                devicePermissionLauncher.launch(missingPermission)
+                                chatError = "Plugin permission maang raha hai. Allow karne ke baad command dobara chalegi."
+                                return@launch
+                            }
+                        }
                         val reply = report.event.status + ": " + report.event.message + " [" + report.event.tier + "]"
                         val now = java.time.Instant.now().toString()
                         val localChat = selectedChatId ?: "plugin-local"
