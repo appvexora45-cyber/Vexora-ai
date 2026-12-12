@@ -1,0 +1,30 @@
+name: VEXORA
+options:
+  bundleIdPrefix: com.vexora
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_CFBundleDisplayName: "VEXORA AI"
+    INFOPLIST_KEY_VEXORA_SUPABASE_URL: "$(VEXORA_SUPABASE_URL)"
+    INFOPLIST_KEY_VEXORA_SUPABASE_PUBLISHABLE_KEY: "$(VEXORA_SUPABASE_PUBLISHABLE_KEY)"
+    VEXORA_SUPABASE_URL: "https://YOUR_PROJECT_REF.supabase.co"
+    VEXORA_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_REPLACE_WITH_PROJECT_KEY"
+targets:
+  VEXORA:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vexora.ai
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        SUPPORTS_MACCATALYST: NO
+    scheme:
+      testTargets: []
