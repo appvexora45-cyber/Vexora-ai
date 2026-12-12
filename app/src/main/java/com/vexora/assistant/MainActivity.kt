@@ -1161,15 +1161,8 @@ class MainActivity : FragmentActivity() {
             finishWakeWordCommand()
             return
         }
-        // Speech-to-text is not identity verification; sensitive voice actions still require owner approval.
-        authenticateSensitiveAction(
-            onCancel = ::finishWakeWordCommand,
-            subtitle = "Voice command: ${command.take(140)}. Isay chalane ke liye fingerprint ya phone PIN se approve karein."
-        ) {
-            secureCommandApproved = true
-            sendMessage(command)
-            secureCommandApproved = false
-        }
+        // Ordinary voice questions go through normally; sendMessage requests approval only for sensitive actions.
+        sendMessage(command)
     }
 
     private fun isSensitiveCommand(text: String): Boolean {
