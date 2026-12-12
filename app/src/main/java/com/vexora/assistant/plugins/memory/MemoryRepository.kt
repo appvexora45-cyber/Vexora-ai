@@ -20,6 +20,20 @@ data class MemoryItem(
     val updatedAt: Long
 )
 
+internal object MemorySyncMerge {
+    fun resolve(local: MemoryEntity?, remote: MemoryEntity): MemoryEntity {
+        if (local == null) return remote.copy(synced = true)
+        if (remote.updatedAt > local.updatedAt) return remote.copy(synced = true)
+        if (local.updatedAt > remote.updatedAt) return local
+
+        val sameVersion = local.content == remote.content && local.deletedAt == remote.deletedAt
+        if (sameVersion) return remote.copy(synced = true)
+        if (local.deletedAt != null && remote.deletedAt == null) return local
+        if (remote.deletedAt != null && local.deletedAt == null) return remote.copy(synced = true)
+        return local
+    }
+}
+
 class MemoryRepository(private val dao: MemoryDao) {
     fun isSensitive(text: String): Boolean = MemorySafetyFilter.isSensitive(text)
 
@@ -95,35 +109,51 @@ class MemoryRepository(private val dao: MemoryDao) {
 
     suspend fun sync(session: AuthSession) {
         val pending = dao.pending(session.userId)
-        if (pending.isNotEmpty()) {
+        pending.chunked(100).forEach { batch ->
             val payload = JSONArray()
-            pending.forEach { e ->
+            batch.forEach { entry ->
                 payload.put(JSONObject()
-                    .put("id", e.id).put("user_id", e.userId).put("content", e.content)
-                    .put("category", e.category)
-                    .put("created_at", Instant.ofEpochMilli(e.createdAt).toString())
-                    .put("updated_at", Instant.ofEpochMilli(e.updatedAt).toString())
-                    .put("deleted_at", e.deletedAt?.let { Instant.ofEpochMilli(it).toString() }))
+                    .put("id", entry.id).put("user_id", entry.userId).put("content", entry.content)
+                    .put("category", entry.category)
+                    .put("created_at", Instant.ofEpochMilli(entry.createdAt).toString())
+                    .put("updated_at", Instant.ofEpochMilli(entry.updatedAt).toString())
+                    .put("deleted_at", entry.deletedAt?.let { Instant.ofEpochMilli(it).toString() }))
             }
             request("/rest/v1/memory_entries?on_conflict=id", payload, session, "POST", "resolution=merge-duplicates,return=minimal")
-            dao.markSynced(pending.map { it.id })
+            batch.forEach { entry -> dao.markSynced(entry.id, session.userId, entry.updatedAt) }
         }
-        val remote = request(
-            "/rest/v1/memory_entries?select=id,user_id,content,category,created_at,updated_at,deleted_at&order=updated_at.desc&limit=500",
-            null, session, "GET"
-        )
-        val merged = (0 until remote.length()).map { i ->
-            val o = remote.getJSONObject(i)
-            MemoryEntity(
-                id = o.getString("id"), userId = o.getString("user_id"),
-                content = o.getString("content"), category = o.optString("category", "conversation"),
-                createdAt = Instant.parse(o.getString("created_at")).toEpochMilli(),
-                updatedAt = Instant.parse(o.getString("updated_at")).toEpochMilli(),
-                deletedAt = o.optString("deleted_at").takeIf { it.isNotBlank() && it != "null" }?.let { Instant.parse(it).toEpochMilli() },
-                synced = true
+
+        // Pull every page. A fixed first-page limit silently loses older memories on large accounts.
+        var offset = 0
+        val pageSize = 500
+        while (true) {
+            val remote = request(
+                "/rest/v1/memory_entries?select=id,user_id,content,category,created_at,updated_at,deleted_at&order=updated_at.asc,id.asc&limit=$pageSize&offset=$offset",
+                null, session, "GET"
             )
+            val remoteEntries = (0 until remote.length()).mapNotNull { index ->
+                val row = remote.getJSONObject(index)
+                if (row.optString("user_id") != session.userId) return@mapNotNull null
+                MemoryEntity(
+                    id = row.getString("id"),
+                    userId = session.userId,
+                    content = row.getString("content"),
+                    category = row.optString("category", "conversation"),
+                    createdAt = Instant.parse(row.getString("created_at")).toEpochMilli(),
+                    updatedAt = Instant.parse(row.getString("updated_at")).toEpochMilli(),
+                    deletedAt = row.optString("deleted_at").takeIf { it.isNotBlank() && it != "null" }
+                        ?.let { Instant.parse(it).toEpochMilli() },
+                    synced = true
+                )
+            }
+            remoteEntries.forEach { remoteEntry ->
+                val local = dao.find(remoteEntry.id, session.userId)
+                val resolved = MemorySyncMerge.resolve(local, remoteEntry)
+                if (resolved != local) dao.upsert(resolved)
+            }
+            if (remote.length() < pageSize) break
+            offset += pageSize
         }
-        if (merged.isNotEmpty()) dao.upsertAll(merged)
     }
 
     private fun resolveDateRange(query: String): Pair<Long, Long>? {
