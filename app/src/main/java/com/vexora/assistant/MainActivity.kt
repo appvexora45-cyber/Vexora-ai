@@ -297,6 +297,8 @@ class MainActivity : FragmentActivity() {
                                 latestGeneratedMediaPath = path
                                 latestGeneratedMediaName = name
                                 latestGeneratedMediaMime = mime
+                                val mediaTime = java.time.Instant.now().toString()
+                                messages.add(StoredMessage("generated-media-$mediaTime", selectedChatId ?: "media-local", "assistant", "Generated media: $name", mediaTime))
                                 backgroundPrefs.edit()
                                     .putString("latest_generated_media_path", path)
                                     .putString("latest_generated_media_name", name)
