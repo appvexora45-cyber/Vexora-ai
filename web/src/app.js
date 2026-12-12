@@ -36,6 +36,8 @@ let recognition = null;
 const AI_PREF_KEY = "vexora-ai-provider-settings-v1";
 let aiSettings = (() => { try { return JSON.parse(localStorage.getItem(AI_PREF_KEY) || "{\"department\":\"chat\",\"preferred_provider\":\"auto\"}"); } catch { return { department:"chat", preferred_provider:"auto" }; } })();
 let aiProviders = [];
+let verifiedAuthUser = null;
+let offlineCachedUser = null;
 
 function renderAiProviderOptions() {
   const department = $("ai-department"), provider = $("ai-provider");
@@ -503,28 +505,118 @@ $("install-button").addEventListener("click", async () => {
   installPrompt = null;
   $("install-button").hidden = true;
 });
+function applyProtectedRoute() {
+  const shell = document.querySelector(".app-shell");
+  const gate = $("auth-gate");
+  const signedIn = Boolean(verifiedAuthUser?.id || offlineCachedUser?.id);
+  if (!signedIn) {
+    shell.hidden = true;
+    gate.hidden = false;
+    if (location.hash !== "#/login") history.replaceState(null, "", "#/login");
+    return;
+  }
+  gate.hidden = true;
+  shell.hidden = false;
+  if (location.hash === "#/login" || !location.hash) history.replaceState(null, "", "#/app");
+}
+
 async function refreshAuthUI() {
   const session = await authClient?.getSession();
-  memory.setOwner(session?.user?.id ?? null);
-  const signedIn = Boolean(session?.access_token);
-  $("auth-summary").textContent = signedIn ? (session.user?.email || "Account") : "Sign in";
+  verifiedAuthUser = null;
+  offlineCachedUser = null;
+  let verificationError = null;
+  if (session?.access_token) {
+    try {
+      // Validate the bearer token with Supabase Auth; cached session.user is local-only fallback.
+      verifiedAuthUser = await authClient.user();
+    } catch (error) {
+      verificationError = error;
+      if (error?.status === 401 || error?.status === 403) authClient.clearSession();
+      else offlineCachedUser = session.user ?? null;
+    }
+  }
+  const localUser = verifiedAuthUser ?? offlineCachedUser;
+  memory.setOwner(localUser?.id ?? null);
+  const signedIn = Boolean(localUser?.id);
+  $("auth-summary").textContent = signedIn ? (localUser.email || "Account") : "Sign in";
   $("auth-email").hidden = signedIn;
   $("auth-password").hidden = signedIn;
   $("sign-in").hidden = signedIn;
   $("sign-up").hidden = signedIn;
   $("sign-out").hidden = !signedIn;
-  $("auth-help").textContent = signedIn
+  $("auth-help").textContent = verifiedAuthUser
     ? "Cloud AI and private cross-device memory are enabled."
-    : "Sign in to enable cloud AI and cross-device memory.";
-  $("connection-status").textContent = signedIn
+    : offlineCachedUser
+      ? "Offline cached session. Local assistant and private on-device memory remain available; cloud services wait for reconnection."
+      : "Sign in to enable cloud AI and cross-device memory.";
+  $("connection-status").textContent = verifiedAuthUser
     ? (navigator.onLine ? "Supabase connected · online" : "Offline · local memory available")
-    : (navigator.onLine ? "Online · local mode" : "Offline · local mode");
+    : offlineCachedUser
+      ? "Offline cached session · local-only mode"
+      : (navigator.onLine ? "Online · sign-in required" : "Offline · sign-in required");
+  const gateStatus = $("auth-gate-status");
+  if (!authClient) gateStatus.textContent = "Supabase configuration is missing. Contact the app administrator.";
+  else if (offlineCachedUser) gateStatus.textContent = "Offline session available. Local assistant and memory are ready; reconnect to verify cloud access.";
+  else if (verificationError) gateStatus.textContent = "Could not verify your session with Supabase. Check your connection and try again.";
+  else gateStatus.textContent = "Your session is checked securely before the app opens.";
+  applyProtectedRoute();
 }
+$("auth-gate-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = $("auth-gate-sign-in");
+  button.disabled = true;
+  $("auth-gate-sign-up").disabled = true;
+  $("auth-gate-status").textContent = "Checking your credentials…";
+  try {
+    if (!authClient) throw new Error("Supabase configuration is missing.");
+    await authClient.signIn($("auth-gate-email").value.trim(), $("auth-gate-password").value);
+    $("auth-gate-password").value = "";
+    await refreshAuthUI();
+    if (!verifiedAuthUser && !offlineCachedUser) throw new Error("Supabase could not verify this account. Reconnect and try again.");
+    await refreshContinuityUI();
+    if (verifiedAuthUser) await loadAiSettings();
+    $("auth-gate-status").textContent = verifiedAuthUser ? "Signed in successfully." : "Offline session available. Local mode is ready.";
+    toast("VEXORA account signed in.");
+  } catch (error) {
+    $("auth-gate-status").textContent = error.message || "Sign in failed.";
+  } finally {
+    button.disabled = false;
+    $("auth-gate-sign-up").disabled = false;
+  }
+});
+$("auth-gate-sign-up").addEventListener("click", async () => {
+  if (!authClient) return $("auth-gate-status").textContent = "Supabase configuration is missing.";
+  const button = $("auth-gate-sign-up");
+  button.disabled = true;
+  $("auth-gate-sign-in").disabled = true;
+  $("auth-gate-status").textContent = "Creating your account…";
+  try {
+    const result = await authClient.signUp($("auth-gate-email").value.trim(), $("auth-gate-password").value);
+    if (result.access_token) {
+      $("auth-gate-password").value = "";
+      await refreshAuthUI();
+      if (!verifiedAuthUser && !offlineCachedUser) throw new Error("Account created, but the session could not be verified. Please sign in.");
+      await refreshContinuityUI();
+      if (verifiedAuthUser) await loadAiSettings();
+      $("auth-gate-status").textContent = verifiedAuthUser ? "Account created and signed in." : "Account created. Offline local mode is ready.";
+      toast("VEXORA account created.");
+    } else {
+      $("auth-gate-status").textContent = "Account created. Check your email to confirm it, then sign in.";
+    }
+  } catch (error) {
+    $("auth-gate-status").textContent = error.message || "Account creation failed.";
+  } finally {
+    button.disabled = false;
+    $("auth-gate-sign-in").disabled = false;
+  }
+});
+
 $("auth-form").addEventListener("submit", event => { event.preventDefault(); $("sign-in").click(); });
+window.addEventListener("hashchange", applyProtectedRoute);
 $("sign-in").addEventListener("click", async () => {
   if (!authClient) return toast("Supabase configuration is missing.");
   const email = $("auth-email").value.trim(), password = $("auth-password").value;
-  try { await authClient.signIn(email, password); $("auth-password").value = ""; $("auth-menu").open = false; await refreshAuthUI(); await refreshContinuityUI(); await loadAiSettings(); toast("VEXORA account signed in."); }
+  try { await authClient.signIn(email, password); $("auth-password").value = ""; $("auth-menu").open = false; await refreshAuthUI(); await refreshContinuityUI(); if (verifiedAuthUser) await loadAiSettings(); else renderAiProviderOptions(); toast("VEXORA account signed in."); }
   catch (error) { toast("Sign in failed: " + error.message); }
 });
 $("sign-up").addEventListener("click", async () => {
@@ -536,6 +628,7 @@ $("sign-up").addEventListener("click", async () => {
     if (result.access_token) { $("auth-password").value = ""; $("auth-menu").open = false; toast("VEXORA account created."); }
     else toast("Account created. Check your email to confirm, then sign in.");
     await refreshAuthUI();
+    if (verifiedAuthUser) await loadAiSettings(); else renderAiProviderOptions();
   } catch (error) { toast("Sign up failed: " + error.message); }
 });
 $("sign-out").addEventListener("click", async () => {
@@ -553,6 +646,12 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
 }
 async function bootstrap() {
   await refreshAuthUI();
+  if (!verifiedAuthUser && !offlineCachedUser) {
+    renderCapabilities();
+    return;
+  }
+  if (verifiedAuthUser) await loadAiSettings();
+  else renderAiProviderOptions();
   await refreshContinuityUI();
   const preferences = await memory.preferences();
   if (preferences.mood) persona.setMood(preferences.mood);
@@ -586,4 +685,3 @@ async function bootstrap() {
 }
 bootstrap();
 
-void authClient?.getSession().then(session => { if (session) loadAiSettings(); else renderAiProviderOptions(); }).catch(() => renderAiProviderOptions());
