@@ -114,10 +114,10 @@ const handleRequest = async (req: Request): Promise<Response> => {
   const readUsageToday = async () => {
     if (!serviceKey) return {} as Record<string, number>;
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const response = await fetch(restUrl("ai_provider_usage") + "?select=provider_id&created_at=gte." + encodeURIComponent(since) + "&outcome=eq.success&limit=5000", { headers: restHeaders, signal: AbortSignal.timeout(8000) });
+    const response = await fetch(restUrl("rpc/ai_provider_usage_counts_since"), { method: "POST", headers: restHeaders, body: JSON.stringify({ p_since: since }), signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error("Provider usage could not be loaded.");
     const rows = await response.json();
-    return rows.reduce((counts: Record<string, number>, row: any) => { counts[row.provider_id] = (counts[row.provider_id] ?? 0) + 1; return counts; }, {});
+    return Object.fromEntries(rows.map((row: any) => [row.provider_id, Number(row.request_count)]));
   };
   const logUsage = async (entry: Record<string, unknown>) => {
     if (!serviceKey) return;
