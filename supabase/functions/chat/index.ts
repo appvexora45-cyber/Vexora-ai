@@ -195,6 +195,11 @@ const handleRequest = async (req: Request): Promise<Response> => {
       if (!response.ok) console.error("chat.usage_log_failed", { status: response.status });
     } catch (error) { console.error("chat.usage_log_failed", errorDetail(error)); }
   };
+  const scheduleBackground = (promise: Promise<unknown>) => {
+    const runtime = (globalThis as unknown as { EdgeRuntime?: { waitUntil: (task: Promise<unknown>) => void } }).EdgeRuntime;
+    if (runtime?.waitUntil) runtime.waitUntil(promise);
+    else void promise.catch((error) => console.error("chat.background_task_failed", errorDetail(error)));
+  };
   const readPreferences = async () => {
     if (!serviceKey) return { department: "chat", preferred_provider: "auto" };
     const response = await fetch(preferencesUrl + "?select=department,preferred_provider&user_id=eq." + encodeURIComponent(userId) + "&limit=1", {
@@ -334,14 +339,14 @@ const handleRequest = async (req: Request): Promise<Response> => {
   ].join("\n");
   try {
     const result = await routeChat({ department, preferredProvider, taskMode, system, messages, tools: selectedDeviceTools, providerControls, usageToday, maxOutputTokens: tierOutputTokens });
-    EdgeRuntime.waitUntil(logUsage({ user_id: userId, provider_id: result.provider, department, model: result.model, outcome: "success", latency_ms: Date.now()-startedAt, request_id: crypto.randomUUID() }));
+    scheduleBackground(logUsage({ user_id: userId, provider_id: result.provider, department, model: result.model, outcome: "success", latency_ms: Date.now()-startedAt, request_id: crypto.randomUUID() }));
     if (result.function_call) return json({ function_call: result.function_call, provider: result.provider, model: result.model, task_mode: taskMode, fallbacks: result.fallbacks });
     return json({ reply: result.reply, provider: result.provider, model: result.model, task_mode: taskMode, fallbacks: result.fallbacks });
   } catch (error) {
     const attempts = (error as any)?.attempts ?? [];
     console.error("chat.no_compatible_provider", { department, preferredProvider, taskMode, attempts });
     const failedProvider = attempts.length ? String(attempts[attempts.length-1]).split(":")[0] : "unknown";
-    EdgeRuntime.waitUntil(logUsage({ user_id: userId, provider_id: failedProvider, department, model: null, outcome: "failed", latency_ms: Date.now()-startedAt, request_id: crypto.randomUUID() }));
+    scheduleBackground(logUsage({ user_id: userId, provider_id: failedProvider, department, model: null, outcome: "failed", latency_ms: Date.now()-startedAt, request_id: crypto.randomUUID() }));
     return failure("NO_COMPATIBLE_PROVIDER", "Is department ke liye koi compatible AI provider abhi available nahi. Supabase Secrets, model access aur provider quota check karein.", 503, true);
   }
 };
