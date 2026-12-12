@@ -337,6 +337,34 @@ const handleRequest = async (req: Request): Promise<Response> => {
     ] : []),
     ...activeDeviceInstructions,
   ].join("\n");
+  if (payload.stream === true && selectedDeviceTools.functionDeclarations.length === 0) {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        let emitted = false;
+        const send = (event: Record<string, unknown>) => controller.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\\n\\n"));
+        try {
+          const result = await routeChat({
+            department, preferredProvider, taskMode, system, messages, tools: selectedDeviceTools,
+            providerControls, usageToday, maxOutputTokens: tierOutputTokens,
+            onChunk: (delta: string) => { emitted = true; send({ delta }); }
+          });
+          if (!emitted && result.reply) send({ delta: result.reply });
+          scheduleBackground(logUsage({ user_id: userId, provider_id: result.provider, department, model: result.model, outcome: "success", latency_ms: Date.now()-startedAt, request_id: crypto.randomUUID() }));
+          send({ done: true, reply: result.reply, provider: result.provider, model: result.model, task_mode: taskMode, fallbacks: result.fallbacks });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "AI response failed.";
+          send({ error: message, done: true });
+          const attempts = (error as any)?.attempts ?? [];
+          const failedProvider = attempts.length ? String(attempts[attempts.length-1]).split(":")[0] : "unknown";
+          scheduleBackground(logUsage({ user_id: userId, provider_id: failedProvider, department, model: null, outcome: "failed", latency_ms: Date.now()-startedAt, request_id: crypto.randomUUID() }));
+        } finally {
+          controller.close();
+        }
+      }
+    });
+    return new Response(stream, { status: 200, headers: { ...cors, "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive", "X-Accel-Buffering": "no" } });
+  }
   try {
     const result = await routeChat({ department, preferredProvider, taskMode, system, messages, tools: selectedDeviceTools, providerControls, usageToday, maxOutputTokens: tierOutputTokens });
     scheduleBackground(logUsage({ user_id: userId, provider_id: result.provider, department, model: result.model, outcome: "success", latency_ms: Date.now()-startedAt, request_id: crypto.randomUUID() }));
