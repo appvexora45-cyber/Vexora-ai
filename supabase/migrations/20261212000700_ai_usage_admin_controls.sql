@@ -31,3 +31,18 @@ grant all on public.ai_provider_controls to service_role;
 
 comment on table public.ai_provider_usage is 'Server-side AI provider usage events. No prompts or provider credentials are stored.';
 comment on table public.ai_provider_controls is 'Admin-only provider enablement, routing priority and daily request caps.';
+
+create or replace function public.ai_provider_usage_counts_since(p_since timestamptz)
+returns table(provider_id text, request_count bigint)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select usage.provider_id, count(*)::bigint
+  from public.ai_provider_usage as usage
+  where usage.created_at >= p_since and usage.outcome = 'success'
+  group by usage.provider_id;
+$$;
+revoke all on function public.ai_provider_usage_counts_since(timestamptz) from public, anon, authenticated;
+grant execute on function public.ai_provider_usage_counts_since(timestamptz) to service_role;
