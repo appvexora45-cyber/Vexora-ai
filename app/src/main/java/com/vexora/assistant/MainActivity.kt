@@ -180,6 +180,10 @@ class MainActivity : FragmentActivity() {
         auth = SupabaseClient(applicationContext)
         scheduleMemorySync()
         voiceLanguageTag = backgroundPrefs.getString("voice_language_tag", "ur-PK") ?: "ur-PK"
+        voiceOutputEnabled = backgroundPrefs.getBoolean("voice_output_enabled", true)
+        voiceOutputMuted = backgroundPrefs.getBoolean("voice_output_muted", false)
+        dualTts.setEnabled(voiceOutputEnabled)
+        dualTts.setMuted(voiceOutputMuted)
         dualTts.setLanguageTag(voiceLanguageTag)
         femaleVoicePreferred = backgroundPrefs.getBoolean("female_voice_preferred", true)
         dualTts.setFemaleVoicePreferred(femaleVoicePreferred)
@@ -348,8 +352,16 @@ class MainActivity : FragmentActivity() {
                                 backgroundPrefs.edit().putString("voice_language_tag", tag).apply()
                                 dualTts.setLanguageTag(tag)
                             },
-                            onVoiceOutputEnabledChange = { voiceOutputEnabled = it; dualTts.setEnabled(it) },
-                            onVoiceOutputMutedChange = { voiceOutputMuted = it; dualTts.setMuted(it) },
+                            onVoiceOutputEnabledChange = { enabled ->
+                                voiceOutputEnabled = enabled
+                                backgroundPrefs.edit().putBoolean("voice_output_enabled", enabled).apply()
+                                dualTts.setEnabled(enabled)
+                            },
+                            onVoiceOutputMutedChange = { muted ->
+                                voiceOutputMuted = muted
+                                backgroundPrefs.edit().putBoolean("voice_output_muted", muted).apply()
+                                dualTts.setMuted(muted)
+                            },
                             onVoiceOutputStop = { dualTts.stop() },
                             onContinuity = { screen = AppScreen.CONTINUITY; refreshContinuityData() },
                             aiProviderSettings = aiProviderSettings,
