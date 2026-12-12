@@ -36,7 +36,7 @@ class PluginManager(context: Context) {
     @Synchronized fun isEnabled(id: String): Boolean = id in enabled
     @Synchronized fun schemas(onlineOnly: Boolean = false): Map<String, Any> =
         plugins.values.filter { it.id in enabled && (!onlineOnly || it.mode != PluginMode.OFFLINE) }
-            .flatMap { p -> p.inputSchema.map { (tool, schema) -> tool to schema.asJsonSchema() } }.toMap()
+            .flatMap { p -> p.inputSchema.map { (tool, schema) -> tool to (schema.asJsonSchema() + ("pluginId" to p.id) + ("description" to p.description)) } }.toMap()
 
     suspend fun execute(pluginId: String, params: Map<String, Any?>, context: PluginContext): PluginResult {
         val plugin = synchronized(this) {
