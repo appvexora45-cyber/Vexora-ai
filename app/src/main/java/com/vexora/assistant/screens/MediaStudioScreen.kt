@@ -33,7 +33,7 @@ import java.io.FileInputStream
 private enum class StudioKind { IMAGE, VIDEO, VOICE }
 
 @Composable
-fun MediaStudioScreen(onBack: () -> Unit, onGeneratedVideo: (String, String) -> Unit = { _, _ -> }) {
+fun MediaStudioScreen(onBack: () -> Unit, onGeneratedMedia: (String, String, String) -> Unit = { _, _, _ -> }) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var kind by remember { mutableStateOf(StudioKind.IMAGE) }
@@ -79,7 +79,7 @@ fun MediaStudioScreen(onBack: () -> Unit, onGeneratedVideo: (String, String) -> 
                                 outputFile = result.file
                                 outputMime = result.mime
                                 outputName = result.name
-                                if (kind == StudioKind.VIDEO) onGeneratedVideo(result.file.absolutePath, result.name)
+                                onGeneratedMedia(result.file.absolutePath, result.name, result.mime)
                                 status = "Ready: " + result.name + ". Neeche Download button dabayein."
                             } catch (error: Exception) {
                                 status = "Generation failed: " + (error.message ?: "Provider unavailable.")
@@ -154,7 +154,11 @@ private fun generateStudioMedia(context: Context, kind: StudioKind, prompt: Stri
     require(media.first.isNotBlank()) { "Provider returned an empty file." }
     val bytes = Base64.decode(media.first, Base64.DEFAULT)
     require(bytes.isNotEmpty()) { "Generated file is empty." }
-    val file = File(context.cacheDir, media.third)
+    val mediaDirectory = File(context.filesDir, "generated_media")
+    if (!mediaDirectory.exists() && !mediaDirectory.mkdirs()) {
+        throw IllegalStateException("Generated media folder create nahi ho saka.")
+    }
+    val file = File(mediaDirectory, media.third)
     file.writeBytes(bytes)
     return StudioOutput(file, media.second, media.third)
 }
