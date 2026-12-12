@@ -145,6 +145,8 @@ class MainActivity : FragmentActivity() {
     private var wakeWordCommandInProgress = false
     private var floatingOrbEnabled by mutableStateOf(false)
     private var recordingActive by mutableStateOf(false)
+    private var latestGeneratedVideoPath by mutableStateOf<String?>(null)
+    private var latestGeneratedVideoName by mutableStateOf<String?>(null)
     private var pendingOrbPermission = false
 
     private val assistantRoleLauncher = registerForActivityResult(
@@ -238,6 +240,8 @@ class MainActivity : FragmentActivity() {
                             aiProvider = aiProvider,
                             onAISelection = ::updateAiSelection,
                             onMedia = { screen = AppScreen.MEDIA },
+                            generatedVideoPath = latestGeneratedVideoPath,
+                            generatedVideoName = latestGeneratedVideoName,
                             onNetworkModeToggle = {
                                 val next = if (networkModeOverride == com.vexora.assistant.network.router.NetworkModeOverride.OFFLINE)
                                     com.vexora.assistant.network.router.NetworkModeOverride.LOW_DATA_ONLINE
@@ -245,7 +249,14 @@ class MainActivity : FragmentActivity() {
                                 updateNetworkModeOverride(next.name)
                             }
                         )
-                        AppScreen.MEDIA -> MediaStudioScreen(onBack = { screen = AppScreen.CHAT })
+                        AppScreen.MEDIA -> MediaStudioScreen(
+                            onBack = { screen = AppScreen.CHAT },
+                            onGeneratedVideo = { path, name ->
+                                latestGeneratedVideoPath = path
+                                latestGeneratedVideoName = name
+                                screen = AppScreen.CHAT
+                            }
+                        )
                         AppScreen.SIDEBAR -> SidebarScreen(
                             chats = chats,
                             onBack = { screen = AppScreen.CHAT },
