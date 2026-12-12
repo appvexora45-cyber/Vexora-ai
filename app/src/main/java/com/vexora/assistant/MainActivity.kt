@@ -269,7 +269,7 @@ class MainActivity : FragmentActivity() {
                                     chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi active generation ya screen automation nahi hai."
                                 }
                             },
-                            onNewChat = { selectedChatId = null; messages.clear(); chatError = null },
+                            onNewChat = { chatGenerationJob?.cancel(); chatBusy = false; selectedChatId = null; messages.clear(); chatError = null },
                             recordingActive = recordingActive,
                             connectivityMode = networkDecision?.mode?.name ?: connectivityMode.name,
                             aiDepartment = aiDepartment,
@@ -280,7 +280,7 @@ class MainActivity : FragmentActivity() {
                             generatedMediaName = latestGeneratedMediaName,
                             generatedMediaMime = latestGeneratedMediaMime,
                             recentChats = chats,
-                            onOpenChat = ::openChat,
+                            onOpenChat = { chatGenerationJob?.cancel(); chatBusy = false; openChat(it) },
                             onSettings = { screen = AppScreen.SETTINGS },
                             onAttachmentSelected = ::sendChatAttachment,
                             onLoadAttachment = { objectPath -> withContext(Dispatchers.IO) { continuityRepository.downloadPrivateMedia(auth.validSession(), objectPath) } },
