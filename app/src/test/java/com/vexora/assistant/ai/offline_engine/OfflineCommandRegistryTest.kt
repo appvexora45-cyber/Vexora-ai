@@ -13,6 +13,7 @@ class OfflineCommandRegistryTest {
         assertEquals("device.wifi.settings", OfflineCommandRegistry.match("Wi-Fi kholo")?.definition?.actionId)
         assertEquals("device.timer.create", OfflineCommandRegistry.match("Set timer")?.definition?.actionId)
         assertEquals("vault.search", OfflineCommandRegistry.match("meri notes mein dhoondo")?.definition?.actionId)
+        assertEquals("device.settings", OfflineCommandRegistry.match("quick settings kholo")?.definition?.actionId)
     }
 
     @Test fun longerSpecificPhraseWinsOverShorterGenericPhrase() {
