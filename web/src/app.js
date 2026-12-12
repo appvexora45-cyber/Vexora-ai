@@ -33,6 +33,7 @@ const continuityClient = authClient ? new ContinuityClient({ url: config.supabas
 let activeStream = null;
 let installPrompt = null;
 let recognition = null;
+let verifiedAuthUser = null;
 
 function toast(message) {
   const el = $("toast");
@@ -463,11 +464,37 @@ $("install-button").addEventListener("click", async () => {
   installPrompt = null;
   $("install-button").hidden = true;
 });
+function applyProtectedRoute() {
+  const shell = document.querySelector(".app-shell");
+  const gate = $("auth-gate");
+  const signedIn = Boolean(verifiedAuthUser?.id);
+  if (!signedIn) {
+    shell.hidden = true;
+    gate.hidden = false;
+    if (location.hash !== "#/login") history.replaceState(null, "", "#/login");
+    return;
+  }
+  gate.hidden = true;
+  shell.hidden = false;
+  if (location.hash === "#/login" || !location.hash) history.replaceState(null, "", "#/app");
+}
+
 async function refreshAuthUI() {
   const session = await authClient?.getSession();
-  memory.setOwner(session?.user?.id ?? null);
-  const signedIn = Boolean(session?.access_token);
-  $("auth-summary").textContent = signedIn ? (session.user?.email || "Account") : "Sign in";
+  verifiedAuthUser = null;
+  let verificationError = null;
+  if (session?.access_token) {
+    try {
+      // Validate the bearer token with Supabase Auth; do not trust cached session.user.
+      verifiedAuthUser = await authClient.user();
+    } catch (error) {
+      verificationError = error;
+      if (error?.status === 401 || error?.status === 403) authClient.clearSession();
+    }
+  }
+  memory.setOwner(verifiedAuthUser?.id ?? null);
+  const signedIn = Boolean(verifiedAuthUser?.id);
+  $("auth-summary").textContent = signedIn ? (verifiedAuthUser.email || "Account") : "Sign in";
   $("auth-email").hidden = signedIn;
   $("auth-password").hidden = signedIn;
   $("sign-in").hidden = signedIn;
@@ -478,8 +505,60 @@ async function refreshAuthUI() {
     : "Sign in to enable cloud AI and cross-device memory.";
   $("connection-status").textContent = signedIn
     ? (navigator.onLine ? "Supabase connected · online" : "Offline · local memory available")
-    : (navigator.onLine ? "Online · local mode" : "Offline · local mode");
+    : (navigator.onLine ? "Online · sign-in required" : "Offline · sign-in required");
+  const gateStatus = $("auth-gate-status");
+  if (!authClient) gateStatus.textContent = "Supabase configuration is missing. Contact the app administrator.";
+  else if (verificationError && ![401, 403].includes(verificationError.status)) gateStatus.textContent = "Could not verify your session with Supabase. Check your connection and try again.";
+  else gateStatus.textContent = "Your session is checked securely before the app opens.";
+  applyProtectedRoute();
 }
+$("auth-gate-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = $("auth-gate-sign-in");
+  button.disabled = true;
+  $("auth-gate-sign-up").disabled = true;
+  $("auth-gate-status").textContent = "Checking your credentials…";
+  try {
+    if (!authClient) throw new Error("Supabase configuration is missing.");
+    await authClient.signIn($("auth-gate-email").value.trim(), $("auth-gate-password").value);
+    $("auth-gate-password").value = "";
+    await refreshAuthUI();
+    if (!verifiedAuthUser) throw new Error("Supabase could not verify this account.");
+    $("auth-gate-status").textContent = "Signed in successfully.";
+    await refreshContinuityUI();
+    toast("VEXORA account signed in.");
+  } catch (error) {
+    $("auth-gate-status").textContent = error.message || "Sign in failed.";
+  } finally {
+    button.disabled = false;
+    $("auth-gate-sign-up").disabled = false;
+  }
+});
+$("auth-gate-sign-up").addEventListener("click", async () => {
+  if (!authClient) return $("auth-gate-status").textContent = "Supabase configuration is missing.";
+  const button = $("auth-gate-sign-up");
+  button.disabled = true;
+  $("auth-gate-sign-in").disabled = true;
+  $("auth-gate-status").textContent = "Creating your account…";
+  try {
+    const result = await authClient.signUp($("auth-gate-email").value.trim(), $("auth-gate-password").value);
+    if (result.access_token) {
+      $("auth-gate-password").value = "";
+      await refreshAuthUI();
+      if (!verifiedAuthUser) throw new Error("Account created, but the session could not be verified. Please sign in.");
+      await refreshContinuityUI();
+      toast("VEXORA account created.");
+    } else {
+      $("auth-gate-status").textContent = "Account created. Check your email to confirm it, then sign in.";
+    }
+  } catch (error) {
+    $("auth-gate-status").textContent = error.message || "Account creation failed.";
+  } finally {
+    button.disabled = false;
+    $("auth-gate-sign-in").disabled = false;
+  }
+});
+window.addEventListener("hashchange", applyProtectedRoute);
 $("auth-form").addEventListener("submit", event => { event.preventDefault(); $("sign-in").click(); });
 $("sign-in").addEventListener("click", async () => {
   if (!authClient) return toast("Supabase configuration is missing.");
@@ -512,7 +591,12 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
   navigator.serviceWorker.register("./sw.js").catch(error => console.warn("PWA offline shell unavailable:", error));
 }
 async function bootstrap() {
+  if (!location.hash) history.replaceState(null, "", "#/login");
   await refreshAuthUI();
+  if (!verifiedAuthUser) {
+    renderCapabilities();
+    return;
+  }
   await refreshContinuityUI();
   const preferences = await memory.preferences();
   if (preferences.mood) persona.setMood(preferences.mood);
