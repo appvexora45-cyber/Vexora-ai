@@ -1866,7 +1866,7 @@ class MainActivity : FragmentActivity() {
                 val selection = app.smallFirstSelector.select(app.runtimeSignalsProvider.sample(), detailNeed)
                 val routerOnline = app.autoNetworkRouter.evaluateForRequest().mode ==
                     com.vexora.assistant.network.router.NetworkMode.LOW_DATA_ONLINE
-                val hybridOnlineResult = withContext(Dispatchers.IO) {
+                val hybridOnlineResult = if (attachmentBytes == null) withContext(Dispatchers.IO) {
                     val active = auth.validSession()
                     val pluginContext = com.vexora.assistant.core.plugin.PluginContext(
                         applicationContext, routerOnline, active.userId
@@ -1882,7 +1882,7 @@ class MainActivity : FragmentActivity() {
                             lightweightOnly = selection.tier == com.vexora.assistant.core.plugin.SizeTier.SMALL
                         )
                     }
-                }
+                } else null
                 val hybridOnlineReply = when (hybridOnlineResult) {
                     is com.vexora.assistant.core.plugin.PluginResult.Success -> hybridOnlineResult.message
                     is com.vexora.assistant.core.plugin.PluginResult.Failure -> hybridOnlineResult.message
