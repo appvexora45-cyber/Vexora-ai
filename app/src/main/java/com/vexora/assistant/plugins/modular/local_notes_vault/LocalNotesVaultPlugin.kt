@@ -82,7 +82,7 @@ class LocalNotesVaultPlugin(context: Context) : BasePlugin {
                 val query = args["query"]?.toString().orEmpty()
                 val root = java.io.File(context.appContext.filesDir, "vexora-vault")
                 val matches = if (root.exists()) root.walkTopDown().filter { it.isFile && (it.name.contains(query, true) || runCatching { it.readText().contains(query, true) }.getOrDefault(false)) }.take(30).map { it.relativeTo(root).path }.toList() else emptyList()
-                PluginResult.Success(if (matches.isEmpty()) "Koi file match nahi hui." else matches.joinToString("\\n"))
+                PluginResult.Success(if (matches.isEmpty()) "Koi file match nahi hui." else matches.joinToString("\n"))
             }
             else -> PluginResult.Failure("UNKNOWN_TOOL", "Unknown notes tool: $tool")
         }
