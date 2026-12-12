@@ -158,11 +158,12 @@ fun ChatScreen(
     val messageListState = rememberLazyListState()
     val offline = connectivityMode == "OFFLINE" || connectivityMode == "OFFLINE_FALLBACK"
     val online = !offline
+    val composerBusy = busy || attachmentStatus != null
     val connectionLabel = if (offline) "OFFLINE" else "ONLINE"
     val suggestions = listOf("Aaj ka plan banao", "Mujhe kuch samjhao", "Message likh do", "Ideas explore karo")
     fun submitMessage() {
         val clean = input.trim()
-        if (clean.isNotEmpty() && !busy) {
+        if (clean.isNotEmpty() && !composerBusy) {
             input = ""
             onSend(clean)
         }
@@ -550,7 +551,7 @@ fun ChatScreen(
                 IconButton(onClick = onVoice) { Icon(Icons.Default.Mic, "Voice mode", tint = VexoraColors.Cyan) }
                 IconButton(onClick = onLiveMedia) { Icon(Icons.Default.VideoCall, "Live Call / Video", tint = VexoraColors.Cyan) }
                 if (busy) IconButton(onClick = onStopAutomation) { Icon(Icons.Default.Stop, "Stop generation", tint = VexoraColors.Error) }
-                IconButton(enabled = (input.isNotBlank() || selectedAttachment != null) && !busy, onClick = {
+                IconButton(enabled = (input.isNotBlank() || selectedAttachment != null) && !composerBusy, onClick = {
                     val attachment = selectedAttachment
                     if (attachment != null) {
                         onAttachmentSelected(attachment.first, attachment.second, attachment.third)
