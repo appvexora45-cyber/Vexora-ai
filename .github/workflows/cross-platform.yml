@@ -2,7 +2,7 @@ name: VEXORA Cross-Platform Web checks
 
 on:
   push:
-    branches: [main, step-12-screen-operator, step-13-universal-client, step-14-device-continuity, step-15-release-hardening]
+    branches: [main, step-12-screen-operator, step-13-universal-client, step-14-device-continuity, step-15-release-hardening, step-2-provider-registry-hardening]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -26,6 +26,8 @@ jobs:
           deno-version: v2.x
       - name: Type-check Supabase Edge Functions
         run: deno check supabase/functions/chat/index.ts supabase/functions/media/index.ts
+      - name: Test AI provider routing and compatible failover
+        run: deno test --allow-env --allow-net --allow-read=supabase/model-catalog.json supabase/functions/_shared/provider-registry.test.ts
   web-checks:
     runs-on: ubuntu-latest
     steps:
