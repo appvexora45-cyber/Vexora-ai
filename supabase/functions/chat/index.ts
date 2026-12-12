@@ -271,7 +271,7 @@ const handleRequest = async (req: Request): Promise<Response> => {
   if (!Array.isArray(payload.messages) || payload.messages.length < 1 || payload.messages.length > 30) {
     return json({ error: "Chat history invalid hai." }, 400);
   }
-  const messages: { role: string; parts: { text: string }[] }[] = [];
+  const messages: { role: string; parts: { text?: string; inlineData?: { mimeType: string; data: string } }[] }[] = [];
   for (const entry of payload.messages) {
     if (!entry || typeof entry !== "object") return json({ error: "Message format invalid hai." }, 400);
     const m = entry as Record<string, unknown>;
@@ -285,8 +285,21 @@ const handleRequest = async (req: Request): Promise<Response> => {
     : [];
   const last = messages[messages.length - 1];
   if (last.role !== "user") return json({ error: "Last message must be from the user." }, 400);
-  const lastText = last.parts[0].text.trim();
-  if (lastText.toLowerCase() === "hello") return json({ reply: "Kya hukm hai mere aaka" });
+  const lastText = (last.parts.find(part => typeof part.text === "string")?.text ?? "").trim();
+  if (!lastText) return json({ error: "Last user message text is required." }, 400);
+  let requireVision = false;
+  if (payload.image !== undefined) {
+    const image = payload.image as Record<string, unknown>;
+    const mimeType = typeof image?.mime_type === "string" ? image.mime_type : "";
+    const data = typeof image?.data === "string" ? image.data : "";
+    if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType) ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(data) || data.length < 8 || data.length > 12 * 1024 * 1024) {
+      return json({ error: "Image attachment invalid hai. JPEG, PNG ya WebP (8 MB max) bhejein." }, 400);
+    }
+    last.parts.push({ inlineData: { mimeType, data } });
+    requireVision = true;
+  }
+  if (lastText.toLowerCase() === "hello" && !requireVision) return json({ reply: "Kya hukm hai mere aaka" });
 
   let preferences: any = { department: "chat", preferred_provider: "auto" };
   let providerControls: Record<string, any> = {};
@@ -366,7 +379,7 @@ const handleRequest = async (req: Request): Promise<Response> => {
     return new Response(stream, { status: 200, headers: { ...cors, "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive", "X-Accel-Buffering": "no" } });
   }
   try {
-    const result = await routeChat({ department, preferredProvider, taskMode, system, messages, tools: selectedDeviceTools, providerControls, usageToday, maxOutputTokens: tierOutputTokens });
+    const result = await routeChat({ department, preferredProvider, taskMode, system, messages, tools: selectedDeviceTools, providerControls, usageToday, maxOutputTokens: tierOutputTokens, requireVision });
     scheduleBackground(logUsage({ user_id: userId, provider_id: result.provider, department, model: result.model, outcome: "success", latency_ms: Date.now()-startedAt, request_id: crypto.randomUUID() }));
     if (result.function_call) return json({ function_call: result.function_call, provider: result.provider, model: result.model, task_mode: taskMode, fallbacks: result.fallbacks });
     return json({ reply: result.reply, provider: result.provider, model: result.model, task_mode: taskMode, fallbacks: result.fallbacks });
