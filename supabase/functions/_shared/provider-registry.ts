@@ -179,6 +179,8 @@ export async function routeChat({department="chat",preferredProvider="auto",task
     allowed.splice(allowed.indexOf(selected),1);allowed.unshift(selected);
   }
   const attempts:string[]=[];
+  let streamedAny = false;
+  const emitChunk = onChunk ? (chunk:string) => { streamedAny = true; onChunk(chunk); } : undefined;
   for(const p of allowed) {
     const keys=p.secretNames.filter(name=>name!=="CLOUDFLARE_ACCOUNT_ID").map(name=>({name,key:secret(name)})).filter(entry=>!!entry.key);
     if(!hasSecrets(p)||keys.length===0) continue;
@@ -188,10 +190,11 @@ export async function routeChat({department="chat",preferredProvider="auto",task
       const cooling=cooldownFor(p.id,entry.name);
       if(cooling && cooling.until>Date.now()) { attempts.push(p.id+": cooldown"); continue; }
       try {
-        const result=await callProvider(p,department,system,messages,tools,entry.key,maxOutputTokens,onChunk);
+        const result=await callProvider(p,department,system,messages,tools,entry.key,maxOutputTokens,emitChunk);
         providerCooldowns.delete(p.id+":"+entry.name);
         return {...result,fallbacks:attempts};
       } catch(error) {
+        if (streamedAny) throw error;
         const status=error instanceof ProviderHttpError?error.status:0;
         attempts.push(p.id+": "+(status||"network_error"));
         const duration=cooldownDuration(status);
