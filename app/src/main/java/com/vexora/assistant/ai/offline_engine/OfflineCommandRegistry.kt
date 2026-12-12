@@ -89,7 +89,7 @@ object OfflineCommandRegistry {
         if (query.isBlank()) return null
         return indexed
             .asSequence()
-            .filter { (_, phrase) -> phrase.isNotBlank() && (query == phrase || query.contains(phrase) || phrase.contains(query) && query.length >= 5) }
+            .filter { (_, phrase) -> phrase.isNotBlank() && (query == phrase || query.contains(phrase) || (query.split(' ').size >= 2 && phrase.contains(query))) }
             .sortedWith(compareByDescending<Pair<OfflineCommandDefinition, String>> { it.second.length }
                 .thenBy { it.first.letter })
             .firstOrNull()
@@ -102,6 +102,7 @@ object OfflineCommandRegistry {
     fun normalize(value: String): String = value
         .lowercase()
         .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+        .replace(Regex("\\bwi\\s+fi\\b"), "wifi")
         .replace(Regex("\\s+"), " ")
         .trim()
 
