@@ -237,6 +237,11 @@ class WakeWordService : Service(), RecognitionListener {
     }
 
     private fun speakBackgroundReply(reply: String) {
+        if (!presencePrefs.getBoolean("voice_output_enabled", true) ||
+            presencePrefs.getBoolean("voice_output_muted", false)) {
+            finishBackgroundResponse()
+            return
+        }
         responseTts?.shutdown()
         responseTts = TextToSpeech(applicationContext) { status ->
             if (status != TextToSpeech.SUCCESS) {
