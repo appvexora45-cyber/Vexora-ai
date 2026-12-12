@@ -13,6 +13,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -55,8 +57,10 @@ fun ChatScreen(
     aiDepartment: String = "chat",
     aiProvider: String = "auto",
     onAISelection: (String, String) -> Unit = { _, _ -> },
-    onMedia: () -> Unit = {}
+    onMedia: () -> Unit = {},
+    onNetworkModeToggle: () -> Unit = {}
 ) {
+    val clipboard = LocalClipboardManager.current
     var input by remember { mutableStateOf("") }
     var providerMenuExpanded by remember { mutableStateOf(false) }
     val providerOptions = if (aiDepartment == "coding") listOf("auto" to "Automatic (free-tier only)", "google" to "Gemini", "openai" to "OpenAI (paid)", "deepseek" to "DeepSeek (paid)", "openrouter" to "OpenRouter") else listOf("auto" to "Automatic", "google" to "Gemini", "openai" to "OpenAI", "groq" to "Groq", "sambanova" to "SambaNova (credits)", "openrouter" to "OpenRouter", "cloudflare" to "Cloudflare (daily quota)", "cohere" to "Cohere", "deepseek" to "DeepSeek")
@@ -97,12 +101,13 @@ fun ChatScreen(
                     Text(email, color = VexoraColors.TextSecondary, fontSize = 10.sp, maxLines = 1)
                 }
                 Surface(
+                    modifier = Modifier.clickable(onClick = onNetworkModeToggle),
                     color = (if (online) VexoraColors.Cyan else VexoraColors.Blue).copy(alpha = .12f),
                     shape = CircleShape
                 ) {
                     Text(
-                        connectionLabel,
-                        Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        if (offline) "OFFLINE · TAP ONLINE" else "$connectionLabel · TAP OFFLINE",
+                        Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         color = if (online) VexoraColors.Cyan else VexoraColors.Blue,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold
@@ -155,7 +160,15 @@ fun ChatScreen(
                                     border = androidx.compose.foundation.BorderStroke(1.dp, VexoraColors.Outline),
                                     shape = RoundedCornerShape(16.dp)
                                 ) {
-                                    Text(suggestion, Modifier.fillMaxWidth().padding(14.dp), color = VexoraColors.TextPrimary, fontSize = 12.sp)
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(suggestion, Modifier.weight(1f).clickable { input = suggestion }.padding(vertical = 8.dp), color = VexoraColors.TextPrimary, fontSize = 12.sp)
+                                        TextButton(onClick = { clipboard.setText(AnnotatedString(suggestion)) }) {
+                                            Text("Copy", color = VexoraColors.Cyan, fontSize = 11.sp)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -192,6 +205,12 @@ fun ChatScreen(
                                 Text(if (user) "YOU" else "VEXORA AI", color = VexoraColors.Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                                 Spacer(Modifier.height(5.dp))
                                 Text(message.content, color = VexoraColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                                if (!user) {
+                                    TextButton(
+                                        onClick = { clipboard.setText(AnnotatedString(message.content)) },
+                                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp)
+                                    ) { Text("Copy response", color = VexoraColors.Cyan, fontSize = 10.sp) }
+                                }
                             }
                         }
                     }
