@@ -20,6 +20,7 @@ interface HostSurfaceAdapter {
 class MultiplexPluginHostBridge : PluginHostBridge {
     private val adapters = linkedMapOf<String, HostSurfaceAdapter>()
     private val listeners = linkedSetOf<(ProvisionEvent) -> Unit>()
+    private val bindings = linkedMapOf<String, MutableList<Pair<String, HostTarget>>>()
     @Synchronized fun register(adapter: HostSurfaceAdapter) { adapters[adapter.hostId] = adapter }
     @Synchronized fun unregister(hostId: String) { adapters.remove(hostId) }
     @Synchronized fun addListener(listener: (ProvisionEvent) -> Unit) { listeners += listener }
@@ -33,17 +34,33 @@ class MultiplexPluginHostBridge : PluginHostBridge {
         }
         val adapter = synchronized(this) { adapters[hostId] }
             ?: return BridgeResult.Rejected("Host adapter '$hostId' register nahi. Host app ko HostSurfaceAdapter dena hoga.")
-        return adapter.bind(pluginId, target, tier)
+        val result = adapter.bind(pluginId, target, tier)
+        if (result is BridgeResult.Attached) synchronized(this) {
+            val list = bindings.getOrPut(pluginId) { mutableListOf() }
+            val binding = hostId to target
+            if (binding !in list) list += binding
+        }
+        return result
     }
     override suspend fun detach(pluginId: String, target: HostTarget?): BridgeResult {
-        val hostId = when (target?.type) {
-            HostTargetType.CURRENT_APP -> "app"
-            HostTargetType.NAMED_TARGET -> target.value.orEmpty()
-            else -> "screen"
+        val selected = synchronized(this) {
+            val all = bindings[pluginId].orEmpty()
+            val matches = if (target == null) all.toList() else all.filter { it.second == target }
+            matches.forEach { all.remove(it) }
+            if (all.isEmpty()) bindings.remove(pluginId)
+            matches
         }
-        val adapter = synchronized(this) { adapters[hostId] }
-            ?: return BridgeResult.Rejected("Host adapter '$hostId' register nahi.")
-        return adapter.unbind(pluginId, target)
+        if (selected.isEmpty()) return BridgeResult.Detached("Is plugin ki active host binding nahi thi.")
+        var failure: String? = null
+        selected.forEach { (hostId, boundTarget) ->
+            val adapter = synchronized(this) { adapters[hostId] }
+            if (adapter == null) failure = "Host adapter '$hostId' ab register nahi."
+            else when (val result = adapter.unbind(pluginId, boundTarget)) {
+                is BridgeResult.Rejected -> failure = result.reason
+                else -> Unit
+            }
+        }
+        return failure?.let(BridgeResult::Rejected) ?: BridgeResult.Detached()
     }
     override fun publish(event: ProvisionEvent) {
         synchronized(this) { listeners.toList() }.forEach { listener -> runCatching { listener(event) } }
