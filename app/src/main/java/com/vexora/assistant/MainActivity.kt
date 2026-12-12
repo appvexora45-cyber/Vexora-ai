@@ -1306,7 +1306,7 @@ class MainActivity : FragmentActivity() {
             if (text.contains("mood", true) || text.contains("mujhe mood", true)) {
                 val persona = (application as VexoraApplication).pluginRegistry.find("assistant.persona")
                     as? com.vexora.assistant.plugins.persona.PersonaPlugin
-                persona?.let { commandMemoryBrain.recordMood(it.currentMoodName()) }
+                persona?.let { commandMemoryBrain.recordMood(it.currentMoodName(), session?.userId) }
             }
             if (startsRecording) recordingActive = true
             if (stopsRecording) {
