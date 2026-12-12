@@ -355,11 +355,11 @@ const handleRequest = async (req: Request): Promise<Response> => {
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
         let emitted = false;
-        const send = (event: Record<string, unknown>) => controller.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\\n\\n"));
+        const send = (event: Record<string, unknown>) => controller.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n"));
         try {
           const result = await routeChat({
             department, preferredProvider, taskMode, system, messages, tools: selectedDeviceTools,
-            providerControls, usageToday, maxOutputTokens: tierOutputTokens,
+            providerControls, usageToday, maxOutputTokens: tierOutputTokens, requireVision,
             onChunk: (delta: string) => { emitted = true; send({ delta }); }
           });
           if (!emitted && result.reply) send({ delta: result.reply });
