@@ -165,7 +165,7 @@ class LowDataAiClient(
             requestedTier, snapshot.metered, snapshot.downstreamKbps,
             snapshot.lastRequestLatencyMs, snapshot.dataSaverEnabled
         )
-        val cacheAllowed = canCache(prompt, history, relevantMemories)
+        val cacheAllowed = imageBytes == null && canCache(prompt, history, relevantMemories)
         val safeDepartment = if (department == "coding") "coding" else "chat"
         val safeProvider = preferredProvider.takeIf { it.matches(Regex("[a-z_]{2,32}")) } ?: "auto"
         val key = ResponseOptimizer.cacheKey(prompt, tier, model, history, relevantMemories) + "|$safeDepartment|$safeProvider"
