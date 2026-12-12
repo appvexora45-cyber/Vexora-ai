@@ -237,7 +237,13 @@ class MainActivity : FragmentActivity() {
                             aiDepartment = aiDepartment,
                             aiProvider = aiProvider,
                             onAISelection = ::updateAiSelection,
-                            onMedia = { screen = AppScreen.MEDIA }
+                            onMedia = { screen = AppScreen.MEDIA },
+                            onNetworkModeToggle = {
+                                val next = if (networkModeOverride == com.vexora.assistant.network.router.NetworkModeOverride.OFFLINE)
+                                    com.vexora.assistant.network.router.NetworkModeOverride.LOW_DATA_ONLINE
+                                else com.vexora.assistant.network.router.NetworkModeOverride.OFFLINE
+                                updateNetworkModeOverride(next.name)
+                            }
                         )
                         AppScreen.MEDIA -> MediaStudioScreen(onBack = { screen = AppScreen.CHAT })
                         AppScreen.SIDEBAR -> SidebarScreen(
