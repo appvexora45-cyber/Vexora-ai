@@ -10,27 +10,27 @@ function setSecret(name: string, value: string | null) {
   else Deno.env.set(name, value);
 }
 
-Deno.test("Gemini's two key slots stay one provider and fail over to OpenAI", async () => {
-  const names = ["GEMINI_API_KEY_LITE", "GEMINI_API_KEY_2", "VEXORA_AI_OPENAI_3"];
+Deno.test("Gemini's two key slots stay one provider and fail over to OpenRouter Free", async () => {
+  const names = ["GEMINI_API_KEY_LITE", "GEMINI_API_KEY_2", "OPENROUTER_API_KEY_6"];
   const old = names.map(name => Deno.env.get(name) ?? null);
   const originalFetch = globalThis.fetch;
   let geminiCalls = 0;
   try {
     setSecret(names[0], "test-gemini-one");
     setSecret(names[1], "test-gemini-two");
-    setSecret(names[2], "test-openai");
+    setSecret(names[2], "test-openrouter");
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("generativelanguage.googleapis.com")) {
         geminiCalls++;
         return new Response(JSON.stringify({ error: { message: "rate limited" } }), { status: 429 });
       }
-      return new Response(JSON.stringify({ output_text: "OpenAI backup reply" }), { status: 200 });
+      return new Response(JSON.stringify({ choices: [{ message: { content: "OpenRouter free backup reply" } }] }), { status: 200 });
     }) as typeof fetch;
     const result = await routeChat({ department: "chat", preferredProvider: "auto", system, messages, tools: emptyTools });
     assertEquals(geminiCalls, 2);
-    assertEquals(result.provider, "openai");
-    assertEquals(result.reply, "OpenAI backup reply");
+    assertEquals(result.provider, "openrouter");
+    assertEquals(result.reply, "OpenRouter free backup reply");
     assertEquals(result.fallbacks.length, 2);
     const google = getProviderRegistry().find(item => item.id === "google");
     assert(google?.active);
@@ -52,5 +52,30 @@ Deno.test("coding department rejects chat-only providers instead of cross-depart
     );
   } finally {
     setSecret("GROQ_API_KEY_4", old);
+  }
+});
+
+Deno.test("paid providers are excluded from automatic routing but can be explicitly selected", async () => {
+  const old = Deno.env.get("VEXORA_AI_OPENAI_3") ?? null;
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  try {
+    setSecret("VEXORA_AI_OPENAI_3", "test-openai");
+    globalThis.fetch = (async () => {
+      calls++;
+      return new Response(JSON.stringify({ output_text: "Explicit OpenAI selection" }), { status: 200 });
+    }) as typeof fetch;
+    await assertRejects(
+      () => routeChat({ department: "chat", preferredProvider: "auto", system, messages, tools: emptyTools }),
+      Error,
+      "No compatible AI provider"
+    );
+    assertEquals(calls, 0);
+    const result = await routeChat({ department: "chat", preferredProvider: "openai", system, messages, tools: emptyTools });
+    assertEquals(result.provider, "openai");
+    assertEquals(calls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    setSecret("VEXORA_AI_OPENAI_3", old);
   }
 });
