@@ -21,6 +21,14 @@ class ScreenWorkflowEngineTest {
   assertTrue(ScreenActionSecurityPolicy.requiresAuthentication(ScreenWorkflowStep(ScreenStepKind.OPEN_APP, target="Settings")))
   assertTrue(ScreenActionSecurityPolicy.requiresAuthentication(ScreenWorkflowStep(ScreenStepKind.ENTER_TEXT, value="enter password")))
  }
+
+ @Test fun publicPostingAndSharingTargetsRequireAuthenticationButLikesDoNot() {
+  assertTrue(ScreenActionSecurityPolicy.requiresAuthentication(ScreenWorkflowStep(ScreenStepKind.CLICK, target="Share")))
+  assertTrue(ScreenActionSecurityPolicy.requiresAuthentication(ScreenWorkflowStep(ScreenStepKind.CLICK, target="Post")))
+  assertTrue(ScreenActionSecurityPolicy.requiresAuthentication(ScreenWorkflowStep(ScreenStepKind.CLICK, target="Comment")))
+  assertFalse(ScreenActionSecurityPolicy.requiresAuthentication(ScreenWorkflowStep(ScreenStepKind.CLICK, target="Like")))
+ }
+
  @Test fun failureStopsFollowingSteps() {
   var calls=0
   val engine=ScreenWorkflowEngine(ScreenStepRunner { calls++; if(calls==2) Result.failure(IllegalStateException("target missing")) else Result.success(Unit) }, retryCount=0, sleeper={})
