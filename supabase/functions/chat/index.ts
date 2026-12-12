@@ -56,9 +56,60 @@ const deviceTools = [{
     { name: "list_recordings", description: "List saved recordings.", parameters: { type: "OBJECT", properties: {} } },
     { name: "recording_action", description: "Play, rename, delete, or share a saved recording by list number.", parameters: { type: "OBJECT", properties: { action: { type: "STRING", enum: ["play", "rename", "delete", "share"] }, number: { type: "INTEGER" }, new_name: { type: "STRING" } }, required: ["action", "number"] } }
   ]
-}];
+ }];
 
+const selectDeviceTools = (prompt: string, tier: string) => {
+  const text = prompt.toLowerCase();
+  const selected = new Set<string>();
+  const addAll = (names: string[]) => names.forEach((name) => selected.add(name));
 
+  if (/\b(torch|flashlight|flash light)\b/.test(text)) selected.add("set_torch");
+  if (/\b(call|phone|dial)\b/.test(text)) {
+    if (/\b(mom|mother|dad|father|contact|friend|brother|sister)\b/.test(text) && tier === "small") selected.add("call_contact");
+    else addAll(tier === "small" ? ["place_call"] : ["dial_phone", "place_call", "call_contact"]);
+  }
+  if (/\b(sms|text message|send message|message to)\b/.test(text)) {
+    if (tier === "small") selected.add(/\b(send|text)\b/.test(text) ? "send_sms" : "compose_sms");
+    else addAll(["compose_sms", "send_sms"]);
+  }
+  if (/\b(open|launch|start)\b/.test(text) && /\b(app|application)\b/.test(text)) selected.add("open_app");
+  if (/\b(list|show)\b/.test(text) && /\b(apps|applications)\b/.test(text)) selected.add("list_apps");
+  if (/\b(settings|setting)\b/.test(text)) {
+    selected.add(/\b(wifi|wi-fi)\b/.test(text) && tier === "small" ? "open_wifi_settings" : "open_system_settings");
+    if (tier !== "small" && /\b(wifi|wi-fi)\b/.test(text)) selected.add("open_wifi_settings");
+  }
+  if (/\b(read screen|read my screen|screen text|what is on screen)\b/.test(text)) selected.add("read_screen");
+  if (/\b(tap|click)\b/.test(text) && /\b(screen|text|button|label)\b/.test(text)) selected.add("tap_text");
+  if (/\b(type|enter)\b/.test(text) && /\b(screen|field|text)\b/.test(text)) selected.add("type_text");
+  if (/\bscroll\b/.test(text)) selected.add("scroll_forward");
+  if (/\b(go back|navigate back|press back)\b/.test(text)) selected.add("navigate_back");
+  if (/\b(remind|reminder|alarm)\b/.test(text)) {
+    if (/\b(list|show|my reminders)\b/.test(text)) selected.add("list_reminders");
+    else if (/\b(delete|remove)\b/.test(text)) selected.add("delete_reminder");
+    else if (/\b(edit|change|update)\b/.test(text)) selected.add("edit_reminder");
+    else selected.add("create_reminder");
+    if (tier !== "small") addAll(["create_reminder", "list_reminders", "edit_reminder", "delete_reminder"]);
+  }
+  if (/\b(record|recording)\b/.test(text)) {
+    if (/\b(stop|end)\b/.test(text)) selected.add("stop_recording");
+    else if (/\b(list|show|play|rename|delete|share)\b/.test(text)) selected.add("list_recordings");
+    else selected.add("start_recording");
+    if (tier !== "small") addAll(["start_recording", "stop_recording", "list_recordings", "recording_action"]);
+  }
+  if (/\b(analy[sz]e|read|find|capture|remember|generate|create)\b/.test(text) &&
+      /\b(vision|camera|photo|picture|image|video|voice|screen)\b/.test(text)) {
+    if (/\bvideo\b/.test(text)) selected.add("vision_to_video");
+    else if (/\b(voice|narration|speak)\b/.test(text)) selected.add("vision_to_voice");
+    else if (/\b(find|locate)\b/.test(text)) selected.add("find_on_screen");
+    else if (/\b(read|ocr|text)\b/.test(text)) selected.add("read_screen_text");
+    else selected.add("analyze_vision");
+    if (tier !== "small") addAll(["analyze_vision", "read_screen_text", "find_on_screen", "capture_vision_snapshot", "remember_vision_observation", "vision_to_picture", "vision_to_voice", "vision_to_video"]);
+  }
+
+  return {
+    functionDeclarations: deviceTools[0].functionDeclarations.filter((tool: any) => selected.has(tool.name))
+  };
+};
 
 const handleRequest = async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -187,6 +238,10 @@ const handleRequest = async (req: Request): Promise<Response> => {
   // Enforce response ceilings on the server; APK-supplied token counts are never trusted.
   const tierOutputTokens = requestedTier === "full" ? 1200 : requestedTier === "medium" ? 480 : 160;
   const responseStyle = requestedTier === "full" ? "detailed" : requestedTier === "medium" ? "balanced" : "concise";
+  const selectedDeviceTools = selectDeviceTools(lastText, requestedTier);
+  const activeDeviceInstructions = selectedDeviceTools.functionDeclarations.length > 0
+    ? deviceInstructions
+    : ["No device-action request was detected. Do not invent device actions or claim to control the device."];
   const system = [
     "You are VEXORA, a helpful personal AI assistant.",
     "Reply in the same language and writing script used by the user. Understand Urdu script, Roman Urdu, and English. If the user writes Roman Urdu, reply in natural Roman Urdu. If Urdu script, reply in Urdu script. If English, reply in English.",
@@ -201,10 +256,10 @@ const handleRequest = async (req: Request): Promise<Response> => {
       "You are operating in VEXORA Coding Department. Produce correct, secure, tested code. Include complete implementations or patches when asked, identify assumptions, and never claim tests passed unless they were run.",
       taskMode === "code_fix" ? "This is a code-fixing task. Diagnose the root cause, make the smallest safe correction, and include a regression test when possible." : "This is a coding task. Prefer clear architecture, maintainability, and executable examples."
     ] : []),
-    ...deviceInstructions,
+    ...activeDeviceInstructions,
   ].join("\n");
   try {
-    const result = await routeChat({ department, preferredProvider, taskMode, system, messages, tools: deviceTools[0], maxOutputTokens: tierOutputTokens });
+    const result = await routeChat({ department, preferredProvider, taskMode, system, messages, tools: selectedDeviceTools, maxOutputTokens: tierOutputTokens });
     if (result.function_call) return json({ function_call: result.function_call, provider: result.provider, model: result.model, task_mode: taskMode, fallbacks: result.fallbacks });
     return json({ reply: result.reply, provider: result.provider, model: result.model, task_mode: taskMode, fallbacks: result.fallbacks });
   } catch (error) {
