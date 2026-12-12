@@ -4,7 +4,7 @@
 
 1. `MainActivity.sendMessage` intercepts conversational plugin commands first. Text and STT transcripts pass `InputChannel.TEXT` / `InputChannel.VOICE` to `PluginAutoProvisioner`.
 2. Offline commands are resolved locally by `OfflineCommandRegistry` (A–Z intent index), then the existing `OfflineCommandBrain` and `CommandRouter` execute supported Android actions. The registry never executes privileged actions itself; unsupported actions return an honest explanation or use a registered local plugin.
-3. `OfflineSpeechRecognizer`, `OfflineWakeWordListener`, `OfflineActionExecutor`, `OfflineKnowledgeVault`, and `OfflineMacroStore` are stable extension contracts for local STT, wake word, vault, and macro modules.
+3. Voice transcripts enter the same command pipeline. `WakeWordService` requests `EXTRA_PREFER_OFFLINE`, but offline speech recognition and language packs depend on the device's speech provider; offline STT is not guaranteed on every Android phone. `OfflineSpeechRecognizer`, `OfflineWakeWordListener`, `OfflineActionExecutor`, `OfflineKnowledgeVault`, and `OfflineMacroStore` remain extension contracts for fully local STT, wake word, vault, and macro modules.
 4. Other online chat requests sample connectivity, battery, available RAM and the optional daily data budget through `AndroidRuntimeSignalsProvider`.
 5. `SmallFirstSelector` chooses SMALL by default, MEDIUM for a normal-detail request on a healthy connection, and FULL only for an explicit detailed request with healthy resources.
 6. `LowDataAiClient` re-checks `AutoNetworkRouter` immediately before sending. It sends the existing authenticated Supabase `chat` Edge Function a compact JSON history body compressed with Gzip.
@@ -13,9 +13,11 @@
 9. Actual compressed request and response bytes are added to `DailyDataBudgetTracker`. The optional budget influences future selector decisions.
 10. The plugin host bridge registers built-in current-screen and current-app adapters. External host apps can register their own `HostSurfaceAdapter`; Android does not permit silent UI injection into arbitrary third-party apps.
 
-## Daily data budget
+## Settings and daily data budget
 
-The default daily limit is unset, so the selector does not assume a quota. A settings UI or host integration can configure one:
+The Settings screen includes **AI Model & Department Routing** for Chat/Coding and an Auto or explicitly selected configured provider. Selection is read and saved through the authenticated Edge Function; provider secrets are never returned to the APK. This preference requires the `user_ai_preferences` migration below.
+
+The Settings screen also allows the user to set an optional daily AI traffic budget in MB. The default daily limit is unset, so the selector does not assume a quota. The host API can configure it too:
 
 ```kotlin
 val app = application as VexoraApplication
@@ -23,7 +25,7 @@ app.dailyDataBudgetTracker.setDailyLimitBytes(100L * 1024L * 1024L) // 100 MiB/d
 val remainingPercent = app.dailyDataBudgetTracker.remainingPercent()
 ```
 
-The tracker resets its usage counter on the device's local calendar day. At 15% or less remaining, `SmallFirstSelector` forces SMALL. The tracker currently measures low-data AI request/response traffic, not every unrelated database, media, or background request in the app.
+The tracker resets its usage counter on the device's local calendar day. At 15% or less remaining, `SmallFirstSelector` forces SMALL. The tracker currently measures low-data AI request/response traffic, not every unrelated database, media, speech-recognition, or background request in the app.
 
 ## Backend deployment
 
