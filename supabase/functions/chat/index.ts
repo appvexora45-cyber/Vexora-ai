@@ -215,8 +215,22 @@ const handleRequest = async (req: Request): Promise<Response> => {
   const lastText = last.parts[0].text.trim();
   if (lastText.toLowerCase() === "hello") return json({ reply: "Kya hukm hai mere aaka" });
 
+  // Load independent routing metadata concurrently so preference lookup does not add
+  // another network round-trip before the provider request can start.
   let preferences: any = { department: "chat", preferred_provider: "auto" };
-  try { preferences = await readPreferences(); } catch { /* Keep the request working if preference storage is temporarily unavailable. */ }
+  let providerControls: Record<string, any> = {};
+  let usageToday: Record<string, number> = {};
+  const startedAt = Date.now();
+  const [preferencesResult, controlsResult, usageResult] = await Promise.allSettled([
+    readPreferences(),
+    readProviderControls(),
+    readUsageToday(),
+  ]);
+  if (preferencesResult.status === "fulfilled") preferences = preferencesResult.value;
+  if (controlsResult.status === "fulfilled") providerControls = controlsResult.value;
+  else console.error("chat.provider_controls_unavailable", errorDetail(controlsResult.reason));
+  if (usageResult.status === "fulfilled") usageToday = usageResult.value;
+  else console.error("chat.provider_usage_unavailable", errorDetail(usageResult.reason));
   const department = payload.department === "coding" || payload.department === "chat"
     ? payload.department
     : (preferences.department === "coding" ? "coding" : "chat");
@@ -244,20 +258,16 @@ const handleRequest = async (req: Request): Promise<Response> => {
     ...deviceInstructions,
   ].join("\n");
   try {
-    let providerControls: Record<string, any> = {};
-    let usageToday: Record<string, number> = {};
-    try { [providerControls, usageToday] = await Promise.all([readProviderControls(), readUsageToday()]); }
-    catch (error) { console.error("chat.provider_controls_unavailable", errorDetail(error)); }
-    const startedAt = Date.now();
     const result = await routeChat({ department, preferredProvider, taskMode, system, messages, tools: deviceTools[0], providerControls, usageToday });
-    await logUsage({ user_id: userId, provider_id: result.provider, department, model: result.model, outcome: "success", latency_ms: Date.now()-startedAt, request_id: crypto.randomUUID() });
+    // Persist analytics without holding the user's response open for a second database request.
+    EdgeRuntime.waitUntil(logUsage({ user_id: userId, provider_id: result.provider, department, model: result.model, outcome: "success", latency_ms: Date.now()-startedAt, request_id: crypto.randomUUID() }));
     if (result.function_call) return json({ function_call: result.function_call, provider: result.provider, model: result.model, task_mode: taskMode, fallbacks: result.fallbacks });
     return json({ reply: result.reply, provider: result.provider, model: result.model, task_mode: taskMode, fallbacks: result.fallbacks });
   } catch (error) {
     const attempts = (error as any)?.attempts ?? [];
     console.error("chat.no_compatible_provider", { department, preferredProvider, taskMode, attempts });
     const failedProvider = attempts.length ? String(attempts[attempts.length-1]).split(":")[0] : "unknown";
-    await logUsage({ user_id: userId, provider_id: failedProvider, department, model: null, outcome: "failed", latency_ms: null, request_id: crypto.randomUUID() });
+    EdgeRuntime.waitUntil(logUsage({ user_id: userId, provider_id: failedProvider, department, model: null, outcome: "failed", latency_ms: Date.now()-startedAt, request_id: crypto.randomUUID() }));
     return failure("NO_COMPATIBLE_PROVIDER", "Is department ke liye koi compatible AI provider abhi available nahi. Supabase Secrets, model access aur provider quota check karein.", 503, true);
   }
 };
