@@ -66,15 +66,23 @@ object ResponseOptimizer {
         if (messages.length() == 0) {
             messages.put(JSONObject().put("role", "user").put("content", optimizePrompt(prompt, tier)))
         }
+        val compactMemories = JSONArray()
+        relevantMemories.take(6).forEach { memory ->
+            if (remainingCharacters > 0) {
+                val bounded = memory.trim().take(minOf(1_400, remainingCharacters))
+                if (bounded.isNotBlank()) {
+                    compactMemories.put(bounded)
+                    remainingCharacters -= bounded.length
+                }
+            }
+        }
         val payload = JSONObject().apply {
             put("messages", messages)
             put("tier", tier.name.lowercase(Locale.ROOT))
             put("max_output_tokens", limits.maxOutputTokens)
             put("response_style", limits.responseStyle)
             put("timezone", timezone.take(80))
-            put("relevant_memories", JSONArray().apply {
-                relevantMemories.take(6).forEach { put(it.take(1_400)) }
-            })
+            put("relevant_memories", compactMemories)
         }
         // Tool definitions remain server-owned and user-authorized; never trust client-supplied tools.
         return payload
