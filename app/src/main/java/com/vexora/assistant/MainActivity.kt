@@ -82,6 +82,7 @@ class MainActivity : FragmentActivity() {
     private var authBusy by mutableStateOf(false)
     private var chatBusy by mutableStateOf(false)
     private var chatGenerationJob: kotlinx.coroutines.Job? = null
+    private var attachmentUploadStatus by mutableStateOf<String?>(null)
     private val chatRepository = ChatRepository()
     private val lowDataAiClient by lazy {
         val app = application as VexoraApplication
@@ -285,6 +286,7 @@ class MainActivity : FragmentActivity() {
                             onSettings = { screen = AppScreen.SETTINGS },
                             onAttachmentSelected = ::sendChatAttachment,
                             onLoadAttachment = { objectPath -> withContext(Dispatchers.IO) { continuityRepository.downloadPrivateMedia(auth.validSession(), objectPath) } },
+                            attachmentStatus = attachmentUploadStatus,
                             onNetworkModeToggle = {
                                 val next = if (networkModeOverride == com.vexora.assistant.network.router.NetworkModeOverride.OFFLINE)
                                     com.vexora.assistant.network.router.NetworkModeOverride.LOW_DATA_ONLINE
@@ -960,6 +962,7 @@ class MainActivity : FragmentActivity() {
     private fun downloadContinuityMedia(objectPath: String, mimeType: String) {
         if (continuityBusy) return
         continuityBusy = true
+        attachmentUploadStatus = "Preparing $name…"
         lifecycleScope.launch {
             try {
                 val bytes = withContext(Dispatchers.IO) {
@@ -1580,7 +1583,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun sendChatAttachment(uri: Uri, name: String, mimeType: String) {
-        if (chatBusy) {
+        if (chatBusy || attachmentUploadStatus != null) {
             chatError = "Pehle current response stop ya complete hone dein."
             return
         }
@@ -1603,6 +1606,7 @@ class MainActivity : FragmentActivity() {
                 }
                 when {
                     mimeType.startsWith("image/") -> {
+                        attachmentUploadStatus = "Sending image to VEXORA…"
                         if (aiProvider !in setOf("auto", "google")) {
                             throw IllegalArgumentException("Image understanding ke liye AI Provider ko Automatic ya Gemini par set karein.")
                         }
@@ -1624,6 +1628,7 @@ class MainActivity : FragmentActivity() {
                             }
                             uploaded.optString("object_path").takeIf { it.isNotBlank() }
                         }.getOrNull()
+                        attachmentUploadStatus = "Image ready — starting AI response…"
                         sendMessage(
                             "Please inspect this attached image and answer based on what is visible: $name",
                             attachmentBytes = imageBytes,
@@ -1633,17 +1638,22 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                     mimeType == "application/pdf" -> {
+                        attachmentUploadStatus = "Reading PDF pages…"
                         val extracted = extractPdfText(uri)
+                        attachmentUploadStatus = "PDF ready — starting AI response…"
                         sendMessage("Please read and help with the attached PDF $name:\n\n$extracted", attachmentLabel = name)
                     }
                     mimeType == "text/plain" || mimeType == "text/markdown" || mimeType == "application/json" || mimeType == "text/csv" -> {
                         val text = bytes.toString(Charsets.UTF_8).take(12000)
+                        attachmentUploadStatus = "File ready — starting AI response…"
                         sendMessage("Please read and help with the attached file $name:\n\n$text", attachmentLabel = name)
                     }
                     else -> throw IllegalArgumentException("Choose an image, PDF, or text/Markdown/JSON/CSV file. Word documents are not supported yet.")
                 }
             } catch (error: Exception) {
                 chatError = error.message ?: "Attachment send nahi ho saki."
+            } finally {
+                attachmentUploadStatus = null
             }
         }
     }
