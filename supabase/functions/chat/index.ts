@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { gunzipSync } from "node:zlib";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -96,8 +97,7 @@ const handleRequest = async (req: Request): Promise<Response> => {
     let raw: string;
     if (contentEncoding === "gzip") {
       try {
-        const stream = new Blob([requestBytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-        raw = await new Response(stream).text();
+        raw = new TextDecoder().decode(gunzipSync(requestBytes));
       } catch {
         // Some gateways transparently decompress request bodies; accept already-decoded JSON too.
         raw = new TextDecoder().decode(requestBytes);
