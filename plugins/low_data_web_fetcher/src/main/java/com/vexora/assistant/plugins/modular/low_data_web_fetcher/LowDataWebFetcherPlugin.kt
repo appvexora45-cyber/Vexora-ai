@@ -43,6 +43,11 @@ class LowDataWebFetcherPlugin : BasePlugin {
             connection.setRequestProperty("User-Agent", "VEXORA-LowData/1.0")
             connection.connect()
             if (connection.responseCode !in 200..299) return PluginResult.Failure("HTTP_${connection.responseCode}", "Website ne request accept nahi ki.")
+            val contentType = connection.contentType.orEmpty().lowercase()
+            if (!listOf("text/html", "text/plain", "application/json", "application/xhtml+xml").any { contentType.contains(it) }) {
+                connection.disconnect()
+                return PluginResult.Failure("UNSUPPORTED_CONTENT", "Sirf readable text, HTML ya JSON pages supported hain.")
+            }
             val stream = if (connection.contentEncoding.equals("gzip", true)) GZIPInputStream(connection.inputStream) else connection.inputStream
             val bytes = stream.use { input ->
                 val output = java.io.ByteArrayOutputStream()
