@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { readProviderMedia, toBase64 } from "../_shared/media-security.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -83,25 +84,7 @@ async function gemini(path: string, method: string, body?: unknown) {
   }
   throw lastError ?? new MediaError("Gemini media provider request failed.", 502);
 }
-function toBase64(bytes: Uint8Array): string {
-  let binary = "";
-  const chunk = 0x8000;
-  for (let offset = 0; offset < bytes.length; offset += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunk, bytes.length)));
-  }
-  return btoa(binary);
-}
-async function readProviderMedia(url: string, expectedPrefix: string, maxBytes: number): Promise<{ data: string; mime: string }> {
-  const parsed = new URL(url);
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password) throw new MediaError("Provider returned an unsafe media URL.", 502);
-  const response = await fetch(parsed.toString(), { signal: AbortSignal.timeout(55000) });
-  if (!response.ok) throw new MediaError("Provider media download failed.", 502);
-  const mime = response.headers.get("content-type")?.split(";")[0] ?? expectedPrefix;
-  if (!mime.startsWith(expectedPrefix)) throw new MediaError("Provider returned an unexpected media type.", 502);
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (!bytes.length || bytes.length > maxBytes) throw new MediaError("Generated media is empty or too large to download.", 413);
-  return { data: toBase64(bytes), mime };
-}
+
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });

@@ -2,7 +2,7 @@ name: VEXORA Cross-Platform Web checks # step 3 final attempt-count check
 
 on:
   push:
-    branches: [main, step-12-screen-operator, step-13-universal-client, step-14-device-continuity, step-15-release-hardening, step-2-provider-registry-hardening, step-3-quota-aware-provider-failover]
+    branches: [main, step-12-screen-operator, step-13-universal-client, step-14-device-continuity, step-15-release-hardening, step-2-provider-registry-hardening, step-3-quota-aware-provider-failover, step-4-secure-media-generation]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -28,6 +28,8 @@ jobs:
         run: deno check supabase/functions/chat/index.ts supabase/functions/media/index.ts
       - name: Test AI provider routing and compatible failover
         run: deno test --allow-env --allow-net --allow-read=supabase/model-catalog.json supabase/functions/_shared/provider-registry.test.ts
+      - name: Test secure image, video and voice media handling
+        run: deno test --allow-env --allow-net supabase/functions/_shared/media-security.test.ts
   web-checks:
     runs-on: ubuntu-latest
     steps:
