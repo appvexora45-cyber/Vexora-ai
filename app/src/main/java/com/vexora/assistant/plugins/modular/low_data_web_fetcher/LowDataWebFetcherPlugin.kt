@@ -12,6 +12,7 @@ class LowDataWebFetcherPlugin : BasePlugin {
     override val name = "Low Data Web Fetcher"
     override val description = "Fetch a public HTTP/HTTPS page and return a short text-only extract for low-data connections."
     override val mode = PluginMode.ONLINE
+    override val offlineKeywords = mapOf("quick_lookup" to listOf("web lookup", "search web", "quick lookup", "fetch url", "online search"))
     override val inputSchema = mapOf(
         "quick_lookup" to PluginInputSchema(mapOf("url" to PluginParameter("url", description = "Public HTTP or HTTPS URL", required = true)), listOf("url"))
     )
