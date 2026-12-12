@@ -123,3 +123,33 @@ Deno.test("the 12 registered API-key slots are unique and slots 13-15 remain res
   const fishCatalog = catalog.providers.find((provider: { provider: string }) => provider.provider === "fish_audio");
   assertEquals((fish?.model_ids as Record<string, string> | undefined)?.["voice"], fishCatalog?.models?.voice);
 });
+
+Deno.test("rate-limited provider key is cooled down and skipped on the next request", async () => {
+  const names = ["GEMINI_API_KEY_LITE", "GEMINI_API_KEY_2", "OPENROUTER_API_KEY_6"];
+  const old = names.map(name => Deno.env.get(name) ?? null);
+  const originalFetch = globalThis.fetch;
+  let geminiCalls = 0;
+  try {
+    names.forEach((name, index) => setSecret(name, "cooldown-test-" + index));
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      if (String(input).includes("generativelanguage.googleapis.com")) {
+        geminiCalls++;
+        return new Response(JSON.stringify({ error: { message: "rate limited" } }), { status: 429 });
+      }
+      return new Response(JSON.stringify({ choices: [{ message: { content: "backup reply" } }] }), { status: 200 });
+    }) as typeof fetch;
+    const first = await routeChat({ department: "chat", preferredProvider: "auto", system, messages, tools: emptyTools });
+    assertEquals(first.provider, "openrouter");
+    assertEquals(geminiCalls, 2);
+    const second = await routeChat({ department: "chat", preferredProvider: "auto", system, messages, tools: emptyTools });
+    assertEquals(second.provider, "openrouter");
+    assertEquals(geminiCalls, 2);
+    assert(second.fallbacks.includes("google: cooldown"));
+    const google = getProviderRegistry().find(item => item.id === "google");
+    assertEquals(google?.status, "cooldown");
+    assertEquals(google?.cooldown_reason, "rate_limited");
+  } finally {
+    globalThis.fetch = originalFetch;
+    names.forEach((name, index) => setSecret(name, old[index]));
+  }
+});
