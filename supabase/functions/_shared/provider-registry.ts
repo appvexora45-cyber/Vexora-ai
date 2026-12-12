@@ -142,7 +142,9 @@ export async function routeChat({department="chat",preferredProvider="auto",task
   for(const p of allowed) {
     const keys=p.secretNames.filter(name=>name!=="CLOUDFLARE_ACCOUNT_ID").map(name=>({name,key:secret(name)})).filter(entry=>!!entry.key);
     if(!hasSecrets(p)||keys.length===0) continue;
+    let attempt=0;
     for(const entry of keys) {
+      attempt++;
       const cooling=cooldownFor(p.id,entry.name);
       if(cooling && cooling.until>Date.now()) { attempts.push(p.id+": cooldown"); continue; }
       try {
@@ -154,7 +156,7 @@ export async function routeChat({department="chat",preferredProvider="auto",task
         attempts.push(p.id+": "+(status||"network_error"));
         const duration=cooldownDuration(status);
         providerCooldowns.set(p.id+":"+entry.name,{until:Date.now()+duration,reason:cooldownReason(status)});
-        console.error("ai_provider_attempt_failed",{provider:p.id,department,status,attempt:i+1,cooldown_ms:duration});
+        console.error("ai_provider_attempt_failed",{provider:p.id,department,status,attempt,cooldown_ms:duration});
         if(!retryable(error)) break;
       }
     }
