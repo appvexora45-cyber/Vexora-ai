@@ -70,6 +70,19 @@ class LiveMediaActivity : FragmentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) bindCamera() else status.text = "Camera permission denied."
         }
+    private val startupMediaPermissions =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+            val cameraGranted = grants[Manifest.permission.CAMERA] == true
+            val microphoneGranted = grants[Manifest.permission.RECORD_AUDIO] == true
+            if (cameraGranted) bindCamera() else status.text = "Camera permission denied. Allow Camera in Android Settings to start video."
+            if (microphoneGranted) {
+                micMuted = false
+                startLiveVoiceSession()
+            } else {
+                status.text = "Microphone permission denied. Camera preview may work, but Live Call audio is unavailable."
+            }
+        }
+
 
     private val microphonePermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -211,16 +224,25 @@ class LiveMediaActivity : FragmentActivity() {
         ))
         setContentView(root)
 
-        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+        val cameraGranted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val microphoneGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (cameraGranted && microphoneGranted) {
             bindCamera()
+            micMuted = false
+            startLiveVoiceSession()
         } else {
-            cameraPermission.launch(Manifest.permission.CAMERA)
+            startupMediaPermissions.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
         }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun startLiveVoiceSession() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            status.text = "Microphone permission is required for Live Call."
+            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
         if (liveVoiceJob?.isActive == true) return
         micMuted = false
         liveVoiceButton?.text = "Mute mic"
@@ -363,16 +385,21 @@ class LiveMediaActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
+        liveVoiceJob?.cancel()
+        liveVoiceJob = null
+        GeminiLiveFrameBridge.detach()
+        cameraProvider?.unbindAll()
+        VisionFrameStore.clearSource("camera")
+        startService(Intent(this, ScreenShareService::class.java).setAction(ScreenShareService.ACTION_STOP))
         if (!isFinishing && !lifecycleAuthInProgress && securityPlugin.isAppLockEnabled()) {
             VisionFrameStore.setPaused(true)
             pausedByLifecycle = true
-        } else if (!securityPlugin.isAppLockEnabled()) {
-            VisionFrameStore.clearSource("camera")
         }
     }
 
     override fun onResume() {
         super.onResume()
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && cameraProvider == null) bindCamera()
         if (pausedByLifecycle && securityPlugin.isAppLockEnabled()) {
             pausedByLifecycle = false
             lifecycleAuthInProgress = true
