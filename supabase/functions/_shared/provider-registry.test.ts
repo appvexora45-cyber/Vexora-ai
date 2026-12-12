@@ -147,7 +147,7 @@ Deno.test("rate-limited provider key is cooled down and skipped on the next requ
     assert(second.fallbacks.includes("google: cooldown"));
     const google = getProviderRegistry().find(item => item.id === "google");
     assertEquals(google?.status, "cooldown");
-    assertEquals(google?.cooldown_reason, "rate_limited");
+    assertEquals((google as any)?.cooldown_reason, "rate_limited");
   } finally {
     globalThis.fetch = originalFetch;
     names.forEach((name, index) => setSecret(name, old[index]));
