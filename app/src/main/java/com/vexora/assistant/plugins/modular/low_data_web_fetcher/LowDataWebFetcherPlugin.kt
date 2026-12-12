@@ -25,7 +25,14 @@ class LowDataWebFetcherPlugin : BasePlugin {
         val uri = runCatching { java.net.URI(raw) }.getOrNull()
             ?: return PluginResult.Failure("INVALID_URL", "Valid URL dein.")
         if (uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) return PluginResult.Failure("INVALID_URL", "Sirf public HTTP/HTTPS URL supported hai.")
+        if (uri.host.equals("localhost", true) || uri.host.endsWith(".local", true) || uri.host.endsWith(".internal", true)) {
+            return PluginResult.Failure("PRIVATE_HOST_BLOCKED", "Private/local network hosts fetch nahi kiye ja sakte.")
+        }
         return try {
+            val address = java.net.InetAddress.getByName(uri.host)
+            if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress || address.isSiteLocalAddress) {
+                return PluginResult.Failure("PRIVATE_HOST_BLOCKED", "Private/local network hosts fetch nahi kiye ja sakte.")
+            }
             val connection = URL(raw).openConnection() as HttpURLConnection
             connection.connectTimeout = 7000
             connection.readTimeout = 9000
