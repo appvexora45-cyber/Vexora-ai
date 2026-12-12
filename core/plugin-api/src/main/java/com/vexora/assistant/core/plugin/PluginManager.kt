@@ -71,7 +71,7 @@ class PluginManager(context: Context) {
                 .filter { it.third > 0 }.maxByOrNull { it.third }
         } ?: return null
         val (plugin, tool, _) = candidate
-        val url = Regex("""https?://[^\\s]+""", RegexOption.IGNORE_CASE).find(prompt)?.value
+        val url = Regex("""https?://[^\s]+""", RegexOption.IGNORE_CASE).find(prompt)?.value
             ?: return PluginResult.Failure("ONLINE_URL_REQUIRED", "Quick lookup ke liye public URL bhi bhejein.")
         return execute(plugin.id, mapOf("tool" to tool, "arguments" to mapOf("url" to url)), context)
     }
@@ -93,7 +93,7 @@ class PluginManager(context: Context) {
                     .filter { it.third > 0 }.maxByOrNull { it.third }
             } ?: return null
             val (onlinePlugin, onlineTool, _) = onlineCandidate
-            val url = Regex("""https?://[^\s]+""", RegexOption.IGNORE_CASE).find(prompt)?.value
+        val url = Regex("""https?://[^\s]+""", RegexOption.IGNORE_CASE).find(prompt)?.value
                 ?: return PluginResult.Failure("ONLINE_URL_REQUIRED", "Online lookup offline hai. URL dein; request queue karne ke liye URL zaroori hai.")
             enqueue(onlinePlugin.id, mapOf("tool" to onlineTool, "arguments" to mapOf("url" to url)))
             return PluginResult.Success("Internet band hai. Web lookup pending queue mein save kar diya hai; connection wapas aate hi retry hoga.")
