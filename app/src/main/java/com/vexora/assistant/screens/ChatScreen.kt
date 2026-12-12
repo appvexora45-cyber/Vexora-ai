@@ -108,7 +108,8 @@ fun ChatScreen(
     var input by remember { mutableStateOf("") }
     var providerMenuExpanded by remember { mutableStateOf(false) }
     var attachmentSheetOpen by remember { mutableStateOf(false) }
-    var selectedAttachment by remember { mutableStateOf<Triple<Uri, String, String>?>(null) }\n    var attachmentBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var selectedAttachment by remember { mutableStateOf<Triple<Uri, String, String>?>(null) }
+    var attachmentBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var attachmentSearch by remember { mutableStateOf("") }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -429,7 +430,7 @@ fun ChatScreen(
                                 Spacer(Modifier.height(5.dp))
                                 SelectionContainer {
                                     Text(
-                                        message.content.substringBefore("\\n\\n[Attachment:"),
+                                        message.content.substringBefore("\n\n[Attachment:"),
                                         color = VexoraColors.TextPrimary,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontFamily = if (message.content.contains("```")) FontFamily.Monospace else FontFamily.Default,
