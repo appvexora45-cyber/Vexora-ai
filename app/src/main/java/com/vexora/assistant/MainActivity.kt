@@ -8,6 +8,9 @@ import android.content.Context
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,6 +46,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.json.JSONObject
 import org.json.JSONArray
 import java.time.Instant
@@ -1531,6 +1538,44 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private suspend fun extractPdfText(uri: Uri): String = withContext(Dispatchers.IO) {
+        val descriptor = contentResolver.openFileDescriptor(uri, "r")
+            ?: throw IllegalStateException("PDF file open nahi ho saki.")
+        val renderer = PdfRenderer(descriptor)
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        try {
+            if (renderer.pageCount == 0) throw IllegalArgumentException("PDF mein koi page nahi hai.")
+            val output = StringBuilder()
+            val pageCount = minOf(renderer.pageCount, 8)
+            for (index in 0 until pageCount) {
+                val page = renderer.openPage(index)
+                try {
+                    val scale = minOf(2.0, 1800.0 / maxOf(page.width, page.height))
+                    val bitmap = Bitmap.createBitmap(
+                        (page.width * scale).toInt().coerceAtLeast(1),
+                        (page.height * scale).toInt().coerceAtLeast(1),
+                        Bitmap.Config.ARGB_8888
+                    )
+                    try {
+                        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        val result = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0)))
+                        if (result.text.isNotBlank()) output.append(result.text).append("\\n")
+                    } finally {
+                        bitmap.recycle()
+                    }
+                } finally {
+                    page.close()
+                }
+                if (output.length >= 12000) break
+            }
+            output.toString().take(12000).ifBlank { throw IllegalArgumentException("PDF se readable text extract nahi hua.") }
+        } finally {
+            recognizer.close()
+            renderer.close()
+            descriptor.close()
+        }
+    }
+
     private fun sendChatAttachment(uri: Uri, name: String, mimeType: String) {
         if (chatBusy) {
             chatError = "Pehle current response stop ya complete hone dein."
@@ -1572,11 +1617,15 @@ class MainActivity : FragmentActivity() {
                             attachmentObjectPath = objectPath
                         )
                     }
+                    mimeType == "application/pdf" -> {
+                        val extracted = extractPdfText(uri)
+                        sendMessage("Please read and help with the attached PDF $name:\\n\\n$extracted", attachmentLabel = name)
+                    }
                     mimeType == "text/plain" || mimeType == "text/markdown" || mimeType == "application/json" || mimeType == "text/csv" -> {
                         val text = bytes.toString(Charsets.UTF_8).take(12000)
                         sendMessage("Please read and help with the attached file $name:\\n\\n$text", attachmentLabel = name)
                     }
-                    else -> throw IllegalArgumentException("Abhi image aur text/Markdown/JSON/CSV files supported hain. PDF/Word support agle update mein add hoga.")
+                    else -> throw IllegalArgumentException("Choose an image, PDF, or text/Markdown/JSON/CSV file. Word documents are not supported yet.")
                 }
             } catch (error: Exception) {
                 chatError = error.message ?: "Attachment send nahi ho saki."
