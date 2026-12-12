@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert";
-import { getProviderRegistry, routeChat } from "./provider-registry.ts";
+import { clearProviderCooldownsForTest, getProviderRegistry, routeChat } from "./provider-registry.ts";
 
 const emptyTools = { functionDeclarations: [] };
 const messages = [{ role: "user", parts: [{ text: "Hello" }] }];
@@ -36,6 +36,7 @@ Deno.test("Gemini's two key slots stay one provider and fail over to OpenRouter 
     assert(google?.active);
     assertEquals(google?.secret_names.length, 2);
   } finally {
+    clearProviderCooldownsForTest();
     globalThis.fetch = originalFetch;
     names.forEach((name, index) => setSecret(name, old[index]));
   }
@@ -125,6 +126,7 @@ Deno.test("the 12 registered API-key slots are unique and slots 13-15 remain res
 });
 
 Deno.test("rate-limited provider key is cooled down and skipped on the next request", async () => {
+  clearProviderCooldownsForTest();
   const names = ["GEMINI_API_KEY_LITE", "GEMINI_API_KEY_2", "OPENROUTER_API_KEY_6"];
   const old = names.map(name => Deno.env.get(name) ?? null);
   const originalFetch = globalThis.fetch;
