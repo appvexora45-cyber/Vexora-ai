@@ -1131,17 +1131,29 @@ class MainActivity : FragmentActivity() {
         val content = match.groupValues[1].trim()
         if (content.isBlank()) return false
         if ((application as VexoraApplication).connectivityMonitor.mode.value == com.vexora.assistant.core.network.AssistantConnectivityMode.OFFLINE_FALLBACK) {
-            val activeSession = session
-            val saved = if (activeSession != null) {
-                withContext(Dispatchers.IO) { memoryPlugin.remember(activeSession, content, "explicit", syncRemote = false) }
-            } else commandMemoryBrain.rememberLocally(content, userId = null)
-            val reply = if (saved) "Theek hai, yeh baat phone ki local memory mein save ho gayi."
-                else "Yeh baat save nahi ki. Password, PIN, OTP aur bank details memory mein save nahi hotin."
-            val now = java.time.Instant.now().toString()
-            val localChat = selectedChatId ?: "offline-memory"
-            messages.add(StoredMessage("offline-remember-user-$now", localChat, "user", text, now))
-            messages.add(StoredMessage("offline-remember-assistant-$now", localChat, "assistant", reply, now))
-            dualTts.speakOffline(reply)
+            chatBusy = true
+            lifecycleScope.launch {
+                try {
+                    val activeSession = session
+                    val saved = withContext(Dispatchers.IO) {
+                        if (activeSession != null) memoryPlugin.remember(activeSession, content, "explicit", syncRemote = false)
+                        else commandMemoryBrain.rememberLocally(content, userId = null)
+                    }
+                    val reply = if (saved) "Theek hai, yeh baat phone ki local memory mein save ho gayi."
+                        else "Yeh baat save nahi ki. Password, PIN, OTP aur bank details memory mein save nahi hotin."
+                    val now = java.time.Instant.now().toString()
+                    val localChat = selectedChatId ?: "offline-memory"
+                    messages.add(StoredMessage("offline-remember-user-$now", localChat, "user", text, now))
+                    messages.add(StoredMessage("offline-remember-assistant-$now", localChat, "assistant", reply, now))
+                    loadMemory()
+                    dualTts.speakOffline(reply)
+                } catch (error: Exception) {
+                    chatError = error.message ?: "Memory phone par save nahi ho saki."
+                } finally {
+                    chatBusy = false
+                    finishWakeWordCommand()
+                }
+            }
             return true
         }
         chatBusy = true
