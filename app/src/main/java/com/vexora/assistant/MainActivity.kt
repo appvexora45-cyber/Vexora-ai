@@ -76,6 +76,7 @@ class MainActivity : FragmentActivity() {
             model = "gemini-2.5-flash",
             router = app.autoNetworkRouter,
             cache = com.vexora.assistant.ai.online_engine.SharedPreferencesResponseCache(applicationContext),
+            apiKey = SupabaseConfig.PUBLISHABLE_KEY,
             tokenProvider = com.vexora.assistant.ai.online_engine.AiTokenProvider {
                 auth.currentSession()?.accessToken
             },
