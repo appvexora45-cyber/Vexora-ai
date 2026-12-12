@@ -17,14 +17,14 @@ fun interface AiTokenProvider {
 }
 data class AiHttpResponse(val statusCode: Int, val body: ByteArray, val contentEncoding: String? = null)
 fun interface AiTransport {
-    suspend fun post(url: String, request: CompressedRequest, bearerToken: String?): AiHttpResponse
+    suspend fun post(url: String, request: CompressedRequest, bearerToken: String?, apiKey: String?): AiHttpResponse
 }
 
 class UrlConnectionAiTransport(
     private val connectTimeoutMs: Int = 8_000,
     private val readTimeoutMs: Int = 35_000
 ) : AiTransport {
-    override suspend fun post(url: String, request: CompressedRequest, bearerToken: String?): AiHttpResponse =
+    override suspend fun post(url: String, request: CompressedRequest, bearerToken: String?, apiKey: String?): AiHttpResponse =
         withContext(Dispatchers.IO) {
             val connection = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -35,6 +35,7 @@ class UrlConnectionAiTransport(
                 setRequestProperty("Content-Encoding", request.contentEncoding)
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("Accept-Encoding", "gzip")
+                apiKey?.takeIf(String::isNotBlank)?.let { setRequestProperty("apikey", it) }
                 bearerToken?.takeIf(String::isNotBlank)?.let {
                     setRequestProperty("Authorization", "Bearer $it")
                 }
@@ -80,6 +81,7 @@ class LowDataAiClient(
     private val router: AutoNetworkRouter,
     private val cache: ResponseCache,
     private val tokenProvider: AiTokenProvider,
+    private val apiKey: String? = null,
     private val transport: AiTransport = UrlConnectionAiTransport(),
     private val toolRegistry: AiToolRegistry? = null,
     private val onTrafficMeasured: (Long) -> Unit = {}
@@ -111,7 +113,7 @@ class LowDataAiClient(
         val compressed = CompressedRequest.from(payload)
         val started = System.nanoTime()
         return try {
-            val response = transport.post(endpoint, compressed, tokenProvider.token())
+            val response = transport.post(endpoint, compressed, tokenProvider.token(), apiKey)
             runCatching { onTrafficMeasured(compressed.compressedBytes.toLong() + response.body.size) }
             router.recordRequestLatency((System.nanoTime() - started) / 1_000_000L)
             if (response.statusCode !in 200..299) {
