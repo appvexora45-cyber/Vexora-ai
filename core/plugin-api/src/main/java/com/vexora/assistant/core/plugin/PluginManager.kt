@@ -78,10 +78,10 @@ class PluginManager(context: Context) {
     }
 
     /** Deterministic local matcher; plugins declare their own multilingual keywords. */
-    suspend fun routeOffline(prompt: String, context: PluginContext): PluginResult? {
+    suspend fun routeOffline(prompt: String, context: PluginContext, lightweightOnly: Boolean = false): PluginResult? {
         val text = prompt.lowercase(Locale.ROOT)
         val candidate = synchronized(this) {
-            plugins.values.asSequence().filter { it.id in enabled && it.mode != PluginMode.ONLINE }
+            plugins.values.asSequence().filter { it.id in enabled && it.mode != PluginMode.ONLINE && (!lightweightOnly || it.isLightweight) }
                 .flatMap { plugin -> plugin.offlineKeywords.entries.map { (tool, words) -> Triple(plugin, tool, words) } }
                 .map { (plugin, tool, words) -> Triple(plugin, tool, words.count { text.contains(it.lowercase(Locale.ROOT)) }) }
                 .filter { it.third > 0 }.maxByOrNull { it.third }
