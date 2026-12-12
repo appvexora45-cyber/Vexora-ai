@@ -166,7 +166,7 @@ class PluginAutoProvisioner(
         val bounded = JSONArray()
         val firstToKeep = (queue.length() - 99).coerceAtLeast(0)
         for (index in firstToKeep until queue.length()) {
-            queue.optJSONObject(index)?.let(bounded::put)
+            queue.optJSONObject(index)?.let { bounded.put(it) }
         }
         bounded.put(JSONObject().put("action", command.action.name).put("pluginId", command.pluginId)
             .put("targetType", targetType).put("targetValue", targetValue)
