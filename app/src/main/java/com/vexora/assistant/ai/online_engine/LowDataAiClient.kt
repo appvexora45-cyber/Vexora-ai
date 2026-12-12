@@ -101,8 +101,8 @@ class LowDataAiClient(
             requestedTier, snapshot.metered, snapshot.downstreamKbps,
             snapshot.lastRequestLatencyMs, snapshot.dataSaverEnabled
         )
-        val cacheAllowed = canCache(prompt, relevantMemories)
-        val key = ResponseOptimizer.cacheKey(prompt, tier, model)
+        val cacheAllowed = canCache(prompt, history, relevantMemories)
+        val key = ResponseOptimizer.cacheKey(prompt, tier, model, history, relevantMemories)
         if (cacheAllowed) cache.get(key)?.let {
             return LowDataAiResult.Success(it.reply, tier, fromCache = true)
         }
@@ -143,8 +143,8 @@ class LowDataAiClient(
         }
     }
 
-    private fun canCache(prompt: String, memories: List<String>): Boolean {
-        if (memories.isNotEmpty()) return false
+    private fun canCache(prompt: String, history: List<Pair<String, String>>, memories: List<String>): Boolean {
+        if (memories.isNotEmpty() || history.size > 1) return false
         val value = prompt.trim().lowercase()
         val dynamicOrSensitive = listOf(
             "today", "now", "current", "latest", "weather", "time", "price", "news",
