@@ -2,16 +2,16 @@ export type Department = "chat" | "coding";
 type ProviderId = "google" | "openai" | "groq" | "sambanova" | "openrouter" | "cloudflare" | "cohere" | "deepseek";
 type ChatMessage = { role: string; parts: { text: string }[] };
 type ToolDecl = { functionDeclarations: Array<{name:string;description:string;parameters:Record<string,unknown>}> };
-type Provider = { id:ProviderId; label:string; secretNames:string[]; endpoint:string; adapter:string; models:Partial<Record<Department,string>>; priority:Partial<Record<Department,number>>; freeTier:string; deepPriority?:number; codingFixPriority?:number; codingRole?:string };
+type Provider = { id:ProviderId; label:string; secretNames:string[]; endpoint:string; adapter:string; models:Partial<Record<Department,string>>; priority:Partial<Record<Department,number>>; freeTier:string; deepPriority?:number; codingFixPriority?:number; codingRole?:string; autoEligible:boolean; costClass:string };
 const providers: Provider[] = [
-  {id:"google",label:"Google Gemini",secretNames:["GEMINI_API_KEY_LITE","GEMINI_API_KEY_2"],endpoint:"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",adapter:"gemini",models:{chat:"gemini-3-flash-preview",coding:"gemini-3-flash-preview"},priority:{chat:1,coding:1},deepPriority:3,codingFixPriority:4,codingRole:"coding_model",freeTier:"Google AI Studio quota varies by model and account."},
-  {id:"openai",label:"OpenAI",secretNames:["VEXORA_AI_OPENAI_3"],endpoint:"https://api.openai.com/v1/responses",adapter:"responses",models:{chat:"gpt-6-luna",coding:"gpt-6-luna"},priority:{chat:8,coding:2},deepPriority:1,codingFixPriority:2,codingRole:"coding_model",freeTier:"No general free API tier is assumed; usage may be billable."},
-  {id:"groq",label:"Groq",secretNames:["GROQ_API_KEY_4"],endpoint:"https://api.groq.com/openai/v1/chat/completions",adapter:"chat",models:{chat:"openai/gpt-oss-120b"},priority:{chat:2},deepPriority:6,freeTier:"Developer-tier rate limits and model availability vary."},
-  {id:"sambanova",label:"SambaNova",secretNames:["SAMBANOVA_API_KEY_5"],endpoint:"https://api.sambanova.ai/v1/chat/completions",adapter:"chat",models:{chat:"GLM-5.3"},priority:{chat:5},deepPriority:5,freeTier:"Model access and usage limits depend on current account terms."},
-  {id:"openrouter",label:"OpenRouter",secretNames:["OPENROUTER_API_KEY_6"],endpoint:"https://openrouter.ai/api/v1/chat/completions",adapter:"chat",models:{chat:"openrouter/free",coding:"recursive/flint-v1.1:free"},priority:{chat:6,coding:4},deepPriority:4,codingFixPriority:1,codingRole:"code_fixer",freeTier:"Free variants and provider availability are dynamic."},
-  {id:"cloudflare",label:"Cloudflare Workers AI",secretNames:["CLOUDFLARE_API_TOKEN_7","CLOUDFLARE_ACCOUNT_ID"],endpoint:"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1/chat/completions",adapter:"chat",models:{chat:"@cf/openai/gpt-oss-120b"},priority:{chat:4},deepPriority:7,freeTier:"Workers AI account quotas and model pricing apply."},
-  {id:"cohere",label:"Cohere",secretNames:["COHERE_API_KEY_8"],endpoint:"https://api.cohere.com/v2/chat",adapter:"cohere",models:{chat:"command-a-plus-05-2026"},priority:{chat:7},deepPriority:8,freeTier:"Trial access is limited; model usage may be billable."},
-  {id:"deepseek",label:"DeepSeek",secretNames:["DEEPSEEK_API_KEY_9"],endpoint:"https://api.deepseek.com/chat/completions",adapter:"chat",models:{chat:"deepseek-flash",coding:"deepseek-v4-pro"},priority:{chat:3,coding:3},deepPriority:2,codingFixPriority:3,codingRole:"coding_model",freeTier:"API usage is account/credit based; no free quota is assumed."}
+  {id:"google",label:"Google Gemini",secretNames:["GEMINI_API_KEY_LITE","GEMINI_API_KEY_2"],endpoint:"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",adapter:"gemini",models:{chat:"gemini-3-flash-preview",coding:"gemini-3-flash-preview"},autoEligible:true,costClass:"free-tier",priority:{chat:1,coding:1},deepPriority:3,codingFixPriority:4,codingRole:"coding_model",freeTier:"Google AI Studio quota varies by model and account."},
+  {id:"openai",label:"OpenAI",secretNames:["VEXORA_AI_OPENAI_3"],endpoint:"https://api.openai.com/v1/responses",adapter:"responses",models:{chat:"gpt-6-luna",coding:"gpt-6-luna"},autoEligible:false,costClass:"paid",priority:{chat:8,coding:2},deepPriority:1,codingFixPriority:2,codingRole:"coding_model",freeTier:"No general free API tier is assumed; usage may be billable."},
+  {id:"groq",label:"Groq",secretNames:["GROQ_API_KEY_4"],endpoint:"https://api.groq.com/openai/v1/chat/completions",adapter:"chat",models:{chat:"openai/gpt-oss-120b"},autoEligible:true,costClass:"free-tier",priority:{chat:2},deepPriority:6,freeTier:"Developer-tier rate limits and model availability vary."},
+  {id:"sambanova",label:"SambaNova",secretNames:["SAMBANOVA_API_KEY_5"],endpoint:"https://api.sambanova.ai/v1/chat/completions",adapter:"chat",models:{chat:"GLM-5.3"},autoEligible:false,costClass:"credit-based",priority:{chat:5},deepPriority:5,freeTier:"Model access and usage limits depend on current account terms."},
+  {id:"openrouter",label:"OpenRouter",secretNames:["OPENROUTER_API_KEY_6"],endpoint:"https://openrouter.ai/api/v1/chat/completions",adapter:"chat",models:{chat:"openrouter/free",coding:"recursive/flint-v1.1:free"},autoEligible:true,costClass:"free-router",priority:{chat:6,coding:4},deepPriority:4,codingFixPriority:1,codingRole:"code_fixer",freeTier:"Free variants and provider availability are dynamic."},
+  {id:"cloudflare",label:"Cloudflare Workers AI",secretNames:["CLOUDFLARE_API_TOKEN_7","CLOUDFLARE_ACCOUNT_ID"],endpoint:"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1/chat/completions",adapter:"chat",models:{chat:"@cf/openai/gpt-oss-120b"},autoEligible:true,costClass:"free-daily-quota",priority:{chat:4},deepPriority:7,freeTier:"Workers AI account quotas and model pricing apply."},
+  {id:"cohere",label:"Cohere",secretNames:["COHERE_API_KEY_8"],endpoint:"https://api.cohere.com/v2/chat",adapter:"cohere",models:{chat:"command-a-plus-05-2026"},autoEligible:true,costClass:"trial-limited",priority:{chat:7},deepPriority:8,freeTier:"Trial access is limited; model usage may be billable."},
+  {id:"deepseek",label:"DeepSeek",secretNames:["DEEPSEEK_API_KEY_9"],endpoint:"https://api.deepseek.com/chat/completions",adapter:"chat",models:{chat:"deepseek-flash",coding:"deepseek-v4-pro"},autoEligible:false,costClass:"paid",priority:{chat:3,coding:3},deepPriority:2,codingFixPriority:3,codingRole:"coding_model",freeTier:"API usage is account/credit based; no free quota is assumed."}
 ];
 const secret = (name:string) => Deno.env.get(name) ?? "";
 const hasSecrets = (p:Provider) => p.id === "google" ? p.secretNames.some(name => !!secret(name)) : p.secretNames.every(name => !!secret(name));
@@ -106,17 +106,17 @@ const mediaProviders = [
 ];
 export function getProviderRegistry() {
   const chat = providers.map(p=>({id:p.id,name:p.label,secret_names:p.secretNames,model_ids:p.models,departments:Object.keys(p.priority),
-    endpoint:p.endpoint,active:hasSecrets(p),status:hasSecrets(p)?"active":"inactive",free_tier:p.freeTier,priority:p.priority,deep_priority:p.deepPriority??null,coding_role:p.codingRole??null,backup_order:p.priority}));
+    endpoint:p.endpoint,active:hasSecrets(p),status:hasSecrets(p)?"active":"inactive",free_tier:p.freeTier,priority:p.priority,deep_priority:p.deepPriority??null,coding_role:p.codingRole??null,auto_eligible:p.autoEligible,cost_class:p.costClass,backup_order:p.priority}));
   const media = mediaProviders.map(p=>{
     const active=p.secretNames.every(name=>!!secret(name)) && (p.requiredConfig??[]).every((name:string)=>!!secret(name));
     return {id:p.id,name:p.label,secret_names:p.secretNames,configuration_names:p.requiredConfig??[],model_ids:p.models,departments:p.departments,endpoint:p.endpoint,
-      active,status:active?"active":"inactive",free_tier:p.freeTier,priority:p.priority,backup_order:p.priority};
+      active,status:active?"active":"inactive",free_tier:p.freeTier,priority:p.priority,backup_order:p.priority,auto_eligible:true,cost_class:"limited-free"};
   });
   return [...chat,...media];
 }
 export async function routeChat({department="chat",preferredProvider="auto",taskMode="quick",system,messages,tools}:{department:Department;preferredProvider?:string;taskMode?:"quick"|"deep"|"code_fix";system:string;messages:ChatMessage[];tools:ToolDecl}) {
   const priorityFor=(p:Provider)=>department==="coding"&&taskMode==="code_fix"?(p.codingFixPriority??p.priority[department]??999):department==="chat"&&taskMode==="deep"?(p.deepPriority??p.priority[department]??999):(p.priority[department]??999);
-  const allowed=providers.filter(p=>p.priority[department]!==undefined).sort((a,b)=>priorityFor(a)-priorityFor(b));
+  const allowed=providers.filter(p=>p.priority[department]!==undefined && (p.autoEligible || p.id===preferredProvider)).sort((a,b)=>priorityFor(a)-priorityFor(b));
   if(preferredProvider!=="auto") {
     const selected=allowed.find(p=>p.id===preferredProvider);
     if(!selected) throw new Error("Selected provider is not compatible with the "+department+" department.");

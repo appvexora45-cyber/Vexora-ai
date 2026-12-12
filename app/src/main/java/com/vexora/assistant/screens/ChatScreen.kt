@@ -55,7 +55,7 @@ fun ChatScreen(
 ) {
     var input by remember { mutableStateOf("") }
     var providerMenuExpanded by remember { mutableStateOf(false) }
-    val providerOptions = if (aiDepartment == "coding") listOf("auto" to "Automatic", "google" to "Gemini", "openai" to "OpenAI", "deepseek" to "DeepSeek", "openrouter" to "OpenRouter") else listOf("auto" to "Automatic", "google" to "Gemini", "openai" to "OpenAI", "groq" to "Groq", "sambanova" to "SambaNova", "openrouter" to "OpenRouter", "cloudflare" to "Cloudflare", "cohere" to "Cohere", "deepseek" to "DeepSeek")
+    val providerOptions = if (aiDepartment == "coding") listOf("auto" to "Automatic", "google" to "Gemini", "openai" to "OpenAI (paid)", "deepseek" to "DeepSeek (paid)", "openrouter" to "OpenRouter") else listOf("auto" to "Automatic", "google" to "Gemini", "openai" to "OpenAI", "groq" to "Groq", "sambanova" to "SambaNova (credits)", "openrouter" to "OpenRouter", "cloudflare" to "Cloudflare (daily quota)", "cohere" to "Cohere", "deepseek" to "DeepSeek")
     val messageListState = rememberLazyListState()
     val online = connectivityMode == "ONLINE"
     val suggestions = listOf("Aaj ka plan banao", "Mujhe kuch samjhao", "Message likh do", "Ideas explore karo")
