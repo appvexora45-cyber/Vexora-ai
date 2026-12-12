@@ -18,8 +18,8 @@ interface HostSurfaceAdapter {
 
 /** Host applications register their own screen/app adapters; no engine edits are needed. */
 class MultiplexPluginHostBridge : PluginHostBridge {
-    private val adapters = LinkedMapOf<String, HostSurfaceAdapter>()
-    private val listeners = LinkedHashSet<(ProvisionEvent) -> Unit>()
+    private val adapters = linkedMapOf<String, HostSurfaceAdapter>()
+    private val listeners = linkedSetOf<(ProvisionEvent) -> Unit>()
     @Synchronized fun register(adapter: HostSurfaceAdapter) { adapters[adapter.hostId] = adapter }
     @Synchronized fun unregister(hostId: String) { adapters.remove(hostId) }
     @Synchronized fun addListener(listener: (ProvisionEvent) -> Unit) { listeners += listener }
