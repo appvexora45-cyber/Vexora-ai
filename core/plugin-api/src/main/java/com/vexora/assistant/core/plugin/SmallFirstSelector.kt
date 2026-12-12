@@ -64,7 +64,7 @@ class SmallFirstSelector {
 }
 
 /** Android signal sampler. Daily data remaining is supplied by the host's data-budget tracker. */
-class AndroidRuntimeSignalsProvider(context: Context) {
+class AndroidRuntimeSignalsProvider(context: Context, private val dailyDataBudget: DailyDataBudgetTracker? = null) {
     private val app = context.applicationContext
     fun sample(dailyDataRemainingPercent: Int? = null): RuntimeSignals {
         val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -80,8 +80,9 @@ class AndroidRuntimeSignalsProvider(context: Context) {
         val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memory = ActivityManager.MemoryInfo().also(am::getMemoryInfo)
         val memoryPercent = if (memory.totalMem > 0) ((memory.availMem * 100) / memory.totalMem).toInt() else null
+        val remainingData = dailyDataRemainingPercent ?: dailyDataBudget?.remainingPercent()
         return RuntimeSignals(quality,
             cm.restrictBackgroundStatus != ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED,
-            dailyDataRemainingPercent, batteryPercent, memoryPercent)
+            remainingData, batteryPercent, memoryPercent)
     }
 }
