@@ -92,7 +92,7 @@ class MemoryRepository(private val dao: MemoryDao) {
         // If a query contains no searchable words and no recognized date, do not
         // fall back to the newest entries: that would send unrelated memories to Gemini.
         if (expandedTerms.isEmpty() && dateRange == null) return emptyList()
-        return all.asSequence().filter { item ->
+        return all.asSequence().filterNot { isSensitive(it.content) }.filter { item ->
             val dateOk = dateRange == null || (item.createdAt >= dateRange.first && item.createdAt < dateRange.second)
             val text = item.content.lowercase(Locale.ROOT)
             val wordsOk = expandedTerms.isEmpty() || expandedTerms.any { text.contains(it) }
