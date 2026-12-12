@@ -266,8 +266,12 @@ class WakeWordService : Service(), RecognitionListener {
                     handler.post { finishBackgroundResponse() }
                 }
             })
-            engine.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "vexora-background-reply")
-            updateNotification("VEXORA is speaking: " + reply.take(90))
+            val speakResult = engine.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "vexora-background-reply")
+            if (speakResult == TextToSpeech.ERROR) {
+                finishBackgroundResponse()
+            } else {
+                updateNotification("VEXORA is speaking: " + reply.take(90))
+            }
         }
     }
 
