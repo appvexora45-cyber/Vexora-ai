@@ -32,18 +32,55 @@ function parseOpenAiTools(message:any) {
   return null;
 }
 function safeJson(value:string) { try{return JSON.parse(value)}catch{return {}} }
-async function callProvider(p:Provider,department:Department,system:string,messages:ChatMessage[],tools:ToolDecl,key:string,maxOutputTokens:number) {
+async function callProvider(p:Provider,department:Department,system:string,messages:ChatMessage[],tools:ToolDecl,key:string,maxOutputTokens:number,onChunk?: (chunk:string)=>void) {
   const configuredModel=p.models[department];
   const model=p.id==="google" ? (secret("GEMINI_MODEL_LITE").trim() || configuredModel) : configuredModel;
   if(!model) throw new Error("Provider has no configured model for this department.");
   if(p.adapter==="gemini") {
-    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
+    const streaming = !!onChunk && tools.functionDeclarations.length === 0;
+    const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+
+      (streaming ? ":streamGenerateContent?alt=sse" : ":generateContent");
+    const response=await fetch(endpoint,{
       method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},
-      body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:messages,tools:[tools],toolConfig:{functionCallingConfig:{mode:"AUTO"}},generationConfig:{temperature:0.65,maxOutputTokens}}),
+      body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:messages,tools:tools.functionDeclarations.length?[tools]:undefined,
+        toolConfig:tools.functionDeclarations.length?{functionCallingConfig:{mode:"AUTO"}}:undefined,
+        generationConfig:{temperature:0.65,maxOutputTokens}}),
       signal:AbortSignal.timeout(35000)
     });
+    if(!response.ok) {
+      const data=await response.json().catch(()=>({}));
+      throw new ProviderHttpError(response.status,String(data?.error?.message??"Gemini request failed."));
+    }
+    if(streaming) {
+      if(!response.body) throw new Error("Gemini stream body unavailable.");
+      const reader=response.body.getReader();
+      const decoder=new TextDecoder();
+      let buffer="", reply="";
+      const consume=(raw:string) => {
+        const line=raw.trim();
+        if(!line.startsWith("data:")) return;
+        const payload=line.slice(5).trim();
+        if(!payload || payload==="[DONE]") return;
+        let data:any;
+        try { data=JSON.parse(payload); } catch { return; }
+        const parts=data?.candidates?.[0]?.content?.parts??[];
+        for(const part of parts) if(typeof part?.text==="string" && part.text) {
+          reply+=part.text;
+          onChunk(part.text);
+        }
+      };
+      while(true) {
+        const {value,done}=await reader.read();
+        if(done) break;
+        buffer+=decoder.decode(value,{stream:true});
+        const lines=buffer.split("\n"); buffer=lines.pop()??"";
+        for(const line of lines) consume(line);
+      }
+      if(buffer.trim()) consume(buffer);
+      if(!reply.trim()) throw new Error("Gemini returned an empty streamed response.");
+      return {reply:reply.trim(),provider:p.id,model};
+    }
     const data=await response.json().catch(()=>({}));
-    if(!response.ok) throw new ProviderHttpError(response.status,String(data?.error?.message??"Gemini request failed."));
     const parts=data?.candidates?.[0]?.content?.parts??[];
     const fc=parts.find((part:any)=>part?.functionCall)?.functionCall;
     if(fc?.name) return {function_call:{name:fc.name,args:fc.args??{}},provider:p.id,model};
@@ -132,7 +169,7 @@ export function getProviderRegistry() {
   return [...chat,...media];
 }
 export type ProviderControl = { enabled?: boolean; auto_enabled?: boolean; priority?: number; daily_request_limit?: number | null };
-export async function routeChat({department="chat",preferredProvider="auto",taskMode="quick",system,messages,tools,providerControls={},usageToday={},maxOutputTokens=1600}:{department:Department;preferredProvider?:string;taskMode?:"quick"|"deep"|"code_fix";system:string;messages:ChatMessage[];tools:ToolDecl;providerControls?:Record<string,ProviderControl>;usageToday?:Record<string,number>;maxOutputTokens?:number}) {
+export async function routeChat({department="chat",preferredProvider="auto",taskMode="quick",system,messages,tools,providerControls={},usageToday={},maxOutputTokens=1600}:{department:Department;preferredProvider?:string;taskMode?:"quick"|"deep"|"code_fix";system:string;messages:ChatMessage[];tools:ToolDecl;providerControls?:Record<string,ProviderControl>;usageToday?:Record<string,number>;maxOutputTokens?:number;onChunk?:(chunk:string)=>void}) {
   const priorityFor=(p:Provider)=>department==="coding"&&taskMode==="code_fix"?(p.codingFixPriority??p.priority[department]??999):department==="chat"&&taskMode==="deep"?(p.deepPriority??p.priority[department]??999):(p.priority[department]??999);
   const allowed=providers.filter(p=>p.priority[department]!==undefined && providerControls[p.id]?.enabled!==false && (p.autoEligible && providerControls[p.id]?.auto_enabled!==false || p.id===preferredProvider) && (providerControls[p.id]?.daily_request_limit==null || (usageToday[p.id]??0)<providerControls[p.id]!.daily_request_limit!)).sort((a,b)=>(providerControls[a.id]?.priority??priorityFor(a))-(providerControls[b.id]?.priority??priorityFor(b)));
   if(preferredProvider!=="auto") {
@@ -150,7 +187,7 @@ export async function routeChat({department="chat",preferredProvider="auto",task
       const cooling=cooldownFor(p.id,entry.name);
       if(cooling && cooling.until>Date.now()) { attempts.push(p.id+": cooldown"); continue; }
       try {
-        const result=await callProvider(p,department,system,messages,tools,entry.key,maxOutputTokens);
+        const result=await callProvider(p,department,system,messages,tools,entry.key,maxOutputTokens,onChunk);
         providerCooldowns.delete(p.id+":"+entry.name);
         return {...result,fallbacks:attempts};
       } catch(error) {
