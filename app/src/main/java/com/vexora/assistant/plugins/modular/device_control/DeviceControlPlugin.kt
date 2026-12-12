@@ -35,7 +35,7 @@ class DeviceControlPlugin(context: Context) : BasePlugin {
         val args = params["arguments"] as? Map<*, *> ?: emptyMap<Any, Any>()
         return when (tool) {
             "flashlight_on", "flashlight_off" -> torch.execute(if (tool == "flashlight_on") "torch_on" else "torch_off", emptyMap(), PluginExecutionContext(app))
-            "wifi_settings" -> openSettings(Settings.Panel.ACTION_INTERNET_CONNECTIVITY, "Wi-Fi settings khol di.")
+            "wifi_settings" -> openSettings(Settings.ACTION_WIFI_SETTINGS, "Wi-Fi settings khol di.")
             "bluetooth_settings" -> openSettings(Settings.ACTION_BLUETOOTH_SETTINGS, "Bluetooth settings khol di.")
             "create_alarm" -> {
                 val hour = (args["hour"] as? Number)?.toInt() ?: return PluginResult.Failure("INVALID_TIME", "Alarm hour required hai.")
