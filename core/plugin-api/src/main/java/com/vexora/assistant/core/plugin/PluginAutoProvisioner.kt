@@ -24,7 +24,8 @@ data class ProvisionEvent(
     val tier: SizeTier,
     val mode: RuntimeMode,
     val message: String,
-    val target: HostTarget? = null
+    val target: HostTarget? = null,
+    val requiredPermissions: List<String> = emptyList()
 )
 data class ProvisionReport(val success: Boolean, val pending: Boolean, val event: ProvisionEvent)
 interface PluginLifecycleAware {
