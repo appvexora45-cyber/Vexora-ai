@@ -38,6 +38,8 @@ import com.vexora.assistant.screens.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import org.json.JSONObject
 import org.json.JSONArray
 import java.time.Instant
@@ -1393,6 +1395,30 @@ class MainActivity : FragmentActivity() {
                     auth.askGemini(active, history.map { it.role to it.content }, relevant, aiDepartment, aiProvider)
                 }
                 if (geminiReply.startsWith("__VEXORA_FUNCTION__")) {
+                    if (commandRouter.isVisionFunctionReply(geminiReply)) {
+                        // AI-generated vision calls must pass the same local owner check as typed/voice screen actions.
+                        // Speech-to-text and model intent are not proof of the device owner's identity.
+                        val visionActionName = runCatching {
+                            JSONObject(geminiReply.removePrefix("__VEXORA_FUNCTION__")).optString("name", "vision action")
+                        }.getOrDefault("vision action").take(48)
+                        val approved = withContext(Dispatchers.Main.immediate) {
+                            suspendCancellableCoroutine<Boolean> { continuation ->
+                                securityPlugin.authenticate(
+                                    this@MainActivity,
+                                    title = "VEXORA: Approve vision action",
+                                    subtitle = "AI requested $visionActionName. Fingerprint ya phone PIN se approve karein."
+                                ) { authenticated ->
+                                    if (continuation.isActive) continuation.resume(authenticated)
+                                }
+                            }
+                        }
+                        if (!approved) {
+                            chatError = "Security verification nahi hui. Vision action cancel kar diya."
+                            chatBusy = false
+                            finishWakeWordCommand()
+                            return@launch
+                        }
+                    }
                     if (!commandRouter.isVisionFunctionReply(geminiReply)) {
                         executeFunctionReply(geminiReply)
                         return@launch
