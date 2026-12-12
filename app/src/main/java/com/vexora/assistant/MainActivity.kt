@@ -1561,7 +1561,7 @@ class MainActivity : FragmentActivity() {
                     try {
                         page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                         val result = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0)))
-                        if (result.text.isNotBlank()) output.append(result.text).append("\\n")
+                        if (result.text.isNotBlank()) output.append(result.text).append("\n")
                     } finally {
                         bitmap.recycle()
                     }
@@ -1621,11 +1621,11 @@ class MainActivity : FragmentActivity() {
                     }
                     mimeType == "application/pdf" -> {
                         val extracted = extractPdfText(uri)
-                        sendMessage("Please read and help with the attached PDF $name:\\n\\n$extracted", attachmentLabel = name)
+                        sendMessage("Please read and help with the attached PDF $name:\n\n$extracted", attachmentLabel = name)
                     }
                     mimeType == "text/plain" || mimeType == "text/markdown" || mimeType == "application/json" || mimeType == "text/csv" -> {
                         val text = bytes.toString(Charsets.UTF_8).take(12000)
-                        sendMessage("Please read and help with the attached file $name:\\n\\n$text", attachmentLabel = name)
+                        sendMessage("Please read and help with the attached file $name:\n\n$text", attachmentLabel = name)
                     }
                     else -> throw IllegalArgumentException("Choose an image, PDF, or text/Markdown/JSON/CSV file. Word documents are not supported yet.")
                 }
@@ -1774,7 +1774,7 @@ class MainActivity : FragmentActivity() {
                     }
                     val reply = localCommand?.reply ?: hybridPluginReply ?: when {
                         localMatches.isNotEmpty() && listOf("remember", "recall", "yaad", "memory", "pasand", "preference", "mood", "what did i say").any { text.contains(it, true) } ->
-                            "Phone ki local memory se yeh mila:\\n" + localMatches.joinToString("\\n")
+                            "Phone ki local memory se yeh mila:\n" + localMatches.joinToString("\n")
                         localPersona != null && listOf("sad", "upset", "pareshan", "udaas", "lonely", "calm", "relax", "sukoon", "tension", "joke", "funny", "music", "song", "اداس", "پریشان").any { text.contains(it, true) } ->
                             localPersona.offlineReply(text).also { commandMemoryBrain.recordMood(localPersona.currentMoodName(), session?.userId) }
                         else -> OfflineFeaturePolicy.unavailable("Cloud AI chat")
