@@ -1320,13 +1320,35 @@ class MainActivity : FragmentActivity() {
         }
 
         if (localCommand != null) {
-            val localNow = java.time.Instant.now().toString()
-            val localChat = selectedChatId ?: "local-device"
-            messages.add(StoredMessage("local-user-$localNow", localChat, "user", text, localNow))
-            messages.add(StoredMessage("local-assistant-$localNow", localChat, "assistant", localCommand.reply, localNow))
-            dualTts.speak(localCommand.reply)
+            chatBusy = true
             chatError = null
-            finishWakeWordCommand()
+            lifecycleScope.launch {
+                try {
+                    val activeSession = withContext(Dispatchers.IO) {
+                        auth.currentSession() ?: auth.validSession()
+                    }
+                    val chatId = selectedChatId ?: withContext(Dispatchers.IO) {
+                        chatRepository.createChat(activeSession, text.take(48)).id
+                    }
+                    selectedChatId = chatId
+                    val savedMessages = withContext(Dispatchers.IO) {
+                        chatRepository.addMessage(activeSession, chatId, "user", text)
+                        chatRepository.addMessage(activeSession, chatId, "assistant", localCommand.reply)
+                        chatRepository.listMessages(activeSession, chatId)
+                    }
+                    localCommandMessages[chatId] = savedMessages.toMutableList()
+                    replaceMessagesWithLocal(chatId, savedMessages)
+                    loadChats()
+                    dualTts.speak(localCommand.reply)
+                    chatError = null
+                } catch (error: Exception) {
+                    chatError = "Command execute ho gaya, lekin chat history database mein save nahi hui: " +
+                        (error.message ?: "Dobara sync karein.")
+                } finally {
+                    chatBusy = false
+                    finishWakeWordCommand()
+                }
+            }
             return
         }
         chatBusy = true
