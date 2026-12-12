@@ -421,7 +421,7 @@ fun ChatScreen(
                 ) {
                     items(messages, key = { it.id }) { message ->
                         val user = message.role == "user"
-                        val attachmentPath = remember(message.id) { message.content.substringAfter("private object: ", "").substringBefore("]").trim().takeIf { it.isNotBlank() } }
+                        val attachmentPath = remember(message.id) { message.content.substringAfter("private object: ", "").substringBefore(" | mime:").substringBefore("]").trim().takeIf { it.isNotBlank() } }
                         val attachmentMime = remember(message.id) { message.content.substringAfter("mime: ", "").substringBefore("]").trim().takeIf { it.isNotBlank() } }
                         val attachmentName = remember(message.id) { message.content.substringAfter("[Attachment: ", "").substringBefore("]").substringBefore("|").trim().takeIf { it.isNotBlank() } }
                         var savedAttachmentBytes by remember(message.id) { mutableStateOf<ByteArray?>(null) }
