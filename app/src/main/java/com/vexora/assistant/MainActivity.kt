@@ -3,10 +3,12 @@ package com.vexora.assistant
 import android.Manifest
 import android.app.role.RoleManager
 import android.content.Intent
+import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.provider.MediaStore
 import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Bundle
 import androidx.fragment.app.FragmentActivity
@@ -58,6 +60,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var auth: SupabaseClient
     private val chats = mutableStateListOf<ChatSummary>()
     private val messages = mutableStateListOf<StoredMessage>()
+    private var imageAttachments by mutableStateOf<Map<String, List<ChatAttachment>>>(emptyMap())
     private val localCommandMessages = mutableMapOf<String, MutableList<StoredMessage>>()
     private var session by mutableStateOf<AuthSession?>(null)
     private var screen by mutableStateOf(AppScreen.SPLASH)
@@ -195,7 +198,10 @@ class MainActivity : FragmentActivity() {
                             onStopAutomation = { chatError = if (commandRouter.cancelScreenAutomation()) "Screen automation stop kar di ja rahi hai." else "Koi screen automation active nahi hai." },
                             onNewChat = { selectedChatId = null; messages.clear(); chatError = null },
                             recordingActive = recordingActive,
-                            connectivityMode = connectivityMode.name
+                            connectivityMode = connectivityMode.name,
+                            imageAttachments = imageAttachments,
+                            onSaveImage = { saveOrShareChatImage(it, share = false) },
+                            onShareImage = { saveOrShareChatImage(it, share = true) }
                         )
                         AppScreen.SIDEBAR -> SidebarScreen(
                             chats = chats,
@@ -840,9 +846,53 @@ class MainActivity : FragmentActivity() {
             messages.clear()
             localCommandMessages.clear()
             selectedChatId = null
+            imageAttachments = emptyMap()
             authError = null
             chatError = null
             screen = AppScreen.LOGIN
+        }
+    }
+
+
+    private fun saveOrShareChatImage(attachment: ChatAttachment, share: Boolean) {
+        lifecycleScope.launch {
+            try {
+                val savedUri = withContext(Dispatchers.IO) {
+                    val active = auth.validSession()
+                    val bytes = continuityRepository.downloadPrivateMedia(active, attachment.objectPath)
+                    val values = ContentValues().apply {
+                        val extension = when (attachment.mimeType) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
+                        put(MediaStore.Images.Media.DISPLAY_NAME, "vexora-" + attachment.id + "." + extension)
+                        put(MediaStore.Images.Media.MIME_TYPE, attachment.mimeType)
+                        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/VEXORA")
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("Image ko device par save nahi kiya ja saka.")
+                    try {
+                        contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                            ?: throw IllegalStateException("Image file write nahi ho saki.")
+                        val completed = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                        contentResolver.update(uri, completed, null, null)
+                    } catch (error: Exception) {
+                        contentResolver.delete(uri, null, null)
+                        throw error
+                    }
+                    uri
+                }
+                if (share) {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = attachment.mimeType
+                        putExtra(Intent.EXTRA_STREAM, savedUri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(intent, "Share image"))
+                } else {
+                    chatError = "Image Gallery ke Pictures/VEXORA folder mein save ho gayi."
+                }
+            } catch (error: Exception) {
+                chatError = error.message ?: "Image save/share nahi ho saki."
+            }
         }
     }
 
@@ -869,7 +919,11 @@ class MainActivity : FragmentActivity() {
                 val loaded = withContext(Dispatchers.IO) {
                     chatRepository.listMessages(auth.validSession(), id)
                 }
+                val attachments = withContext(Dispatchers.IO) {
+                    chatRepository.listImageAttachments(auth.validSession(), id, continuityRepository)
+                }
                 replaceMessagesWithLocal(id, loaded)
+                imageAttachments = attachments
                 screen = AppScreen.CHAT
             } catch (e: Exception) { chatError = e.message; screen = AppScreen.CHAT }
         }

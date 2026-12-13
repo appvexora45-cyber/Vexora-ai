@@ -8,6 +8,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
+import coil.compose.AsyncImage
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -17,6 +20,9 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -47,9 +53,13 @@ fun ChatScreen(
     onStopAutomation: () -> Unit = {},
     onLiveMedia: () -> Unit = {},
     recordingActive: Boolean = false,
-    connectivityMode: String = "ONLINE"
+    connectivityMode: String = "ONLINE",
+    imageAttachments: Map<String, List<com.vexora.assistant.ChatAttachment>> = emptyMap(),
+    onSaveImage: (com.vexora.assistant.ChatAttachment) -> Unit = {},
+    onShareImage: (com.vexora.assistant.ChatAttachment) -> Unit = {}
 ) {
     var input by remember { mutableStateOf("") }
+    var expandedImage by remember { mutableStateOf<com.vexora.assistant.ChatAttachment?>(null) }
     val messageListState = rememberLazyListState()
     val online = connectivityMode == "ONLINE"
     val suggestions = listOf("Aaj ka plan banao", "Mujhe kuch samjhao", "Message likh do", "Ideas explore karo")
@@ -63,6 +73,32 @@ fun ChatScreen(
     LaunchedEffect(messages.size, busy, error) {
         val count = messages.size + (if (busy) 1 else 0) + (if (error != null) 1 else 0)
         if (messages.isNotEmpty() && count > 0) messageListState.animateScrollToItem(count - 1)
+    }
+
+
+    expandedImage?.let { attachment ->
+        Dialog(onDismissRequest = { expandedImage = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize(), color = VexoraColors.Background) {
+                Column(Modifier.fillMaxSize().padding(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Image", Modifier.weight(1f), color = VexoraColors.TextPrimary, fontWeight = FontWeight.Bold)
+                        IconButton(onClick = { expandedImage = null }) {
+                            Icon(Icons.Default.Close, "Close image", tint = VexoraColors.TextPrimary)
+                        }
+                    }
+                    AsyncImage(model = attachment.signedUrl, contentDescription = "Full screen chat image",
+                        modifier = Modifier.weight(1f).fillMaxWidth(), contentScale = ContentScale.Fit)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedButton(onClick = { onSaveImage(attachment) }, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Default.Download, null); Spacer(Modifier.width(6.dp)); Text("Save")
+                        }
+                        Button(onClick = { onShareImage(attachment) }, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Default.Share, null); Spacer(Modifier.width(6.dp)); Text("Share")
+                        }
+                    }
+                }
+            }
+        }
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(VexoraColors.Background)) {
@@ -166,6 +202,36 @@ fun ChatScreen(
                                 Text(if (user) "YOU" else "VEXORA AI", color = VexoraColors.Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                                 Spacer(Modifier.height(5.dp))
                                 Text(message.content, color = VexoraColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+
+                                imageAttachments[message.id].orEmpty().forEach { attachment ->
+                                    Spacer(Modifier.height(9.dp))
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth().clickable { expandedImage = attachment },
+                                        colors = CardDefaults.cardColors(containerColor = VexoraColors.Background),
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) {
+                                        AsyncImage(
+                                            model = attachment.signedUrl,
+                                            contentDescription = "Chat image",
+                                            modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text((attachment.sizeBytes / 1024).coerceAtLeast(1).toString() + " KB",
+                                                Modifier.weight(1f), color = VexoraColors.TextSecondary, fontSize = 10.sp)
+                                            IconButton(onClick = { onSaveImage(attachment) }) {
+                                                Icon(Icons.Default.Download, "Save image", tint = VexoraColors.Cyan)
+                                            }
+                                            IconButton(onClick = { onShareImage(attachment) }) {
+                                                Icon(Icons.Default.Share, "Share image", tint = VexoraColors.Cyan)
+                                            }
+                                        }
+                                    }
+                                }
+
                             }
                         }
                     }
