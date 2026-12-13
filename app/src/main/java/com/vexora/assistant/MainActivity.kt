@@ -1429,6 +1429,29 @@ class MainActivity : FragmentActivity() {
                     auth.askGemini(active, history.map { it.role to it.content }, relevant)
                 }
                 if (geminiReply.startsWith("__VEXORA_FUNCTION__")) {
+                    val requestedFunction = runCatching {
+                        JSONObject(geminiReply.removePrefix("__VEXORA_FUNCTION__"))
+                    }.getOrNull()
+                    val requestedName = requestedFunction?.optString("name").orEmpty()
+                    if (requestedName == "generate_picture" || requestedName == "generate_video") {
+                        val reply = if (requestedName == "generate_picture") {
+                            "Image generation abhi zero-budget mode mein band hai. Gemini image generation API paid hai; koi paid request nahi bheji gayi aur aap se charge nahi hoga."
+                        } else {
+                            "Video generation zero-budget mode mein band hai. Gemini video generation paid hai; koi paid job start nahi ki gayi aur aap se charge nahi hoga."
+                        }
+                        withContext(Dispatchers.IO) {
+                            val active = auth.validSession()
+                            chatRepository.addMessage(active, chatId, "assistant", reply)
+                        }
+                        val refreshed = withContext(Dispatchers.IO) {
+                            chatRepository.listMessages(auth.validSession(), chatId)
+                        }
+                        replaceMessagesWithLocal(chatId, refreshed)
+                        syncContinuitySession(chatId, refreshed)
+                        chatError = null
+                        loadChats()
+                        return@launch
+                    }
                     if (!commandRouter.isVisionFunctionReply(geminiReply)) {
                         executeFunctionReply(geminiReply)
                         return@launch
