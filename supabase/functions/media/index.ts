@@ -161,29 +161,13 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "start_video") {
-      // Zero-budget mode: video generation uses paid provider models.
-      // Hard-block this action regardless of client payload; no paid job can start.
+      // Zero-budget mode: paid video generation is disabled unconditionally.
+      // No request payload can override this server-side restriction.
       return json({
         enabled: false,
         code: "VIDEO_GENERATION_DISABLED_ZERO_BUDGET",
-        message: "Video generation is disabled because this project is running in zero-budget mode. No paid video job has been created."
+        message: "Video generation is disabled in zero-budget mode. No paid video job has been created."
       }, 403);
-      /* Paid implementation intentionally retained below for a future,
-         separately reviewed opt-in build. It is unreachable in zero-budget mode. */
-      serviceRoleConfig();
-      const prompt = typeof payload.prompt === "string" ? payload.prompt.trim() : "";
-      if (!prompt || prompt.length > 3000) return json({ error: "Video prompt 1 se 3000 characters ka hona chahiye." }, 400);
-      const result = await gemini("/v1beta/interactions", "POST", {
-        model: "gemini-omni-1.2-flash",
-        input: [{ type: "text", text: "Create a short video from this prompt: " + prompt }],
-        response_format: { type: "video", duration: "6s", resolution: "720p", aspect_ratio: "16:9" },
-        background: true,
-        store: true,
-      });
-      const id = typeof result?.id === "string" ? result.id : typeof result?.name === "string" ? result.name : "";
-      if (!id) throw new Error("Video job start nahi hui. Gemini response mein job ID nahi mili.");
-      await storeVideoJob(userId, id);
-      return json({ interaction_id: id, status: result.status ?? "in_progress" }, 202);
     }
 
     if (action === "video_status") {
