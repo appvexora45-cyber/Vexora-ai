@@ -22,6 +22,7 @@ import android.speech.SpeechRecognizer
 import androidx.core.app.NotificationCompat
 import com.vexora.assistant.MainActivity
 import com.vexora.assistant.SupabaseClient
+import com.vexora.assistant.core.voice.SpeechRecognizerProvider
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.vexora.assistant.plugins.presence.WakeWordCommandMatcher
@@ -112,7 +113,7 @@ class WakeWordService : Service(), RecognitionListener {
         }
         runCatching {
             recognizer?.destroy()
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(this) }
+            recognizer = SpeechRecognizerProvider.create(this).also { it.setRecognitionListener(this) }
             listening = true
             updateNotification("Listening for “Hey VEXORA”, “Hello Exora” or “Vaxora”")
             listenAgain()
