@@ -128,7 +128,7 @@ Deno.serve(async (req: Request) => {
       const mime = payload.mime_type === "image/png" || payload.mime_type === "image/webp" ? payload.mime_type : "image/jpeg";
       if (!prompt || prompt.length > 2500) return json({ error: "Vision prompt 1 se 2500 characters ka hona chahiye." }, 400);
       if (!imageBase64 || imageBase64.length > 8_000_000 || !/^[A-Za-z0-9+/=]+$/.test(imageBase64)) return json({ error: "Vision image missing ya bohat bari hai." }, 400);
-      const result = await gemini("/v1beta/models/gemini-3.8-flash:generateContent", "POST", {
+      const result = await gemini("/v1beta/models/gemini-3.1-flash-lite:generateContent", "POST", {
         contents: [{ role: "user", parts: [{ text: prompt }, { inlineData: { mimeType: mime, data: imageBase64 } }] }],
         generationConfig: { responseModalities: ["TEXT"] },
       });
@@ -161,18 +161,15 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "start_video") {
-      // Paid video generation is blocked unless the app supplies a separate,
-      // explicit user-approved cost consent. The current Android client does
-      // not yet expose that approval flow, so requests are safely stopped here.
-      if (payload.cost_consent !== true) {
-        return json({
-          confirmation_required: true,
-          code: "VIDEO_COST_CONSENT_REQUIRED",
-          model: "gemini-omni-1.2-flash",
-          currency: "USD",
-          message: "Video generation is paid. Review the current provider price and explicitly approve it in the app before starting. No video job has been created."
-        }, 200);
-      }
+      // Zero-budget mode: video generation uses paid provider models.
+      // Hard-block this action regardless of client payload; no paid job can start.
+      return json({
+        enabled: false,
+        code: "VIDEO_GENERATION_DISABLED_ZERO_BUDGET",
+        message: "Video generation is disabled because this project is running in zero-budget mode. No paid video job has been created."
+      }, 403);
+      /* Paid implementation intentionally retained below for a future,
+         separately reviewed opt-in build. It is unreachable in zero-budget mode. */
       serviceRoleConfig();
       const prompt = typeof payload.prompt === "string" ? payload.prompt.trim() : "";
       if (!prompt || prompt.length > 3000) return json({ error: "Video prompt 1 se 3000 characters ka hona chahiye." }, 400);
