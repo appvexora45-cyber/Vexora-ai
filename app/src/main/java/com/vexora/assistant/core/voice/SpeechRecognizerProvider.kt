@@ -14,15 +14,17 @@ object SpeechRecognizerProvider {
         apiLevel >= Build.VERSION_CODES.S && onDeviceAvailable
 
     fun create(context: Context): SpeechRecognizer {
-        val onDeviceAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
-
-        if (shouldUseOnDevice(Build.VERSION.SDK_INT, onDeviceAvailable)) {
-            runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }
-                .getOrNull()
-                ?.let { return it }
+        // Keep the API 31 call inside an explicit SDK guard so minSdk 26 remains supported.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val onDeviceAvailable = runCatching {
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+            }.getOrDefault(false)
+            if (onDeviceAvailable) {
+                runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }
+                    .getOrNull()
+                    ?.let { return it }
+            }
         }
-
         return SpeechRecognizer.createSpeechRecognizer(context)
     }
 }
