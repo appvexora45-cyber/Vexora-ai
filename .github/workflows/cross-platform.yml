@@ -2,7 +2,7 @@ name: VEXORA Cross-Platform and Supabase checks
 
 on:
   push:
-    branches: [main, integration/hybrid-master, integration/unified-features]
+    branches: [main, fix/live-media-offline-voice-home-plugins, integration/hybrid-master, integration/unified-features]
   pull_request:
     branches: [main, integration/hybrid-master]
   workflow_dispatch:
