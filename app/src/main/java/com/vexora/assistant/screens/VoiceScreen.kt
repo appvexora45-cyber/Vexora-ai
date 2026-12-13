@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.vexora.assistant.core.theme.*
+import com.vexora.assistant.core.voice.SpeechRecognizerProvider
 import java.util.Locale
 
 @Composable
@@ -44,7 +45,7 @@ fun VoiceScreen(onClose:()->Unit,onCommand:(String)->Unit,onPresenceState:(Strin
         if(!SpeechRecognizer.isRecognitionAvailable(context)) { status="Speech recognition is not available on this phone."; return }
         runCatching {
             recognizer?.destroy()
-            recognizer=SpeechRecognizer.createSpeechRecognizer(context).also { speech ->
+            recognizer=SpeechRecognizerProvider.create(context).also { speech ->
                 speech.setRecognitionListener(object:RecognitionListener {
                     override fun onReadyForSpeech(params:Bundle?){status="Listening…";listening=true;onPresenceState("listening")}
                     override fun onBeginningOfSpeech(){status="I’m listening…";onPresenceState("listening")}
