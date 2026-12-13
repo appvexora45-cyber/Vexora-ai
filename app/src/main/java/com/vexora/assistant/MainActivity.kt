@@ -861,7 +861,8 @@ class MainActivity : FragmentActivity() {
                     val active = auth.validSession()
                     val bytes = continuityRepository.downloadPrivateMedia(active, attachment.objectPath)
                     val values = ContentValues().apply {
-                        put(MediaStore.Images.Media.DISPLAY_NAME, "vexora-" + attachment.id + ".jpg")
+                        val extension = when (attachment.mimeType) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
+                        put(MediaStore.Images.Media.DISPLAY_NAME, "vexora-" + attachment.id + "." + extension)
                         put(MediaStore.Images.Media.MIME_TYPE, attachment.mimeType)
                         put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/VEXORA")
                         put(MediaStore.Images.Media.IS_PENDING, 1)
