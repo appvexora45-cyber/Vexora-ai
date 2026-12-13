@@ -17,7 +17,7 @@ internal object CommandTextMatchers {
             "alarm set karo", "یاد دلانا", "یاد دہانی مقرر کرو", "مجھے یاد دلانا", "الارم لگاؤ"
         )
         return explicitPhrases.any { phrase ->
-            ("^(?:(?:please|can you|could you)\\\\s+)?" + Regex.escape(phrase) + "(?![\\\\p{L}\\\\p{N}_])")
+            ("^(?:(?:please|can you|could you)\\s+)?" + Regex.escape(phrase) + "(?![\\p{L}\\p{N}_])")
                 .toRegex().containsMatchIn(value)
         }
     }
