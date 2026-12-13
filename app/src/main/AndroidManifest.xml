@@ -51,7 +51,6 @@
                 <action android:name="android.service.voice.VoiceInteractionSessionService" />
             </intent-filter>
         </service>
-        <activity android:name=".media.LiveVoiceActivity" android:exported="false" />
         <activity android:name=".media.LiveMediaActivity" android:exported="false" />
         <service android:name=".media.ScreenShareService" android:exported="false" android:foregroundServiceType="mediaProjection" />
 
