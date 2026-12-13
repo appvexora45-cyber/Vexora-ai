@@ -451,18 +451,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
  private fun isRecorderStop(s:String)=s.contains("recording band")||s.contains("recording stop")||s.contains("stop recording")||s.contains("recording rok")||s.contains("ریکارڈنگ بند")
  private fun isRecorderList(s:String)=s in listOf("recordings","recording list","list recordings","meri recordings","recordings dikhao","ریکارڈنگز")
  private fun isReminderList(s:String)=s in listOf("reminders","reminder list","list reminders","mere reminders","reminders dikhao","یاد دہانیاں")
- private fun isReminderCreate(s:String):Boolean {
-  val explicitPhrases = listOf(
-   "remind me", "set reminder", "set a reminder", "create reminder", "create a reminder",
-   "add reminder", "add a reminder", "yaad dilana", "yaad dila dena", "yaad karwana",
-   "wake me up", "wake me", "set alarm", "set an alarm", "alarm lagao", "alarm laga do",
-   "alarm set karo", "یاد دلانا", "یاد دہانی مقرر کرو", "مجھے یاد دلانا", "الارم لگاؤ"
-  )
-  return explicitPhrases.any { phrase ->
-   Regex("(?<![\\p{L}\\p{N}_])" + Regex.escape(phrase) + "(?![\\p{L}\\p{N}_])")
-    .containsMatchIn(s)
-  }
- }
+ private fun isReminderCreate(s:String):Boolean = CommandTextMatchers.isExplicitReminderCreate(s)
  private fun norm(input:String):String {
   val digits=mapOf('۰' to '0','۱' to '1','۲' to '2','۳' to '3','۴' to '4','۵' to '5','۶' to '6','۷' to '7','۸' to '8','۹' to '9')
   return input.lowercase(Locale.ROOT).map { digits[it] ?: it }.joinToString("").replace("،"," ").replace(Regex("[!?.,]")," ").replace(Regex("\\s+")," ").trim()
