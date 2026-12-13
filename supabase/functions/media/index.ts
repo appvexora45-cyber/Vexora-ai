@@ -106,7 +106,7 @@ Deno.serve(async (req: Request) => {
   const action = typeof payload.action === "string" ? payload.action : "";
   try {
     if (action === "live_token") {
-      const model = "gemini-3.1-flash-live-preview";
+      const model = Deno.env.get("GEMINI_LIVE_MODEL")?.trim() || "gemini-3.8-live";
       const expiry = new Date(Date.now() + 30 * 60 * 1000).toISOString();
       const newSessionExpiry = new Date(Date.now() + 60 * 1000).toISOString();
       const token = await gemini("/v1alpha/auth_tokens", "POST", {
@@ -128,7 +128,8 @@ Deno.serve(async (req: Request) => {
       const mime = payload.mime_type === "image/png" || payload.mime_type === "image/webp" ? payload.mime_type : "image/jpeg";
       if (!prompt || prompt.length > 2500) return json({ error: "Vision prompt 1 se 2500 characters ka hona chahiye." }, 400);
       if (!imageBase64 || imageBase64.length > 8_000_000 || !/^[A-Za-z0-9+/=]+$/.test(imageBase64)) return json({ error: "Vision image missing ya bohat bari hai." }, 400);
-      const result = await gemini("/v1beta/models/gemini-2.5-flash:generateContent", "POST", {
+      const visionModel = Deno.env.get("GEMINI_VISION_MODEL")?.trim() || "gemini-3.8-flash";
+      const result = await gemini("/v1beta/models/" + encodeURIComponent(visionModel) + ":generateContent", "POST", {
         contents: [{ role: "user", parts: [{ text: prompt }, { inlineData: { mimeType: mime, data: imageBase64 } }] }],
         generationConfig: { responseModalities: ["TEXT"] },
       });
@@ -146,7 +147,8 @@ Deno.serve(async (req: Request) => {
       if (imageBase64 && (imageBase64.length > 8_000_000 || !/^[A-Za-z0-9+/=]+$/.test(imageBase64))) return json({ error: "Reference image bohat bari ya invalid hai." }, 400);
       const requestParts: any[] = [{ text: "Generate one image for this request: " + prompt }];
       if (imageBase64) requestParts.push({ inlineData: { mimeType: mime, data: imageBase64 } });
-      const result = await gemini("/v1beta/models/gemini-3.1-flash-image:generateContent", "POST", {
+      const imageModel = Deno.env.get("GEMINI_IMAGE_MODEL")?.trim() || "gemini-3.1-flash-image";
+      const result = await gemini("/v1beta/models/" + encodeURIComponent(imageModel) + ":generateContent", "POST", {
         contents: [{ role: "user", parts: requestParts }],
         generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
       });
@@ -161,6 +163,10 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "start_video") {
+      // Paid video generation is opt-in and remains disabled unless an administrator explicitly enables it.
+      if (Deno.env.get("GEMINI_VIDEO_GENERATION_ENABLED") !== "true") {
+        return json({ error: "Paid video generation is disabled. Enable it only after explicit account-owner approval." }, 403);
+      }
       serviceRoleConfig();
       const prompt = typeof payload.prompt === "string" ? payload.prompt.trim() : "";
       if (!prompt || prompt.length > 3000) return json({ error: "Video prompt 1 se 3000 characters ka hona chahiye." }, 400);
