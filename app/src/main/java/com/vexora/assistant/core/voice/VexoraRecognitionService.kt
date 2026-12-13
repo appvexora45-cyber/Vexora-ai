@@ -61,10 +61,6 @@ class VexoraRecognitionService : RecognitionService() {
                     override fun onPartialResults(partialResults: Bundle?) {
                         activeCallback?.partialResults(partialResults ?: Bundle())
                     }
-
-                    override fun onEvent(eventType: Int, params: Bundle?) {
-                        activeCallback?.event(eventType, params ?: Bundle())
-                    }
                 })
                 recognizer.startListening(recognizerIntent)
             }
