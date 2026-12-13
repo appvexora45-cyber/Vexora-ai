@@ -234,7 +234,8 @@ class MainActivity : FragmentActivity() {
                             onStopLiveVoice = ::stopLiveVoiceSession,
                             liveVoiceActive = liveVoiceActive,
                             liveVoiceStatus = liveVoiceStatus,
-                            liveVoiceTranscript = liveVoiceTranscript
+                            liveVoiceTranscript = liveVoiceTranscript,
+                            dictationLanguageTag = voiceLanguageTag
                         )
                         AppScreen.SIDEBAR -> SidebarScreen(
                             chats = chats,
