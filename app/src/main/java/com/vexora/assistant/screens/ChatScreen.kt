@@ -165,7 +165,7 @@ fun ChatScreen(
                             ) {
                                 Text(if (user) "YOU" else "VEXORA AI", color = VexoraColors.Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                                 Spacer(Modifier.height(5.dp))
-                                Text(message.content, color = VexoraColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                                Text(message.content.replace("\\n", "\n"), color = VexoraColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
