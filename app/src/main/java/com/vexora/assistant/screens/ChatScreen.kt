@@ -28,6 +28,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
@@ -288,6 +289,24 @@ fun ChatScreen(
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                                 IconButton(onClick = { onSaveImage(attachment) }) { Icon(Icons.Default.Download, "Save video", tint = VexoraColors.Cyan) }
                                                 IconButton(onClick = { onShareImage(attachment) }) { Icon(Icons.Default.Share, "Share video", tint = VexoraColors.Cyan) }
+                                            }
+                                        }
+                                    } else if (attachment.mediaKind == "file") {
+                                        Card(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = CardDefaults.cardColors(containerColor = VexoraColors.Background),
+                                            shape = RoundedCornerShape(14.dp)
+                                        ) {
+                                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Default.AttachFile, null, tint = VexoraColors.Cyan, modifier = Modifier.size(26.dp))
+                                                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                                    Text(attachment.mimeType.substringAfterLast('/').uppercase() + " file",
+                                                        color = VexoraColors.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                                    Text((attachment.sizeBytes / 1024).coerceAtLeast(1).toString() + " KB",
+                                                        color = VexoraColors.TextSecondary, fontSize = 10.sp)
+                                                }
+                                                IconButton(onClick = { onSaveImage(attachment) }) { Icon(Icons.Default.Download, "Save file", tint = VexoraColors.Cyan) }
+                                                IconButton(onClick = { onShareImage(attachment) }) { Icon(Icons.Default.Share, "Share file", tint = VexoraColors.Cyan) }
                                             }
                                         }
                                     } else {
