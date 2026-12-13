@@ -81,7 +81,7 @@ class ChatRepository {
         objectPath: String,
         sizeBytes: Long
     ) {
-        require(mediaKind in setOf("image", "video")) { "Unsupported chat attachment type." }
+        require(mediaKind in setOf("image", "video", "file")) { "Unsupported chat attachment type." }
         require(sizeBytes in 1..104857600) { "Attachment 100 MB se chhoti honi chahiye." }
         val deviceId = continuity.register(session)
         request(
