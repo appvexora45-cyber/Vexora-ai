@@ -1177,7 +1177,7 @@ class MainActivity : FragmentActivity() {
             com.vexora.assistant.plugins.CommandTextMatchers.containsWholePhrase(value, phrase)
 
         // A spoken question about PINs/passwords is information-seeking, not an action.
-        val isQuestion = Regex("^(?:what|who|why|how|when|where|is|are|can you|could you|explain|tell me|kya|kiya|kaise|kyun|کیا|کیوں|کیسے)\\b")
+        val isQuestion = Regex("^(?:what|who|why|how|when|where|is|are|explain|tell me|kya|kiya|kaise|kyun|کیا|کیوں|کیسے)\\b")
             .containsMatchIn(value)
         if (isQuestion) return commandRouter.requiresScreenAuthentication(text)
 
@@ -1186,14 +1186,14 @@ class MainActivity : FragmentActivity() {
             value.startsWith("place call ") || value.startsWith("number milao ") ||
             parsedCommands.any { it is com.vexora.assistant.plugins.ParsedDeviceCommand.Dial || it is com.vexora.assistant.plugins.ParsedDeviceCommand.CallContact }
         val sendIntent = value.startsWith("send sms ") || value.startsWith("send message ") || value.startsWith("send text ") ||
-            parsedCommands.any { it is com.vexora.assistant.plugins.ParsedDeviceCommand.SendSms }
+            parsedCommands.any { it is com.vexora.assistant.plugins.ParsedDeviceCommand.SendSms || it is com.vexora.assistant.plugins.ParsedDeviceCommand.ComposeSms }
 
         val deleteIntent = listOf("delete", "remove", "erase", "hatao", "mita do", "ختم", "حذف")
             .any(::containsWholePhrase) &&
-            Regex("^(?:please\\s+)?(?:i want to\\s+|mujhe\\s+)?(?:delete|remove|erase|hatao|mita do|ختم|حذف)\\b")
+            Regex("^(?:(?:please|can you|could you)\\s+)?(?:i want to\\s+|mujhe\\s+)?(?:delete|remove|erase|hatao|mita do|ختم|حذف)\\b")
                 .containsMatchIn(value)
 
-        val securityAction = Regex("^(?:please\\s+)?(?:change|reset|set|show|reveal|enter|use|unlock|open|pay|transfer|send)\\b")
+        val securityAction = Regex("^(?:(?:please|can you|could you)\\s+)?(?:change|reset|set|show|reveal|enter|use|unlock|open|pay|transfer|send)\\b")
             .containsMatchIn(value) &&
             listOf("password", "passcode", "pin", "payment", "pay", "transfer money", "paise bhejo", "پیسے", "پاس ورڈ")
                 .any(::containsWholePhrase)
