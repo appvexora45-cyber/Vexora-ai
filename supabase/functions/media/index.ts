@@ -169,11 +169,8 @@ Deno.serve(async (req: Request) => {
           confirmation_required: true,
           code: "VIDEO_COST_CONSENT_REQUIRED",
           model: "gemini-omni-1.2-flash",
-          estimated_cost_usd_per_second: 0.10,
-          default_duration_seconds: 6,
-          estimated_total_cost_usd: 0.60,
           currency: "USD",
-          message: "Video generation is paid. Review the estimated cost and explicitly approve it in the app before starting. No video job has been created."
+          message: "Video generation is paid. Review the current provider price and explicitly approve it in the app before starting. No video job has been created."
         }, 200);
       }
       serviceRoleConfig();
