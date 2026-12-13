@@ -35,11 +35,11 @@ class ChatRepository {
         val a=request("/rest/v1/messages?select=id,chat_id,role,content,created_at&chat_id=eq.$chatId&order=created_at.asc",null,session,"GET")
         return (0 until a.length()).map { val o=a.getJSONObject(it);StoredMessage(o.getString("id"),o.getString("chat_id"),o.getString("role"),o.getString("content"),o.optString("created_at")) }
     }
-    fun listImageAttachments(session: AuthSession, chatId: String, continuity: com.vexora.assistant.core.continuity.DeviceContinuityRepository): Map<String, List<ChatAttachment>> {
+    fun listMediaAttachments(session: AuthSession, chatId: String, continuity: com.vexora.assistant.core.continuity.DeviceContinuityRepository): Map<String, List<ChatAttachment>> {
         val deviceId = continuity.register(session)
         val encodedChat = java.net.URLEncoder.encode(chatId, Charsets.UTF_8.name())
         val rows = request(
-            "/rest/v1/message_attachments?select=id,message_id,media_kind,mime_type,object_path,size_bytes,width_px,height_px,messages!inner(chat_id)&messages.chat_id=eq.$encodedChat&media_kind=eq.image&order=created_at.asc",
+            "/rest/v1/message_attachments?select=id,message_id,media_kind,mime_type,object_path,size_bytes,width_px,height_px,messages!inner(chat_id)&messages.chat_id=eq.$encodedChat&order=created_at.asc",
             null, session, "GET", deviceId
         )
         val result = linkedMapOf<String, MutableList<ChatAttachment>>()
@@ -62,6 +62,37 @@ class ChatRepository {
         }
         return result
     }
+    fun addMessageReturningId(session: AuthSession, chatId: String, role: String, content: String): String {
+        val rows = request(
+            "/rest/v1/messages?select=id",
+            JSONObject().put("chat_id", chatId).put("user_id", session.userId).put("role", role).put("content", content),
+            session, "POST"
+        )
+        return rows.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Message ID save nahi hui.")
+    }
+
+    fun addAttachment(
+        session: AuthSession,
+        continuity: com.vexora.assistant.core.continuity.DeviceContinuityRepository,
+        messageId: String,
+        mediaKind: String,
+        mimeType: String,
+        objectPath: String,
+        sizeBytes: Long
+    ) {
+        require(mediaKind in setOf("image", "video")) { "Unsupported chat attachment type." }
+        require(sizeBytes in 1..104857600) { "Attachment 100 MB se chhoti honi chahiye." }
+        val deviceId = continuity.register(session)
+        request(
+            "/rest/v1/message_attachments",
+            JSONObject().put("message_id", messageId).put("user_id", session.userId)
+                .put("media_kind", mediaKind).put("mime_type", mimeType)
+                .put("object_path", objectPath).put("size_bytes", sizeBytes),
+            session, "POST", deviceId
+        )
+    }
+
     fun addMessage(session:AuthSession,chatId:String,role:String,content:String) {
         request("/rest/v1/messages",JSONObject().put("chat_id",chatId).put("user_id",session.userId).put("role",role).put("content",content),session,"POST")
     }
