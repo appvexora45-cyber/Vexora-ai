@@ -337,7 +337,12 @@ class MainActivity : FragmentActivity() {
             isDefaultAssistant = true
             return
         }
-        assistantRoleLauncher.launch(manager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
+        runCatching {
+            assistantRoleLauncher.launch(manager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
+        }.onFailure {
+            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+                .onFailure { chatError = "Default apps settings nahi khul sakin." }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1167,21 +1172,42 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun isSensitiveCommand(text: String): Boolean {
-        val value = text.lowercase(java.util.Locale.ROOT)
+        val value = text.lowercase(java.util.Locale.ROOT).trim()
         fun containsWholePhrase(phrase: String): Boolean =
-            Regex("(?<![\\\\p{L}\\\\p{N}_])" + Regex.escape(phrase) + "(?![\\\\p{L}\\\\p{N}_])")
-                .containsMatchIn(value)
+            com.vexora.assistant.plugins.CommandTextMatchers.containsWholePhrase(value, phrase)
 
-        val deleteIntent = listOf("delete", "remove", "erase", "hatao", "mita do", "ختم", "حذف")
-            .any(::containsWholePhrase)
-        val securityIntent = listOf("password", "passcode", "pin", "security setting", "security settings", "open settings", "settings kholo", "settings khol do", "open system settings", "open wifi settings", "payment", "pay", "transfer money", "paise bhejo", "پیسے", "پاس ورڈ", "screen read", "read screen", "screen tap", "tap screen", "screen type", "type screen", "screen back", "go back", "screen scroll", "scroll screen", "click this", "tap this", "tap it", "ab is par click karo", "is par click karo", "ab isay click karo", "camera kholo", "open live media", "screen sharing", "generate picture", "generate video")
-            .any(::containsWholePhrase)
+        // A spoken question about PINs/passwords is information-seeking, not an action.
+        val isQuestion = Regex("^(?:what|who|why|how|when|where|is|are|explain|tell me|kya|kiya|kaise|kyun|کیا|کیوں|کیسے)\\b")
+            .containsMatchIn(value)
+        if (isQuestion) return commandRouter.requiresScreenAuthentication(text)
+
         val parsedCommands = com.vexora.assistant.plugins.CommandIntentParser.parseSequence(text).orEmpty()
-        val phoneIntent = value.startsWith("call ") || value.startsWith("phone ") || value.startsWith("dial ") || value.startsWith("place call ") || value.startsWith("number milao ") ||
+        val phoneIntent = value.startsWith("call ") || value.startsWith("phone ") || value.startsWith("dial ") ||
+            value.startsWith("place call ") || value.startsWith("number milao ") ||
             parsedCommands.any { it is com.vexora.assistant.plugins.ParsedDeviceCommand.Dial || it is com.vexora.assistant.plugins.ParsedDeviceCommand.CallContact }
         val sendIntent = value.startsWith("send sms ") || value.startsWith("send message ") || value.startsWith("send text ") ||
-            parsedCommands.any { it is com.vexora.assistant.plugins.ParsedDeviceCommand.SendSms }
-        return deleteIntent || securityIntent || phoneIntent || sendIntent || commandRouter.requiresScreenAuthentication(text)
+            parsedCommands.any { it is com.vexora.assistant.plugins.ParsedDeviceCommand.SendSms || it is com.vexora.assistant.plugins.ParsedDeviceCommand.ComposeSms }
+
+        val deleteIntent = listOf("delete", "remove", "erase", "hatao", "mita do", "ختم", "حذف")
+            .any(::containsWholePhrase) &&
+            Regex("^(?:(?:please|can you|could you)\\s+)?(?:i want to\\s+|mujhe\\s+)?(?:delete|remove|erase|hatao|mita do|ختم|حذف)\\b")
+                .containsMatchIn(value)
+
+        val securityAction = Regex("^(?:(?:please|can you|could you)\\s+)?(?:change|reset|set|show|reveal|enter|use|unlock|open|pay|transfer|send)\\b")
+            .containsMatchIn(value) &&
+            listOf("password", "passcode", "pin", "payment", "pay", "transfer money", "paise bhejo", "پیسے", "پاس ورڈ")
+                .any(::containsWholePhrase)
+        val explicitScreenOrSettingsAction = listOf(
+            "security setting", "security settings", "open settings", "settings kholo", "settings khol do",
+            "open system settings", "open wifi settings", "screen read", "read screen", "screen tap",
+            "tap screen", "screen type", "type screen", "screen back", "go back", "screen scroll",
+            "scroll screen", "click this", "tap this", "tap it", "ab is par click karo",
+            "is par click karo", "ab isay click karo", "camera kholo", "open live media",
+            "screen sharing", "generate picture", "generate video"
+        ).any(::containsWholePhrase)
+
+        return deleteIntent || securityAction || explicitScreenOrSettingsAction ||
+            phoneIntent || sendIntent || commandRouter.requiresScreenAuthentication(text)
     }
 
     private fun requestLiveMediaAccess() {
@@ -1305,8 +1331,12 @@ class MainActivity : FragmentActivity() {
                     }
                     val now = java.time.Instant.now().toString()
                     val localChat = selectedChatId ?: "offline-local"
-                    messages.add(StoredMessage("offline-user-$now", localChat, "user", text, now))
-                    messages.add(StoredMessage("offline-assistant-$now", localChat, "assistant", reply, now))
+                    val offlinePair = listOf(
+                        StoredMessage("offline-user-$now", localChat, "user", text, now),
+                        StoredMessage("offline-assistant-$now", localChat, "assistant", reply, now)
+                    )
+                    localCommandMessages.getOrPut(localChat) { mutableListOf() }.addAll(offlinePair)
+                    messages.addAll(offlinePair)
                     chatError = "Offline Fallback: cloud chat aur sync internet wapas aane par resume honge."
                     dualTts.speakOffline(reply)
                 } catch (error: Exception) {
