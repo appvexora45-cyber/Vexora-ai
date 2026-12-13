@@ -22,6 +22,8 @@ const deviceInstructions = [
 
 const deviceTools = [{
   functionDeclarations: [
+    { name: "generate_picture", description: "Generate a picture for the user. VEXORA zero-budget mode may return an unavailable notice; never claim an image was created unless a result is attached.", parameters: { type: "OBJECT", properties: { prompt: { type: "STRING" } }, required: ["prompt"] } },
+    { name: "generate_video", description: "Request a short video. This feature is disabled in zero-budget mode and must not initiate paid generation.", parameters: { type: "OBJECT", properties: { prompt: { type: "STRING" } }, required: ["prompt"] } },
     { name: "set_torch", description: "Turn the phone torch on or off when the user clearly asks.", parameters: { type: "OBJECT", properties: { enabled: { type: "BOOLEAN" } }, required: ["enabled"] } },
     { name: "dial_phone", description: "Open Android dialer with the requested phone number. Do not place the call; user confirms by tapping Call.", parameters: { type: "OBJECT", properties: { number: { type: "STRING" } }, required: ["number"] } },
     { name: "place_call", description: "Place a direct phone call only when the user explicitly asks to call this number. Android app requires biometric/phone-PIN approval; if CALL_PHONE is denied, it opens the Dialer instead.", parameters: { type: "OBJECT", properties: { number: { type: "STRING" } }, required: ["number"] } },
@@ -133,7 +135,7 @@ const handleRequest = async (req: Request): Promise<Response> => {
     ...deviceInstructions,
   ].join("\n");
   try {
-    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(geminiKey), {
+    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=" + encodeURIComponent(geminiKey), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
