@@ -36,10 +36,11 @@ class ChatRepository {
         return (0 until a.length()).map { val o=a.getJSONObject(it);StoredMessage(o.getString("id"),o.getString("chat_id"),o.getString("role"),o.getString("content"),o.optString("created_at")) }
     }
     fun listImageAttachments(session: AuthSession, chatId: String, continuity: com.vexora.assistant.core.continuity.DeviceContinuityRepository): Map<String, List<ChatAttachment>> {
+        val deviceId = continuity.register(session)
         val encodedChat = java.net.URLEncoder.encode(chatId, Charsets.UTF_8.name())
         val rows = request(
             "/rest/v1/message_attachments?select=id,message_id,media_kind,mime_type,object_path,size_bytes,width_px,height_px,messages!inner(chat_id)&messages.chat_id=eq.$encodedChat&media_kind=eq.image&order=created_at.asc",
-            null, session, "GET"
+            null, session, "GET", deviceId
         )
         val result = linkedMapOf<String, MutableList<ChatAttachment>>()
         for (index in 0 until rows.length()) {
@@ -64,12 +65,13 @@ class ChatRepository {
     fun addMessage(session:AuthSession,chatId:String,role:String,content:String) {
         request("/rest/v1/messages",JSONObject().put("chat_id",chatId).put("user_id",session.userId).put("role",role).put("content",content),session,"POST")
     }
-    private fun request(path:String,body:JSONObject?,session:AuthSession,method:String):JSONArray {
+    private fun request(path:String,body:JSONObject?,session:AuthSession,method:String,deviceId:String?=null):JSONArray {
         val c=(URL(base+path).openConnection() as HttpURLConnection).apply {
             requestMethod=method;connectTimeout=12000;readTimeout=25000
             setRequestProperty("apikey",SupabaseConfig.PUBLISHABLE_KEY)
             setRequestProperty("Authorization","Bearer "+session.accessToken)
             setRequestProperty("Accept","application/json")
+            if (!deviceId.isNullOrBlank()) setRequestProperty("x-vexora-device-id", deviceId)
             if(body!=null){doOutput=true;setRequestProperty("Content-Type","application/json");setRequestProperty("Prefer","return=representation")}
         }
         try {
