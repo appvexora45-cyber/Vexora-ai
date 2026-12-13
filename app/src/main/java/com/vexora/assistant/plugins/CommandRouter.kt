@@ -327,7 +327,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
     val item=reminder.all().getOrNull(args.optInt("number",0)-1)
     LocalCommandResult(if(item!=null && reminder.delete(item.id)) "Reminder delete kar diya: "+item.title+"." else "Is number ka reminder nahi mila.")
    }
-   "list_recordings" -> LocalCommandResult("Saved recordings:\\n"+recorder.formattedList())
+   "list_recordings" -> LocalCommandResult("Saved recordings:\n"+recorder.formattedList())
    "recording_action" -> {
     val n=args.optInt("number",0)
     when(args.optString("action")) {
@@ -459,7 +459,7 @@ class CommandRouter(context:Context, private val registry: PluginRegistry) {
    "alarm set karo", "یاد دلانا", "یاد دہانی مقرر کرو", "مجھے یاد دلانا", "الارم لگاؤ"
   )
   return explicitPhrases.any { phrase ->
-   Regex("(?<![\\\\p{L}\\\\p{N}_])" + Regex.escape(phrase) + "(?![\\\\p{L}\\\\p{N}_])")
+   Regex("(?<![\\p{L}\\p{N}_])" + Regex.escape(phrase) + "(?![\\p{L}\\p{N}_])")
     .containsMatchIn(s)
   }
  }
