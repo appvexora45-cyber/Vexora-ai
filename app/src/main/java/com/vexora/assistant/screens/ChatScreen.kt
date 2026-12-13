@@ -270,23 +270,30 @@ fun ChatScreen(
                                 imageAttachments[message.id].orEmpty().forEach { attachment ->
                                     Spacer(Modifier.height(9.dp))
                                     if (attachment.mediaKind == "video") {
+                                        var videoStatus by remember(attachment.id) { mutableStateOf("Loading video…") }
                                         Column(Modifier.fillMaxWidth().background(VexoraColors.Background, RoundedCornerShape(14.dp)).padding(8.dp)) {
-                                            AndroidView(
-                                                factory = { ctx ->
-                                                    android.widget.VideoView(ctx).apply {
-                                                        tag = attachment.signedUrl
-                                                        setVideoURI(Uri.parse(attachment.signedUrl))
-                                                        setMediaController(android.widget.MediaController(ctx).also { it.setAnchorView(this) })
-                                                    }
-                                                },
-                                                update = { view ->
-                                                    if (view.tag != attachment.signedUrl) {
-                                                        view.tag = attachment.signedUrl
-                                                        view.setVideoURI(Uri.parse(attachment.signedUrl))
-                                                    }
-                                                },
-                                                modifier = Modifier.fillMaxWidth().height(220.dp)
-                                            )
+                                            Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                                                AndroidView(
+                                                    factory = { ctx ->
+                                                        android.widget.VideoView(ctx).apply {
+                                                            tag = attachment.signedUrl
+                                                            setMediaController(android.widget.MediaController(ctx).also { it.setAnchorView(this) })
+                                                            setOnPreparedListener { videoStatus = "" }
+                                                            setOnErrorListener { _, _, _ -> videoStatus = "Video load nahi ho saki."; true }
+                                                            setVideoURI(Uri.parse(attachment.signedUrl))
+                                                        }
+                                                    },
+                                                    update = { view ->
+                                                        if (view.tag != attachment.signedUrl) {
+                                                            view.tag = attachment.signedUrl
+                                                            videoStatus = "Loading video…"
+                                                            view.setVideoURI(Uri.parse(attachment.signedUrl))
+                                                        }
+                                                    },
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                                if (videoStatus.isNotBlank()) Text(videoStatus, color = VexoraColors.TextSecondary, fontSize = 12.sp)
+                                            }
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                                 IconButton(onClick = { onSaveImage(attachment) }) { Icon(Icons.Default.Download, "Save video", tint = VexoraColors.Cyan) }
                                                 IconButton(onClick = { onShareImage(attachment) }) { Icon(Icons.Default.Share, "Share video", tint = VexoraColors.Cyan) }
