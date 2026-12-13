@@ -892,6 +892,9 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             try {
                 val savedUri = withContext(Dispatchers.IO) {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                        throw IllegalStateException("Gallery save ke liye Android 10 ya newer chahiye.")
+                    }
                     val active = auth.validSession()
                     val bytes = continuityRepository.downloadPrivateMedia(active, attachment.objectPath)
                     val video = attachment.mediaKind == "video"
