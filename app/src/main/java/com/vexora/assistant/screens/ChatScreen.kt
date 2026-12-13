@@ -595,3 +595,4 @@ fun ChatScreen(
         }
     }
 }
+}
