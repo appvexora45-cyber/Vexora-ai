@@ -106,7 +106,7 @@ Deno.serve(async (req: Request) => {
   const action = typeof payload.action === "string" ? payload.action : "";
   try {
     if (action === "live_token") {
-      const model = "gemini-3.1-flash-live-preview";
+      const model = "gemini-3.8-live";
       const expiry = new Date(Date.now() + 30 * 60 * 1000).toISOString();
       const newSessionExpiry = new Date(Date.now() + 60 * 1000).toISOString();
       const token = await gemini("/v1alpha/auth_tokens", "POST", {
@@ -128,7 +128,7 @@ Deno.serve(async (req: Request) => {
       const mime = payload.mime_type === "image/png" || payload.mime_type === "image/webp" ? payload.mime_type : "image/jpeg";
       if (!prompt || prompt.length > 2500) return json({ error: "Vision prompt 1 se 2500 characters ka hona chahiye." }, 400);
       if (!imageBase64 || imageBase64.length > 8_000_000 || !/^[A-Za-z0-9+/=]+$/.test(imageBase64)) return json({ error: "Vision image missing ya bohat bari hai." }, 400);
-      const result = await gemini("/v1beta/models/gemini-2.5-flash:generateContent", "POST", {
+      const result = await gemini("/v1beta/models/gemini-3.1-flash-lite:generateContent", "POST", {
         contents: [{ role: "user", parts: [{ text: prompt }, { inlineData: { mimeType: mime, data: imageBase64 } }] }],
         generationConfig: { responseModalities: ["TEXT"] },
       });
@@ -161,20 +161,13 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "start_video") {
-      serviceRoleConfig();
-      const prompt = typeof payload.prompt === "string" ? payload.prompt.trim() : "";
-      if (!prompt || prompt.length > 3000) return json({ error: "Video prompt 1 se 3000 characters ka hona chahiye." }, 400);
-      const result = await gemini("/v1beta/interactions", "POST", {
-        model: "gemini-omni-1.2-flash",
-        input: [{ type: "text", text: "Create a short video from this prompt: " + prompt }],
-        response_format: { type: "video", duration: "6s", resolution: "720p", aspect_ratio: "16:9" },
-        background: true,
-        store: true,
-      });
-      const id = typeof result?.id === "string" ? result.id : typeof result?.name === "string" ? result.name : "";
-      if (!id) throw new Error("Video job start nahi hui. Gemini response mein job ID nahi mili.");
-      await storeVideoJob(userId, id);
-      return json({ interaction_id: id, status: result.status ?? "in_progress" }, 202);
+      // Zero-budget mode: paid video generation is disabled unconditionally.
+      // No request payload can override this server-side restriction.
+      return json({
+        enabled: false,
+        code: "VIDEO_GENERATION_DISABLED_ZERO_BUDGET",
+        message: "Video generation is disabled in zero-budget mode. No paid video job has been created."
+      }, 403);
     }
 
     if (action === "video_status") {
