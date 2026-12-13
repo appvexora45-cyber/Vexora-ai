@@ -141,7 +141,7 @@ const handleRequest = async (req: Request): Promise<Response> => {
         contents: messages,
         tools: deviceTools,
         toolConfig: { functionCallingConfig: { mode: "AUTO" } },
-        generationConfig: { temperature: 0.65, maxOutputTokens: 1600 },
+        generationConfig: { maxOutputTokens: 1600 },
       }),
       signal: AbortSignal.timeout(35000),
     });
