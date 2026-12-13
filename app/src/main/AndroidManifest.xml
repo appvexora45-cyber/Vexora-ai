@@ -51,7 +51,14 @@
                 <action android:name="android.service.voice.VoiceInteractionSessionService" />
             </intent-filter>
         </service>
-        <activity android:name=".media.LiveVoiceActivity" android:exported="false" />
+        <service
+            android:name=".core.voice.VexoraRecognitionService"
+            android:permission="android.permission.BIND_SPEECH_RECOGNITION_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+        </service>
         <activity android:name=".media.LiveMediaActivity" android:exported="false" />
         <service android:name=".media.ScreenShareService" android:exported="false" android:foregroundServiceType="mediaProjection" />
 

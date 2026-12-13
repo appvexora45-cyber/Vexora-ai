@@ -38,7 +38,7 @@ class GeminiLiveVoiceSession(
         }
         val tokenResponse = supabase.requestMedia(org.json.JSONObject().put("action", "live_token"))
         val token = tokenResponse.optString("token")
-        val model = tokenResponse.optString("model").ifBlank { "gemini-3.1-flash-live-preview" }
+        val model = tokenResponse.optString("model").ifBlank { "gemini-3.8-live" }
         check(token.isNotBlank()) { "Gemini Live token nahi mila." }
 
         val client = Client(apiKey = token, httpOptions = HttpOptions(apiVersion = "v1alpha"))

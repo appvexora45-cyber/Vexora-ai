@@ -9,6 +9,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.provider.MediaStore
+import android.graphics.Bitmap
+import java.io.ByteArrayOutputStream
 import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Bundle
 import androidx.fragment.app.FragmentActivity
@@ -25,6 +27,7 @@ import com.vexora.assistant.core.theme.VexoraTheme
 import com.vexora.assistant.core.voice.WakeWordService
 import com.vexora.assistant.core.voice.DualTtsEngine
 import com.vexora.assistant.media.LiveMediaActivity
+import com.vexora.assistant.media.GeminiLiveVoiceSession
 import com.vexora.assistant.media.VisionFrameStore
 import com.vexora.assistant.core.overlay.FloatingOrbService
 import com.vexora.assistant.plugins.CommandRouter
@@ -38,6 +41,8 @@ import androidx.work.*
 import java.util.concurrent.TimeUnit
 import com.vexora.assistant.screens.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -117,11 +122,30 @@ class MainActivity : FragmentActivity() {
     private val continuityMediaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) uploadContinuityMedia(uri)
     }
+    private val chatPicturePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) uploadChatMedia(uri, "image")
+    }
+    private val chatVideoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) uploadChatMedia(uri, "video")
+    }
+    private val chatFilePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) uploadChatMedia(uri, null)
+    }
+    private val chatCameraLauncher = registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) uploadChatCameraImage(bitmap)
+    }
+    private val liveVoicePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startLiveVoiceSession() else liveVoiceStatus = "Microphone permission allow nahi hui."
+    }
     private val backgroundPrefs by lazy { getSharedPreferences("vexora_background_controls", MODE_PRIVATE) }
     private var wakeWordEnabled by mutableStateOf(false)
     private var wakeWordCommandInProgress = false
     private var floatingOrbEnabled by mutableStateOf(false)
     private var recordingActive by mutableStateOf(false)
+    private var liveVoiceActive by mutableStateOf(false)
+    private var liveVoiceStatus by mutableStateOf("")
+    private var liveVoiceTranscript by mutableStateOf("")
+    private var liveVoiceJob: Job? = null
     private var pendingOrbPermission = false
 
     private val assistantRoleLauncher = registerForActivityResult(
@@ -201,7 +225,17 @@ class MainActivity : FragmentActivity() {
                             connectivityMode = connectivityMode.name,
                             imageAttachments = imageAttachments,
                             onSaveImage = { saveOrShareChatImage(it, share = false) },
-                            onShareImage = { saveOrShareChatImage(it, share = true) }
+                            onShareImage = { saveOrShareChatImage(it, share = true) },
+                            onPickPicture = { chatPicturePicker.launch(arrayOf("image/*")) },
+                            onPickVideo = { chatVideoPicker.launch(arrayOf("video/*")) },
+                            onOpenCamera = { chatCameraLauncher.launch(null) },
+                            onPickFile = { chatFilePicker.launch(arrayOf("*/*")) },
+                            onStartLiveVoice = ::requestStartLiveVoice,
+                            onStopLiveVoice = ::stopLiveVoiceSession,
+                            liveVoiceActive = liveVoiceActive,
+                            liveVoiceStatus = liveVoiceStatus,
+                            liveVoiceTranscript = liveVoiceTranscript,
+                            dictationLanguageTag = voiceLanguageTag
                         )
                         AppScreen.SIDEBAR -> SidebarScreen(
                             chats = chats,
@@ -302,6 +336,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onStop() {
+        stopLiveVoiceSession()
         super.onStop()
         if (securityPlugin.isAppLockEnabled() && screen != AppScreen.LOGIN && !openingLiveMedia) {
             appUnlocked = false
@@ -343,7 +378,12 @@ class MainActivity : FragmentActivity() {
             isDefaultAssistant = true
             return
         }
-        assistantRoleLauncher.launch(manager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
+        runCatching {
+            assistantRoleLauncher.launch(manager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
+        }.onFailure {
+            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+                .onFailure { chatError = "Default apps settings nahi khul sakin." }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -858,21 +898,50 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             try {
                 val savedUri = withContext(Dispatchers.IO) {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                        throw IllegalStateException("Gallery save ke liye Android 10 ya newer chahiye.")
+                    }
                     val active = auth.validSession()
                     val bytes = continuityRepository.downloadPrivateMedia(active, attachment.objectPath)
-                    val values = ContentValues().apply {
-                        val extension = when (attachment.mimeType) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
-                        put(MediaStore.Images.Media.DISPLAY_NAME, "vexora-" + attachment.id + "." + extension)
-                        put(MediaStore.Images.Media.MIME_TYPE, attachment.mimeType)
-                        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/VEXORA")
-                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    val video = attachment.mediaKind == "video"
+                    val image = attachment.mediaKind == "image"
+                    val extension = when (attachment.mimeType) {
+                        "image/png" -> "png"
+                        "image/webp" -> "webp"
+                        "video/webm" -> "webm"
+                        "video/mp4" -> "mp4"
+                        "application/pdf" -> "pdf"
+                        "text/plain" -> "txt"
+                        "application/msword" -> "doc"
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
+                        "application/vnd.ms-excel" -> "xls"
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> "xlsx"
+                        "application/vnd.ms-powerpoint" -> "ppt"
+                        "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "pptx"
+                        else -> "jpg"
                     }
-                    val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                        ?: throw IllegalStateException("Image ko device par save nahi kiya ja saka.")
+                    val collection = when {
+                        video -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                        image -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                        else -> MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                    }
+                    val relativePath = when {
+                        video -> "Movies/VEXORA"
+                        image -> "Pictures/VEXORA"
+                        else -> "Download/VEXORA"
+                    }
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, "vexora-" + attachment.id + "." + extension)
+                        put(MediaStore.MediaColumns.MIME_TYPE, attachment.mimeType)
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                    val uri = contentResolver.insert(collection, values)
+                        ?: throw IllegalStateException("Media device par save nahi ho saki.")
                     try {
                         contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                            ?: throw IllegalStateException("Image file write nahi ho saki.")
-                        val completed = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                            ?: throw IllegalStateException("Media file write nahi ho saki.")
+                        val completed = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
                         contentResolver.update(uri, completed, null, null)
                     } catch (error: Exception) {
                         contentResolver.delete(uri, null, null)
@@ -886,13 +955,157 @@ class MainActivity : FragmentActivity() {
                         putExtra(Intent.EXTRA_STREAM, savedUri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    startActivity(Intent.createChooser(intent, "Share image"))
+                    startActivity(Intent.createChooser(intent, when (attachment.mediaKind) { "video" -> "Share video"; "image" -> "Share image"; else -> "Share file" }))
                 } else {
-                    chatError = "Image Gallery ke Pictures/VEXORA folder mein save ho gayi."
+                    chatError = when (attachment.mediaKind) { "video" -> "Video Movies/VEXORA folder mein save ho gayi."; "image" -> "Image Pictures/VEXORA folder mein save ho gayi."; else -> "File Downloads/VEXORA folder mein save ho gayi." }
                 }
             } catch (error: Exception) {
-                chatError = error.message ?: "Image save/share nahi ho saki."
+                chatError = error.message ?: "Media save/share nahi ho saki."
             }
+        }
+    }
+
+    private fun requestStartLiveVoice() {
+        if (session == null) {
+            screen = AppScreen.LOGIN
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startLiveVoiceSession()
+        } else {
+            liveVoicePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun startLiveVoiceSession() {
+        if (liveVoiceJob?.isActive == true) return
+        liveVoiceStatus = "Gemini Live se secure connection ban raha hai…"
+        liveVoiceTranscript = ""
+        liveVoiceActive = true
+        liveVoiceJob = lifecycleScope.launch {
+            try {
+                GeminiLiveVoiceSession(
+                    applicationContext,
+                    SupabaseClient(applicationContext),
+                    onStatus = { status -> runOnUiThread { liveVoiceStatus = status } },
+                    onTranscript = { transcript -> runOnUiThread { liveVoiceTranscript = transcript.take(1000) } }
+                ).run()
+            } catch (_: CancellationException) {
+                // User pressed Stop or the activity left the foreground.
+            } catch (error: Exception) {
+                runOnUiThread { liveVoiceStatus = error.message ?: "Live voice connection fail ho gaya." }
+            } finally {
+                runOnUiThread {
+                    liveVoiceActive = false
+                    liveVoiceJob = null
+                }
+            }
+        }
+    }
+
+    private fun stopLiveVoiceSession() {
+        liveVoiceJob?.cancel()
+        liveVoiceJob = null
+        liveVoiceActive = false
+        if (liveVoiceStatus.isBlank() || liveVoiceStatus.contains("connected", true)) {
+            liveVoiceStatus = "Live voice band kar di."
+        }
+    }
+
+    private fun uploadChatMedia(uri: Uri, expectedKind: String?) {
+        lifecycleScope.launch {
+            try {
+                val mime = contentResolver.getType(uri)?.lowercase()
+                    ?: throw IllegalArgumentException("File ka media type identify nahi hua.")
+                val kind = when {
+                    mime in setOf("image/jpeg", "image/png", "image/webp") -> "image"
+                    mime in setOf("video/mp4", "video/webm") -> "video"
+                    mime in setOf(
+                        "application/pdf", "text/plain", "application/msword",
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        "application/vnd.ms-excel",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        "application/vnd.ms-powerpoint",
+                        "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                    ) -> "file"
+                    else -> throw IllegalArgumentException("Image, video, PDF, TXT, DOC/DOCX, XLS/XLSX aur PPT/PPTX files supported hain.")
+                }
+                if (expectedKind != null && expectedKind != kind) {
+                    throw IllegalArgumentException(if (expectedKind == "image") "Picture select karein." else "Video select karein.")
+                }
+                val bytes = withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val output = ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > 100 * 1024 * 1024) throw IllegalArgumentException("File 100 MB se chhoti honi chahiye.")
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    } ?: throw IllegalStateException("Selected file open nahi ho saki.")
+                }
+                persistChatAttachment(bytes, mime, kind)
+            } catch (error: Exception) {
+                chatError = error.message ?: "Media attach nahi ho saki."
+            }
+        }
+    }
+
+    private fun uploadChatCameraImage(bitmap: Bitmap) {
+        lifecycleScope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) {
+                    ByteArrayOutputStream().use { output ->
+                        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output)) {
+                            throw IllegalStateException("Camera image compress nahi ho saki.")
+                        }
+                        output.toByteArray()
+                    }
+                }
+                persistChatAttachment(bytes, "image/jpeg", "image")
+            } catch (error: Exception) {
+                chatError = error.message ?: "Camera photo attach nahi ho saki."
+            } finally {
+                bitmap.recycle()
+            }
+        }
+    }
+
+    private suspend fun persistChatAttachment(bytes: ByteArray, mime: String, kind: String) {
+        chatBusy = true
+        chatError = null
+        try {
+            val active = withContext(Dispatchers.IO) { auth.validSession() }
+            val uploaded = withContext(Dispatchers.IO) { continuityRepository.uploadPrivateMedia(active, bytes, mime) }
+            if (uploaded.optBoolean("queued")) {
+                throw IllegalStateException("Offline upload queue available hai, lekin chat attachment ko online connection chahiye. Internet connect karke dobara try karein.")
+            }
+            val objectPath = uploaded.optString("object_path")
+            if (objectPath.isBlank()) throw IllegalStateException("Private media upload ka object path nahi mila.")
+            val chatId = selectedChatId ?: withContext(Dispatchers.IO) {
+                chatRepository.createChat(active, if (kind == "image") "Picture" else if (kind == "video") "Video" else "File").id
+            }
+            selectedChatId = chatId
+            val messageId = withContext(Dispatchers.IO) {
+                chatRepository.addMessageReturningId(active, chatId, "user", when (kind) { "image" -> "Picture attached"; "video" -> "Video attached"; else -> "File attached" })
+                // The returned message ID is required to bind the private file to this exact chat message.
+            }
+            val actualMessageId = messageId
+            withContext(Dispatchers.IO) {
+                chatRepository.addAttachment(active, continuityRepository, actualMessageId, kind, mime, objectPath, bytes.size.toLong())
+            }
+            val refreshed = withContext(Dispatchers.IO) { chatRepository.listMessages(auth.validSession(), chatId) }
+            val attachments = withContext(Dispatchers.IO) { chatRepository.listMediaAttachments(auth.validSession(), chatId, continuityRepository) }
+            replaceMessagesWithLocal(chatId, refreshed)
+            imageAttachments = attachments
+            syncContinuitySession(chatId, refreshed)
+            loadChats()
+        } finally {
+            chatBusy = false
         }
     }
 
@@ -920,7 +1133,7 @@ class MainActivity : FragmentActivity() {
                     chatRepository.listMessages(auth.validSession(), id)
                 }
                 val attachments = withContext(Dispatchers.IO) {
-                    chatRepository.listImageAttachments(auth.validSession(), id, continuityRepository)
+                    chatRepository.listMediaAttachments(auth.validSession(), id, continuityRepository)
                 }
                 replaceMessagesWithLocal(id, loaded)
                 imageAttachments = attachments
@@ -1221,21 +1434,42 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun isSensitiveCommand(text: String): Boolean {
-        val value = text.lowercase(java.util.Locale.ROOT)
+        val value = text.lowercase(java.util.Locale.ROOT).trim()
         fun containsWholePhrase(phrase: String): Boolean =
-            Regex("(?<![\\\\p{L}\\\\p{N}_])" + Regex.escape(phrase) + "(?![\\\\p{L}\\\\p{N}_])")
-                .containsMatchIn(value)
+            com.vexora.assistant.plugins.CommandTextMatchers.containsWholePhrase(value, phrase)
 
-        val deleteIntent = listOf("delete", "remove", "erase", "hatao", "mita do", "ختم", "حذف")
-            .any(::containsWholePhrase)
-        val securityIntent = listOf("password", "passcode", "pin", "security setting", "security settings", "open settings", "settings kholo", "settings khol do", "open system settings", "open wifi settings", "payment", "pay", "transfer money", "paise bhejo", "پیسے", "پاس ورڈ", "screen read", "read screen", "screen tap", "tap screen", "screen type", "type screen", "screen back", "go back", "screen scroll", "scroll screen", "click this", "tap this", "tap it", "ab is par click karo", "is par click karo", "ab isay click karo", "camera kholo", "open live media", "screen sharing", "generate picture", "generate video")
-            .any(::containsWholePhrase)
+        // A spoken question about PINs/passwords is information-seeking, not an action.
+        val isQuestion = Regex("^(?:what|who|why|how|when|where|is|are|explain|tell me|kya|kiya|kaise|kyun|کیا|کیوں|کیسے)\\b")
+            .containsMatchIn(value)
+        if (isQuestion) return commandRouter.requiresScreenAuthentication(text)
+
         val parsedCommands = com.vexora.assistant.plugins.CommandIntentParser.parseSequence(text).orEmpty()
-        val phoneIntent = value.startsWith("call ") || value.startsWith("phone ") || value.startsWith("dial ") || value.startsWith("place call ") || value.startsWith("number milao ") ||
+        val phoneIntent = value.startsWith("call ") || value.startsWith("phone ") || value.startsWith("dial ") ||
+            value.startsWith("place call ") || value.startsWith("number milao ") ||
             parsedCommands.any { it is com.vexora.assistant.plugins.ParsedDeviceCommand.Dial || it is com.vexora.assistant.plugins.ParsedDeviceCommand.CallContact }
         val sendIntent = value.startsWith("send sms ") || value.startsWith("send message ") || value.startsWith("send text ") ||
-            parsedCommands.any { it is com.vexora.assistant.plugins.ParsedDeviceCommand.SendSms }
-        return deleteIntent || securityIntent || phoneIntent || sendIntent || commandRouter.requiresScreenAuthentication(text)
+            parsedCommands.any { it is com.vexora.assistant.plugins.ParsedDeviceCommand.SendSms || it is com.vexora.assistant.plugins.ParsedDeviceCommand.ComposeSms }
+
+        val deleteIntent = listOf("delete", "remove", "erase", "hatao", "mita do", "ختم", "حذف")
+            .any(::containsWholePhrase) &&
+            Regex("^(?:(?:please|can you|could you)\\s+)?(?:i want to\\s+|mujhe\\s+)?(?:delete|remove|erase|hatao|mita do|ختم|حذف)\\b")
+                .containsMatchIn(value)
+
+        val securityAction = Regex("^(?:(?:please|can you|could you)\\s+)?(?:change|reset|set|show|reveal|enter|use|unlock|open|pay|transfer|send)\\b")
+            .containsMatchIn(value) &&
+            listOf("password", "passcode", "pin", "payment", "pay", "transfer money", "paise bhejo", "پیسے", "پاس ورڈ")
+                .any(::containsWholePhrase)
+        val explicitScreenOrSettingsAction = listOf(
+            "security setting", "security settings", "open settings", "settings kholo", "settings khol do",
+            "open system settings", "open wifi settings", "screen read", "read screen", "screen tap",
+            "tap screen", "screen type", "type screen", "screen back", "go back", "screen scroll",
+            "scroll screen", "click this", "tap this", "tap it", "ab is par click karo",
+            "is par click karo", "ab isay click karo", "camera kholo", "open live media",
+            "screen sharing", "generate picture", "generate video"
+        ).any(::containsWholePhrase)
+
+        return deleteIntent || securityAction || explicitScreenOrSettingsAction ||
+            phoneIntent || sendIntent || commandRouter.requiresScreenAuthentication(text)
     }
 
     private fun requestLiveMediaAccess() {
@@ -1359,8 +1593,12 @@ class MainActivity : FragmentActivity() {
                     }
                     val now = java.time.Instant.now().toString()
                     val localChat = selectedChatId ?: "offline-local"
-                    messages.add(StoredMessage("offline-user-$now", localChat, "user", text, now))
-                    messages.add(StoredMessage("offline-assistant-$now", localChat, "assistant", reply, now))
+                    val offlinePair = listOf(
+                        StoredMessage("offline-user-$now", localChat, "user", text, now),
+                        StoredMessage("offline-assistant-$now", localChat, "assistant", reply, now)
+                    )
+                    localCommandMessages.getOrPut(localChat) { mutableListOf() }.addAll(offlinePair)
+                    messages.addAll(offlinePair)
                     chatError = "Offline Fallback: cloud chat aur sync internet wapas aane par resume honge."
                     dualTts.speakOffline(reply)
                 } catch (error: Exception) {
@@ -1429,6 +1667,29 @@ class MainActivity : FragmentActivity() {
                     auth.askGemini(active, history.map { it.role to it.content }, relevant)
                 }
                 if (geminiReply.startsWith("__VEXORA_FUNCTION__")) {
+                    val requestedFunction = runCatching {
+                        JSONObject(geminiReply.removePrefix("__VEXORA_FUNCTION__"))
+                    }.getOrNull()
+                    val requestedName = requestedFunction?.optString("name").orEmpty()
+                    if (requestedName == "generate_picture" || requestedName == "generate_video") {
+                        val reply = if (requestedName == "generate_picture") {
+                            "Image generation abhi zero-budget mode mein band hai. Gemini image generation API paid hai; koi paid request nahi bheji gayi aur aap se charge nahi hoga."
+                        } else {
+                            "Video generation zero-budget mode mein band hai. Gemini video generation paid hai; koi paid job start nahi ki gayi aur aap se charge nahi hoga."
+                        }
+                        withContext(Dispatchers.IO) {
+                            val active = auth.validSession()
+                            chatRepository.addMessage(active, chatId, "assistant", reply)
+                        }
+                        val refreshed = withContext(Dispatchers.IO) {
+                            chatRepository.listMessages(auth.validSession(), chatId)
+                        }
+                        replaceMessagesWithLocal(chatId, refreshed)
+                        syncContinuitySession(chatId, refreshed)
+                        chatError = null
+                        loadChats()
+                        return@launch
+                    }
                     if (!commandRouter.isVisionFunctionReply(geminiReply)) {
                         executeFunctionReply(geminiReply)
                         return@launch
@@ -1531,6 +1792,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        stopLiveVoiceSession()
         dualTts.close()
         super.onDestroy()
     }
