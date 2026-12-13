@@ -1174,8 +1174,7 @@ class MainActivity : FragmentActivity() {
     private fun isSensitiveCommand(text: String): Boolean {
         val value = text.lowercase(java.util.Locale.ROOT).trim()
         fun containsWholePhrase(phrase: String): Boolean =
-            Regex("(?<![\\p{L}\\p{N}_])" + Regex.escape(phrase) + "(?![\\p{L}\\p{N}_])")
-                .containsMatchIn(value)
+            com.vexora.assistant.plugins.CommandTextMatchers.containsWholePhrase(value, phrase)
 
         // A spoken question about PINs/passwords is information-seeking, not an action.
         val isQuestion = Regex("^(?:what|who|why|how|when|where|is|are|can you|could you|explain|tell me|kya|kiya|kaise|kyun|کیا|کیوں|کیسے)\\b")
