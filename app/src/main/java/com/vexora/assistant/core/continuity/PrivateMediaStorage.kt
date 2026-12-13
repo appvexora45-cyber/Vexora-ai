@@ -31,7 +31,14 @@ class PrivateMediaStorage(
     private val extensions = mapOf(
         "image/jpeg" to "jpg", "image/png" to "png", "image/webp" to "webp",
         "audio/webm" to "webm", "audio/mp4" to "m4a", "audio/mpeg" to "mp3",
-        "video/mp4" to "mp4", "video/webm" to "webm"
+        "video/mp4" to "mp4", "video/webm" to "webm",
+        "application/pdf" to "pdf", "text/plain" to "txt",
+        "application/msword" to "doc",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" to "docx",
+        "application/vnd.ms-excel" to "xls",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" to "xlsx",
+        "application/vnd.ms-powerpoint" to "ppt",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation" to "pptx"
     )
 
     fun upload(session: AuthSession, deviceId: String, bytes: ByteArray, mimeType: String): JSONObject {
