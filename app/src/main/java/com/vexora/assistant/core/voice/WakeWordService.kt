@@ -103,7 +103,7 @@ class WakeWordService : Service(), RecognitionListener {
         }
         runCatching {
             recognizer?.destroy()
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(this) }
+            recognizer = SpeechRecognizerProvider.create(this).also { it.setRecognitionListener(this) }
             listening = true
             updateNotification("Listening for “Hey VEXORA”")
             listenAgain()
