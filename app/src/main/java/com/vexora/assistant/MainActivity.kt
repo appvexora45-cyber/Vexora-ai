@@ -229,7 +229,7 @@ class MainActivity : FragmentActivity() {
                             onPickPicture = { chatPicturePicker.launch(arrayOf("image/*")) },
                             onPickVideo = { chatVideoPicker.launch(arrayOf("video/*")) },
                             onOpenCamera = { chatCameraLauncher.launch(null) },
-                            onPickFile = { chatFilePicker.launch(arrayOf("image/*", "video/*")) },
+                            onPickFile = { chatFilePicker.launch(arrayOf("*/*")) },
                             onStartLiveVoice = ::requestStartLiveVoice,
                             onStopLiveVoice = ::stopLiveVoiceSession,
                             liveVoiceActive = liveVoiceActive,
@@ -898,18 +898,36 @@ class MainActivity : FragmentActivity() {
                     val active = auth.validSession()
                     val bytes = continuityRepository.downloadPrivateMedia(active, attachment.objectPath)
                     val video = attachment.mediaKind == "video"
+                    val image = attachment.mediaKind == "image"
                     val extension = when (attachment.mimeType) {
                         "image/png" -> "png"
                         "image/webp" -> "webp"
                         "video/webm" -> "webm"
                         "video/mp4" -> "mp4"
+                        "application/pdf" -> "pdf"
+                        "text/plain" -> "txt"
+                        "application/msword" -> "doc"
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
+                        "application/vnd.ms-excel" -> "xls"
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> "xlsx"
+                        "application/vnd.ms-powerpoint" -> "ppt"
+                        "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "pptx"
                         else -> "jpg"
                     }
-                    val collection = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                    val collection = when {
+                        video -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                        image -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                        else -> MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                    }
+                    val relativePath = when {
+                        video -> "Movies/VEXORA"
+                        image -> "Pictures/VEXORA"
+                        else -> "Download/VEXORA"
+                    }
                     val values = ContentValues().apply {
                         put(MediaStore.MediaColumns.DISPLAY_NAME, "vexora-" + attachment.id + "." + extension)
                         put(MediaStore.MediaColumns.MIME_TYPE, attachment.mimeType)
-                        put(MediaStore.MediaColumns.RELATIVE_PATH, if (video) "Movies/VEXORA" else "Pictures/VEXORA")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
                         put(MediaStore.MediaColumns.IS_PENDING, 1)
                     }
                     val uri = contentResolver.insert(collection, values)
@@ -931,9 +949,9 @@ class MainActivity : FragmentActivity() {
                         putExtra(Intent.EXTRA_STREAM, savedUri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    startActivity(Intent.createChooser(intent, if (attachment.mediaKind == "video") "Share video" else "Share image"))
+                    startActivity(Intent.createChooser(intent, when (attachment.mediaKind) { "video" -> "Share video"; "image" -> "Share image"; else -> "Share file" }))
                 } else {
-                    chatError = if (attachment.mediaKind == "video") "Video Movies/VEXORA folder mein save ho gayi." else "Image Pictures/VEXORA folder mein save ho gayi."
+                    chatError = when (attachment.mediaKind) { "video" -> "Video Movies/VEXORA folder mein save ho gayi."; "image" -> "Image Pictures/VEXORA folder mein save ho gayi."; else -> "File Downloads/VEXORA folder mein save ho gayi." }
                 }
             } catch (error: Exception) {
                 chatError = error.message ?: "Media save/share nahi ho saki."
@@ -996,7 +1014,15 @@ class MainActivity : FragmentActivity() {
                 val kind = when {
                     mime in setOf("image/jpeg", "image/png", "image/webp") -> "image"
                     mime in setOf("video/mp4", "video/webm") -> "video"
-                    else -> throw IllegalArgumentException("Sirf JPG, PNG, WEBP, MP4 aur WEBM files supported hain.")
+                    mime in setOf(
+                        "application/pdf", "text/plain", "application/msword",
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        "application/vnd.ms-excel",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        "application/vnd.ms-powerpoint",
+                        "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                    ) -> "file"
+                    else -> throw IllegalArgumentException("Image, video, PDF, TXT, DOC/DOCX, XLS/XLSX aur PPT/PPTX files supported hain.")
                 }
                 if (expectedKind != null && expectedKind != kind) {
                     throw IllegalArgumentException(if (expectedKind == "image") "Picture select karein." else "Video select karein.")
@@ -1055,11 +1081,11 @@ class MainActivity : FragmentActivity() {
             val objectPath = uploaded.optString("object_path")
             if (objectPath.isBlank()) throw IllegalStateException("Private media upload ka object path nahi mila.")
             val chatId = selectedChatId ?: withContext(Dispatchers.IO) {
-                chatRepository.createChat(active, if (kind == "image") "Picture" else "Video").id
+                chatRepository.createChat(active, if (kind == "image") "Picture" else if (kind == "video") "Video" else "File").id
             }
             selectedChatId = chatId
             val messageId = withContext(Dispatchers.IO) {
-                chatRepository.addMessageReturningId(active, chatId, "user", if (kind == "image") "Picture attached" else "Video attached")
+                chatRepository.addMessageReturningId(active, chatId, "user", when (kind) { "image" -> "Picture attached"; "video" -> "Video attached"; else -> "File attached" })
                 // The returned message ID is required to bind the private file to this exact chat message.
             }
             val actualMessageId = messageId
